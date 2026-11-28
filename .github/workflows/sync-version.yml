@@ -1,0 +1,66 @@
+# Copia el milestone de un issue al campo "Versión" del Project "Melon Hub"
+# (github.com/users/EduConPar/projects/3), para que el board agrupado por
+# Versión salga ordenado sin tener que rellenar los dos campos a mano.
+#
+# Necesita el secreto PROJECT_TOKEN: un token personal (classic) con el
+# permiso "project". El GITHUB_TOKEN de las Actions no puede tocar tableros
+# de usuario, por eso no vale.
+name: Sincronizar Versión con milestone
+
+on:
+  issues:
+    types: [opened, milestoned, demilestoned]
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copiar milestone a Versión
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ISSUE_ID: ${{ github.event.issue.node_id }}
+          MILESTONE: ${{ github.event.issue.milestone.title }}
+          EVENTO: ${{ github.event.action }}
+          OWNER: EduConPar
+          NUM: 3
+        run: |
+          set -euo pipefail
+
+          # Un issue abierto sin milestone no tiene nada que copiar.
+          if [ "$EVENTO" = "opened" ] && [ -z "$MILESTONE" ]; then
+            echo "Sin milestone, nada que hacer."; exit 0
+          fi
+
+          # Datos del Project: su id, el del campo Versión y sus opciones.
+          proj=$(gh api graphql -f owner="$OWNER" -F num="$NUM" -f query='
+            query($owner:String!,$num:Int!){ user(login:$owner){ projectV2(number:$num){
+              id
+              field(name:"Versión"){ ... on ProjectV2SingleSelectField { id options { id name } } }
+            } } }')
+          pid=$(jq -r '.data.user.projectV2.id' <<<"$proj")
+          fid=$(jq -r '.data.user.projectV2.field.id' <<<"$proj")
+
+          # Añadir el issue al Project devuelve su tarjeta; si ya estaba, la
+          # misma de siempre (no la duplica). Así también vale para issues que
+          # el workflow "Auto-add" todavía no ha metido en el tablero.
+          item=$(gh api graphql -f pid="$pid" -f cid="$ISSUE_ID" -f query='
+            mutation($pid:ID!,$cid:ID!){ addProjectV2ItemById(input:{projectId:$pid,contentId:$cid}){ item { id } } }' \
+            -q '.data.addProjectV2ItemById.item.id')
+
+          if [ "$EVENTO" = "demilestoned" ] || [ -z "$MILESTONE" ]; then
+            gh api graphql -f pid="$pid" -f item="$item" -f fid="$fid" -f query='
+              mutation($pid:ID!,$item:ID!,$fid:ID!){ clearProjectV2ItemFieldValue(input:{projectId:$pid,itemId:$item,fieldId:$fid}){ clientMutationId } }' >/dev/null
+            echo "Milestone quitado: Versión vaciada."; exit 0
+          fi
+
+          opt=$(jq -r --arg m "$MILESTONE" '.data.user.projectV2.field.options[] | select(.name==$m) | .id' <<<"$proj")
+          if [ -z "$opt" ]; then
+            echo "::warning::El campo Versión no tiene la opción '$MILESTONE'. Añádela en Settings del Project y vuelve a poner el milestone."
+            exit 0
+          fi
+
+          gh api graphql -f pid="$pid" -f item="$item" -f fid="$fid" -f opt="$opt" -f query='
+            mutation($pid:ID!,$item:ID!,$fid:ID!,$opt:String!){ updateProjectV2ItemFieldValue(input:{projectId:$pid,itemId:$item,fieldId:$fid,value:{singleSelectOptionId:$opt}}){ clientMutationId } }' >/dev/null
+          echo "Versión = $MILESTONE"
