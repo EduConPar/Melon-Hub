@@ -1660,10 +1660,6 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .mu-av2-thumb { width: 40px; height: 40px; flex: 0 0 40px; object-fit: cover; background: var(--surface-deep, var(--win-bg));
             box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff); }
         .mu-av2-thumb-ph { display: flex; align-items: center; justify-content: center; color: var(--text-faint, #888); font-size: 16px; }
-        .mu-av2-por { flex: 0 0 auto; display: inline-flex; }
-        .mu-av2-por img, .mu-av2-por-ph { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
-        .mu-av2-por-ph { display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold;
-            background: var(--accent); color: var(--accent-text); }
         .mu-av2 .mu-album-track { gap: 8px; }
         .mu-av2-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .mu-av2-a { font-size: 11px; color: var(--text-faint, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -5953,9 +5949,11 @@ function _muAvFila(idx, title, artist, dur, extraCls, extra) {
         var por = '';
         if (extra.addedBy) {
             var av = userAvatarByLabel(extra.addedBy);
-            por = '<span class="mu-av2-por" title="Añadido por ' + esc(extra.addedBy) + '">' +
-                  (av ? '<span class="mh-marco-av" data-marco-user="' + esc(userKeyByLabel(extra.addedBy)) + '"><img src="' + esc(av) + '" alt=""></span>'
-                      : '<span class="mu-av2-por-ph">' + esc(extra.addedBy.substring(0, 1)) + '</span>') + '</span>';
+            /* Igual que en la lista de siempre: cuadrada, con el marco de
+               foto Win98 y el marco de perfil (melon-marcos). */
+            por = '<div class="mu-track-addedby" title="Añadido por ' + esc(extra.addedBy) + '">' +
+                  (av ? '<span class="mh-marco-av" data-marco-user="' + esc(userKeyByLabel(extra.addedBy)) + '"><img class="mu-track-addedby-av" src="' + esc(av) + '" alt=""></span>'
+                      : '<span class="mu-track-addedby-av mu-track-addedby-av-ph">' + esc(extra.addedBy.substring(0, 1)) + '</span>') + '</div>';
         }
         row.innerHTML =
             '<div class="mu-album-track-num"><span class="mu-eq"><i></i><i></i><i></i></span><span class="mu-num-n">' + (idx + 1) + '</span></div>' +
