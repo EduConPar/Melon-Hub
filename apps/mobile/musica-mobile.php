@@ -49,6 +49,25 @@ $userImg = $resolveAvatar($userLabel);
    página va en un iframe: lee la suscripción ella misma. Sin BD, no beta. */
 require_once dirname(__DIR__, 2) . '/assets/php/beta.php';
 $esBeta = melon_esBeta(null, $userKey);
+/* Horas escuchadas (bajo "N playlists" en la cabecera), contadas como la
+   medalla del perfil (pf2_stats): lo escuchado de verdad y 3 min si una
+   escucha no trae duración. null si no hay BD: sale "playlists". */
+$horasEscuchadas = null;
+try {
+    $_pdoMu = melon_pdo();
+    if ($_pdoMu) {
+        $_st = $_pdoMu->prepare("SELECT id FROM usuarios WHERE user_key = ? OR CONCAT('user', id) = ? LIMIT 1");
+        $_st->execute([$userKey, $userKey]);
+        $_uid = (int)$_st->fetchColumn();
+        if ($_uid) {
+            $_st = $_pdoMu->prepare("SELECT COALESCE(SUM(IF(duration_s > 0, duration_s, 180)), 0) FROM music_plays WHERE user_id = ?");
+            $_st->execute([$_uid]);
+            $horasEscuchadas = intdiv((int)$_st->fetchColumn(), 3600);
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[musica-mobile] horas: ' . $e->getMessage());
+}
 
 /* Lista de TODOS los usuarios con sus avatares resueltos — la usa el
    frontend para pintar avatares de colaboradores y de "added by".
@@ -1614,6 +1633,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .mu-av2 .mu-album-actions .button { flex: 0 0 auto; min-height: 32px; padding: 0 8px; }
         .mu-av2 .mu-album-actions .play-album { flex: 1 1 auto; font-weight: bold; font-size: 12px; }
         .mu-av2 .mu-album-footer { display: none; }
+        .mu-album-pie2 { flex-shrink: 0; margin: 0; }
         .mu-av2 .mu-album-listwrap {
             flex: 1; min-height: 0; display: flex; flex-direction: column;
             background: var(--input-bg, #fff); padding: 2px;
@@ -1740,7 +1760,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             </div>
             <div>
                 <div class="mh-userbar-clock" id="mu-pl-count">—</div>
-                <div class="mh-userbar-date">playlists</div>
+                <div class="mh-userbar-date"><?= $horasEscuchadas === null ? 'playlists' : number_format($horasEscuchadas, 0, ',', '.') . ' h escuchadas' ?></div>
             </div>
         </div>
 
@@ -4656,7 +4676,7 @@ function _muAlbumFullview() {
                 '<div class="mu-album-header">' +
                     '<img class="mu-album-cover" id="mu-album-view-cover" alt="">' +
                     '<div class="mu-album-info">' +
-                        '<div class="mu-album-tipo mu-av2-solo" id="mu-album-view-tipo">ÁLBUM</div>' +
+                        '<div class="mu-album-tipo mu-av2-solo" id="mu-album-view-tipo">Álbum</div>' +
                         '<div class="mu-album-name" id="mu-album-view-name">Álbum</div>' +
                         '<div class="mu-album-artist" id="mu-album-view-artist"></div>' +
                         '<div class="mu-album-meta mu-av2-solo" id="mu-album-view-meta"></div>' +
@@ -4687,8 +4707,18 @@ function _muAlbumFullview() {
                     '</button>' +
                     '<button class="button back-btn" type="button" data-act="back">‹ Volver</button>' +
                 '</div>' +
+                /* Beta: barra "‹ Volver" al pie, como Buscar y Artista
+                   (pedido 30/11; el pie de arriba no sale en mu-av2). */
+                '<div class="mh-statusbar mu-av2-solo mu-album-pie2"><button type="button" data-act="back2">‹ Volver</button></div>' +
             '</div>';
         document.body.appendChild(fv);
+        /* Letra: la de la ventana de Música (la de la interfaz del usuario).
+           El visor no es una .window y, sin esto, con Win98 de serie salía
+           con la letra del sistema (el body del móvil no la lleva). Si el
+           usuario eligió una fuente, su regla (!important, fuentes.php)
+           sigue ganando a esta. */
+        var ventana = document.querySelector('.mh-window');
+        if (ventana) fv.style.fontFamily = getComputedStyle(ventana).fontFamily;
         /* Beta: ficha Win98 (opción B). ▶ Reproducir pasa a la barra de
            acciones (el pie con "‹ Volver" no sale; se cierra con la X). */
         if (MU_BETA) {
@@ -4702,6 +4732,7 @@ function _muAlbumFullview() {
 
         document.getElementById('mu-album-view-close').addEventListener('click', _muCloseAlbumViewer);
         fv.querySelector('[data-act="back"]').addEventListener('click', _muCloseAlbumViewer);
+        fv.querySelector('[data-act="back2"]').addEventListener('click', _muCloseAlbumViewer);
         fv.querySelector('[data-act="playAlbum"]').addEventListener('click', function(){
             var cur = _muAlbumFullCurrent;
             if (cur && cur.shared) { _muPlaySharedFrom(0); return; }
@@ -5897,7 +5928,8 @@ function _muAvFicha(nombre, meta) {
     var fv = _muAlbumFullview();
     var modo = fv.dataset.modo || 'album';
     var tipo = modo === 'mix' ? 'Mix' : (modo === 'playlist' ? 'Playlist' : 'Álbum');
-    document.getElementById('mu-album-view-tipo').textContent = tipo.toUpperCase();
+    /* Sin mayúsculas: la letra de Win98 no tiene la Á mayúscula. */
+    document.getElementById('mu-album-view-tipo').textContent = tipo;
     var t = document.getElementById('mu-album-view-titlebar-text');
     var img = t && t.querySelector('img');
     if (t) { t.textContent = tipo + (nombre ? ' — ' + nombre : ''); if (img) t.insertBefore(img, t.firstChild); }
