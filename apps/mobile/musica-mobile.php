@@ -3832,14 +3832,17 @@ function buildReviewsMap() {
 }
 /* Carga la música del perfil al arrancar — corre en paralelo a las
    playlists y dispara un re-render si éstas ya están pintadas. */
+var _muPerfilT = 0;   /* cuándo se leyó MY_PROFILE_MUSIC del servidor */
 function loadProfileMusic() {
     return profileApiGet('get-lists').then(function(res){
         if (!res.ok) return;
         var lists = res.data || {};
         MY_PROFILE_MUSIC = (Array.isArray(lists.music) ? lists.music : [])
             .filter(function(m){ return m && !m.sharedFrom; });
+        _muPerfilT = Date.now();
         buildReviewsMap();
-        if (PLAYLISTS.length) renderPlaylists();
+        /* La portada beta no enseña reseñas: no hace falta repintarla. */
+        if (PLAYLISTS.length && !(MU_BETA && !MU_PT_VISTA)) renderPlaylists();
     });
 }
 /* Guarda la lista de música y refresca el cache local con la respuesta
@@ -3849,15 +3852,23 @@ function saveProfileMusic(music, onSuccess) {
         if (!r.ok) { muAlert((r.data && r.data.error) || 'Error guardando en tu perfil'); return; }
         var fresh = (r.data && Array.isArray(r.data.items)) ? r.data.items : music;
         MY_PROFILE_MUSIC = fresh.filter(function(m){ return m && !m.sharedFrom; });
+        _muPerfilT = Date.now();
         buildReviewsMap();
-        if (PLAYLISTS.length) renderPlaylists();
+        if (PLAYLISTS.length && !(MU_BETA && !MU_PT_VISTA)) renderPlaylists();
         onSuccess && onSuccess(MY_PROFILE_MUSIC);
     });
 }
 /* Aplica una reseña a la canción del perfil con id `musicId`. Si
    newReview es null borra la reseña existente. */
 function saveReviewToProfile(musicId, newReview, onSuccess) {
-    profileApiGet('get-lists').then(function(res){
+    /* Si la música del perfil se acaba de leer o guardar (lo normal: la
+       reseña va justo después de añadir), se usa esa y se ahorra una
+       llamada; si no, se vuelve a pedir por si cambió en otro sitio. */
+    var reciente = Date.now() - _muPerfilT < 30000 && MY_PROFILE_MUSIC.length;
+    (reciente
+        ? Promise.resolve({ ok: true, data: { music: JSON.parse(JSON.stringify(MY_PROFILE_MUSIC)) } })
+        : profileApiGet('get-lists')
+    ).then(function(res){
         if (!res.ok) { muAlert((res.data && res.data.error) || 'Error obteniendo el perfil'); return; }
         var lists = res.data || {};
         var music = (Array.isArray(lists.music) ? lists.music : [])
@@ -5630,8 +5641,10 @@ function _muLoadAndAddAlbumToPlaylist(albumId, albumName) {
 function _muPlayAlbumFrom(album, startIdx) {
     /* Convierte los tracks del álbum a QUEUE format. Necesitamos
        videoIds — primero resolverlos en batch contra YouTube. */
+    /* Con su videoId si ya lo tiene (antes se perdía y se volvía a
+       buscar todo en YouTube cada vez que se ponía el álbum). */
     var tracks = (album.tracks || []).map(function(t){
-        return { title: t.title || '', artist: t.artist || '', duration: t.duration || 0 };
+        return { title: t.title || '', artist: t.artist || '', duration: t.duration || 0, videoId: t.videoId || null };
     });
     if (!tracks.length) { muAlert('El álbum no tiene canciones.'); return; }
     /* Si todos ya tienen videoId (raro pero), play directo. */
@@ -5649,8 +5662,8 @@ function _muPlayAlbumFrom(album, startIdx) {
         }
     }
     if (!needSearch) { startQueue(tracks); return; }
-    /* yt-search-batch para resolver videoIds. */
-    apiPost('yt-search-batch', { tracks: tracks }).then(function(r){
+    /* yt-search-batch para resolver videoIds (solo las que faltan). */
+    apiPost('yt-search-batch', { tracks: tracks.filter(function(t){ return !t.videoId; }) }).then(function(r){
         if (!r.ok) { muAlert('Error buscando en YouTube.'); return; }
         var found = (r.data && r.data.tracks) || [];
         /* yt-search-batch puede devolver menos items; los mapeamos por
@@ -5660,18 +5673,35 @@ function _muPlayAlbumFrom(album, startIdx) {
             byKey[((t.title||'') + '|' + (t.artist||'')).toLowerCase()] = t;
         });
         var resolved = tracks.map(function(t){
+            if (t.videoId) return t;
             var key = ((t.title||'') + '|' + (t.artist||'')).toLowerCase();
             var hit = byKey[key];
             return hit ? Object.assign({}, t, { videoId: hit.videoId, duration: hit.duration || t.duration }) : t;
+        });
+        /* Se quedan en el álbum (y en _muAlbumViewCache, que es el mismo
+           objeto): la próxima vez suena sin buscar. */
+        resolved.forEach(function(t, i){
+            var o = (album.tracks || [])[i];
+            if (o && t.videoId && !o.videoId) { o.videoId = t.videoId; o.duration = o.duration || t.duration; }
         });
         startQueue(resolved);
     });
 }
 
 /* ── Añadir álbum al perfil (type: 'album'). */
+var _muAnadiendoAlbum = false;
 function muAddAlbumToProfile(albumId, album) {
+    /* Aviso al momento y botón bloqueado mientras se guarda (son dos
+       llamadas: leer y guardar la música del perfil); dos toques
+       seguidos lo añadían dos veces. */
+    if (_muAnadiendoAlbum) return;
+    _muAnadiendoAlbum = true;
+    var btn = document.querySelector('#mu-album-fullview [data-act="addProfile"]');
+    if (btn) btn.disabled = true;
+    if (window.melonAviso) window.melonAviso('Añadiendo al perfil…');
+    function listo() { _muAnadiendoAlbum = false; if (btn) btn.disabled = false; }
     profileApiGet('get-lists').then(function(res){
-        if (!res.ok) { muAlert('Error obteniendo el perfil'); return; }
+        if (!res.ok) { listo(); muAlert('Error obteniendo el perfil'); return; }
         var lists = res.data || {};
         var music = (Array.isArray(lists.music) ? lists.music : [])
             .filter(function(m){ return m && !m.sharedFrom; });
@@ -5688,6 +5718,7 @@ function muAddAlbumToProfile(albumId, album) {
             return false;
         });
         if (dup) {
+            listo();
             muAlert('"' + (album.name || 'Álbum') + '" ya está en tu perfil');
             return;
         }
@@ -5707,18 +5738,24 @@ function muAddAlbumToProfile(albumId, album) {
             spotifyAlbumId: spotifyId
         };
         music.push(newItem);
-        saveProfileMusic(music, function(){
+        saveProfileMusic(music, function(saved){
+            listo();
+            /* El servidor le pone otro id al guardarlo: la reseña tiene que
+               ir con ese (con el provisional decía que no existía). */
+            var guardado = (saved || []).find(function(m){ return m && m.type === 'album' && m.albumKey === albumId; })
+                || (saved || []).find(function(m){ return m && m.type === 'album' && m.title === newItem.title; });
             /* Tras guardar: ofrece reseña inmediata, igual que se hace
                para canciones. Si dice Sí abre muOpenReviewEditor con
                este álbum. ytId vacío — el editor está hecho para que un
                item sin ytId funcione (mira MY_REVIEWS_BY_YTID[''] que
                devuelve undefined, así que arranca limpio). */
+            if (!guardado) { muAlert('"' + newItem.title + '" añadido a tu perfil', 'Añadido'); return; }
             muReviewPrompt(
                 '"' + (newItem.title) + '" añadido a tu perfil. ¿Quieres dejar una reseña?',
-                function(){ muOpenReviewEditor(newItem.id, newItem.title, ''); }
+                function(){ muOpenReviewEditor(guardado.id, guardado.title, ''); }
             );
-        });
-    });
+        }).then(listo, listo);   /* también si falla el guardado */
+    }).catch(function(){ listo(); muAlert('Error de red al añadir al perfil'); });
 }
 
 /* ── Añadir álbum a una playlist: picker idéntico al de track. */
@@ -6321,20 +6358,39 @@ function muPtVolver() {
 }
 
 /* La portada sale entera cuando han llegado recientes, mixes y
-   tendencias (como el escritorio); mientras, un solo mensaje. */
+   tendencias (como el escritorio). Solo la primera vez hay mensaje de
+   carga: luego (al llegar las reseñas, al añadir una canción, al volver
+   de una playlist…) se repinta al momento con lo último que se tiene y
+   se actualiza por detrás, sin volver al mensaje. Antes cada repintado
+   la vaciaba y volvía a "Preparando tus mixes…" (el parpadeo al abrir
+   Música: se pintaba con las playlists y otra vez con las reseñas). */
 function muPtPortada(scrollTo) {
     var fb = document.querySelector('.mu-filter-bar');
     if (fb) fb.classList.add('mpt-oculto');
-    var token = ++_muPt.token;
-    if (!(_muPt.inicio && _muPt.tend && _muPt.rec)) {
+    if (_muPt.enCurso) return;   /* la que está en camino pinta con lo último */
+    if (_muPt.ultimo) {
+        mptPintar(_muPt.ultimo[0], _muPt.ultimo[1], _muPt.ultimo[2]);
+        if (typeof scrollTo === 'number') listEl.scrollTop = scrollTo;
+    } else {
         listEl.innerHTML = '<div class="mh-empty"><span class="mh-empty-icon">⏳</span>' + (_muPt.inicio ? 'Cargando…' : 'Preparando tus mixes…') + '</div>';
     }
+    var token = ++_muPt.token;
+    _muPt.enCurso = true;
     Promise.all([muPtRecientes(), muPtInicio(), muPtTendencias()]).then(function(r){
+        _muPt.enCurso = false;
         if (token !== _muPt.token || MU_PT_VISTA) return;
+        var antes = JSON.stringify(_muPt.ultimo || null);
+        _muPt.ultimo = r;
+        /* Si no ha cambiado nada, no se toca (ni el scroll de las filas). */
+        if (antes === JSON.stringify(r) && listEl.querySelector('.mpt-sec')) return;
+        var sc = listEl.scrollTop;
         mptPintar(r[0], r[1], r[2]);
-        if (typeof scrollTo === 'number') listEl.scrollTop = scrollTo;
+        listEl.scrollTop = typeof scrollTo === 'number' && !antes ? scrollTo : sc;
     });
 }
+/* Mixes, tendencias y recientes se piden nada más abrir Música, a la vez
+   que las playlists (no al llegar ellas). */
+if (MU_BETA) { muPtInicio(); muPtTendencias(); muPtRecientes(); }
 function mptPintar(items, d, t) {
     listEl.innerHTML = '';
 

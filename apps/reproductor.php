@@ -2998,6 +2998,10 @@ let _albumViewerCurrent = null; /* { albumId, meta, resolved } */
    que un boolean _loading que puede quedar atascado en true si un
    error rompe el finally o el cierre interrumpe el flow. */
 let _albumViewerToken = 0;
+/* Canciones ya buscadas en YouTube por álbum (albumId → resolved), para
+   no repetir yt-search-batch al volver a abrirlo. El servidor también las
+   guarda (ytsb_ en app_cache), esto ahorra hasta la petición. */
+const _albumResueltos = {};
 
 function _albumViewerEl(id) { return document.getElementById(id); }
 
@@ -3547,6 +3551,9 @@ async function openAlbumViewer(albumId, albumName, albumArtist, albumImage) {
                 duration: 0,
                 videoId:  meta.__syntheticVideoId || null,
             }];
+        } else if (_albumResueltos[albumId]) {
+            /* Ya abierto en esta sesión: sin volver a preguntar (30/11). */
+            resolved = _albumResueltos[albumId];
         } else {
             const ytRes = await fetch('assets/music/api.php?action=yt-search-batch', {
                 method: 'POST',
@@ -3571,6 +3578,7 @@ async function openAlbumViewer(albumId, albumName, albumArtist, albumImage) {
         }
 
         _albumViewerCurrent.resolved = resolved;
+        if (!meta.__synthetic && resolved.some(t => t.videoId)) _albumResueltos[albumId] = resolved;
 
         /* Marca los rows sin videoId como deshabilitados visualmente. */
         Array.from(tracksEl.querySelectorAll('.album-viewer-row')).forEach((row, i) => {
@@ -5272,6 +5280,10 @@ var addTrackCallback = null;
         }
         return _pt.pTend;
     }
+    /* Se piden por adelantado (4 s después de cargar, para no competir con
+       el arranque del escritorio): al abrir Playlists ya están. En el
+       servidor van en caché (el usuario por día, tendencias 1 h). */
+    if (window.MELON_BETA) setTimeout(function(){ ptInicio(); ptTendencias(); }, 4000);
     function ptBuscarMix(id) {
         return ptInicio().then(function(d){
             var todos = [].concat(d.daily || [], d.mixes || [], d.descubre || []);

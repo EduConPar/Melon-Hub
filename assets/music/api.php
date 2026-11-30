@@ -771,6 +771,36 @@ case 'yt-search-batch': {
     }
     if (empty($items)) jsonResponse(['tracks' => []]);
 
+    /* ── Caché por canción (30/11): título + artista → vídeo y duración,
+       30 días en app_cache ('ytsb_<md5>'). Antes cada álbum o mix que se
+       ponía volvía a buscar TODAS sus canciones en YouTube (una página por
+       canción y otra para la duración): era lo que hacía lenta la carga de
+       álbumes y mixes en el móvil y en el PC. Una sola consulta para
+       todas; solo se busca lo que no está. */
+    require_once dirname(__DIR__) . '/cache-helpers.php';   /* cachePdo */
+    $ytsbKey = fn(array $it) => 'ytsb_' . md5(mb_strtolower(trim($it['title'])) . '|' . mb_strtolower(trim($it['artist'])));
+    $enCache = [];
+    try {
+        $cpdo = cachePdo();
+        cacheEnsureTable($cpdo);
+        $claves = array_values(array_unique(array_map($ytsbKey, $items)));
+        foreach (array_chunk($claves, 200) as $trozo) {
+            $st = $cpdo->prepare("SELECT cache_key, cache_value FROM app_cache
+                                  WHERE cache_key IN (" . implode(',', array_fill(0, count($trozo), '?')) . ")
+                                    AND (expires_at IS NULL OR expires_at > ?)");
+            $st->execute(array_merge($trozo, [time()]));
+            foreach ($st->fetchAll(PDO::FETCH_KEY_PAIR) as $k => $v) $enCache[$k] = json_decode((string)$v, true);
+        }
+    } catch (Throwable $e) { /* sin caché: se busca todo, como antes */ }
+    foreach ($items as $i => $it) {
+        $c = $enCache[$ytsbKey($it)] ?? null;
+        if (is_array($c) && !empty($c['v'])) {
+            $items[$i]['videoId'] = (string)$c['v'];
+            $items[$i]['duration'] = $items[$i]['duration'] ?: (int)($c['d'] ?? 0);
+            $items[$i]['_cache'] = true;
+        }
+    }
+
     /* ── Helper genérico de fetch paralelo con concurrencia limitada.
        Aceptamos gzip (ENCODING) para reducir tamaño de transferencia. */
     $multiFetch = function(array $urls, int $concurrent = 10) {
@@ -825,9 +855,10 @@ case 'yt-search-batch': {
        falsos positivos típicos en imports de CSV de Spotify. */
     $searchUrls = [];
     foreach ($items as $i => $it) {
+        if (!empty($it['_cache'])) continue;   /* ya sabida (caché) */
         $searchUrls[$i] = 'https://www.youtube.com/results?search_query=' . urlencode($it['query']);
     }
-    foreach ($multiFetch($searchUrls, 10) as $i => $html) {
+    foreach (($searchUrls ? $multiFetch($searchUrls, 10) : []) as $i => $html) {
         $best = ytPickBestCandidate(ytExtractCandidates($html, 7), $items[$i]);
         if (!$best) continue;
         $items[$i]['videoId'] = $best['videoId'];
@@ -853,6 +884,22 @@ case 'yt-search-batch': {
                 $items[$i]['duration'] = (int)$d[1];
             }
         }
+    }
+
+    /* Guarda en la caché las nuevas (de una vez). */
+    $nuevas = [];
+    foreach ($items as $it) {
+        if (empty($it['_cache']) && $it['videoId']) $nuevas[$ytsbKey($it)] = json_encode(['v' => $it['videoId'], 'd' => (int)$it['duration']]);
+    }
+    if ($nuevas) {
+        try {
+            $exp = time() + 30 * 86400;
+            $vals = []; $args = [];
+            foreach ($nuevas as $k => $v) { $vals[] = '(?, ?, ?)'; array_push($args, $k, $v, $exp); }
+            cachePdo()->prepare("INSERT INTO app_cache (cache_key, cache_value, expires_at) VALUES " . implode(',', $vals) . "
+                                 ON DUPLICATE KEY UPDATE cache_value = VALUES(cache_value), expires_at = VALUES(expires_at)")
+                ->execute($args);
+        } catch (Throwable $e) { /* best-effort */ }
     }
 
     /* Construye respuesta final solo con los que tienen videoId resuelto. */
