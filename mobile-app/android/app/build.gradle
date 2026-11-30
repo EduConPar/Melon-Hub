@@ -22,11 +22,14 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
-    /* Dos builds de la misma app (mismo applicationId y misma clave: una se
-       instala encima de la otra), cada una con su web y su release de
-       GitHub para las actualizaciones (MelonUpdaterPlugin):
-         dev  → melonhubdev.melonhub.es, release movil-dev
-         prod → melonhub.es,             release movil
+    /* Dos apps (misma clave), cada una con su web y su release de GitHub
+       para las actualizaciones (MelonUpdaterPlugin):
+         dev  → es.melonhub.MelonHub.dev, "Melon Hub Dev", melonhubdev.melonhub.es, release movil-dev
+         prod → es.melonhub.MelonHub,     "Melon Hub",     melonhub.es,             release movil
+       Desde el 30/11 la de dev lleva su propio applicationId (sufijo .dev)
+       para instalarse aparte; antes una se instalaba encima de la otra.
+       Firebase: google-services.json tiene que traer las dos apps.
+       enlaceHost: los enlace.php que abre cada una (los de su web).
        En Android Studio: Build Variants → devRelease / prodRelease, o
        "Generate Signed App Bundle or APK" eligiendo la variante. Salen en
        app/dev/release/ y app/prod/release/. */
@@ -37,10 +40,13 @@ android {
     productFlavors {
         dev {
             dimension "entorno"
+            applicationIdSuffix ".dev"
+            manifestPlaceholders = [enlaceHost: "melonhubdev.melonhub.es"]
             buildConfigField "String", "RELEASE_URL", '"https://github.com/EduConPar/Scrapbook-Online/releases/download/movil-dev/"'
         }
         prod {
             dimension "entorno"
+            manifestPlaceholders = [enlaceHost: "melonhub.es"]
             buildConfigField "String", "RELEASE_URL", '"https://github.com/EduConPar/Scrapbook-Online/releases/download/movil/"'
         }
     }

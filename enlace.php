@@ -57,6 +57,7 @@ $nonce  = bin2hex(random_bytes(12));
 $appUrl = 'melonhub://' . $tipo . '/' . rawurlencode($valor)
         . '?n=' . $nonce . '&s=' . rawurlencode($_SERVER['HTTP_HOST'] ?? '');
 require_once __DIR__ . '/assets/php/active-interface.php';
+require_once __DIR__ . '/assets/dev-build.php';   /* MELON_DEV_BUILD: paquete de la app de Android */
 
 /* Vista previa (Open Graph). */
 $https  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
@@ -127,7 +128,8 @@ $og = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); 
            abrirían sin hacer nada). Mientras, a la web del móvil. */
         if (<?= json_encode(in_array($tipo, ['torneo', 'reto'], true)) ?>) return web();
         var p = appUrl.slice('melonhub://'.length);
-        location.href = 'intent://' + p + '#Intent;scheme=melonhub;package=es.melonhub.MelonHub;' +
+        /* Desde melonhubdev, la app de dev (otro paquete desde el 30/11). */
+        location.href = 'intent://' + p + '#Intent;scheme=melonhub;package=<?= (defined('MELON_DEV_BUILD') && MELON_DEV_BUILD) ? 'es.melonhub.MelonHub.dev' : 'es.melonhub.MelonHub' ?>;' +
             'S.browser_fallback_url=' + encodeURIComponent(webAbs) + ';end';
         /* Si Chrome no deja abrir la app sin tocar nada, a la web igual. */
         setTimeout(function () { if (!document.hidden) web(); }, 2500);

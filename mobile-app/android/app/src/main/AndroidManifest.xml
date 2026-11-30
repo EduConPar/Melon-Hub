@@ -39,8 +39,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="melonhub.es" />
-                <data android:host="melonhubdev.melonhub.es" />
+                <!-- Cada app, los de su web (enlaceHost en build.gradle):
+                     prod melonhub.es, dev melonhubdev.melonhub.es. -->
+                <data android:host="${enlaceHost}" />
                 <data android:path="/enlace.php" />
             </intent-filter>
 
