@@ -273,6 +273,11 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             display: flex;
             align-items: center;
         }
+        /* Con marco de perfil, el margen va en el contenedor del marco
+           (.mh-marco-av): si lo lleva la foto, el contenedor queda 4 px
+           más ancho que ella y el marco no se ajusta (hueco a los lados). */
+        .mu-track-addedby .mh-marco-av { margin: 0 2px; }
+        .mu-track-addedby .mh-marco-av > .mu-track-addedby-av { margin: 0; }
         .mu-track-addedby-av {
             width: 22px; height: 22px;
             object-fit: cover;
