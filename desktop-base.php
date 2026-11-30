@@ -107,6 +107,7 @@ $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUI
    y window.MELON_BETA; lo marcado solo-beta solo se ve así. */
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $desktopUserKey);
+$betaSuscrito = melon_betaSuscrito($pdo, $desktopUserKey);   /* la casilla; en dev $esBeta es siempre true */
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -1029,7 +1030,7 @@ window.DesktopState.whenReady = function(cb){
             <a class="menu-item" href="#" id="menu-changelog">Changelog...</a>
             <a class="menu-item" href="#" id="menu-reports">Reportes...</a>
             <!-- Programa beta: casilla (marcada si estás suscrito) que abre la ventana que lo explica. -->
-            <a class="menu-item" href="#" id="menu-beta"><span class="menu-casilla<?php echo $esBeta ? ' on' : ''; ?>" aria-hidden="true"></span>Beta tester...</a>
+            <a class="menu-item" href="#" id="menu-beta"><span class="menu-casilla<?php echo $betaSuscrito ? ' on' : ''; ?>" aria-hidden="true"></span>Beta tester...</a>
             <?php if ($casillaModoDev): ?>
             <!-- Modo dev (solo devs, solo en la Melon Hub normal): casilla que lo pone o quita y recarga. -->
             <a class="menu-item" href="#" id="menu-modo-dev"><span class="menu-casilla<?php echo $modoDev ? ' on' : ''; ?>" aria-hidden="true"></span>Modo dev</a>
@@ -1422,6 +1423,10 @@ document.addEventListener('click', function() {
    (lo marcado solo-beta aparece o se va ya); lo que se decide en el
    servidor sale al recargar. */
 window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
+/* Build de dev: lo beta se ve siempre, aunque no estés suscrito (la
+   casilla y la ventana siguen siendo de la suscripción). */
+window.MELON_BETA_FORZADA = <?php echo melon_betaForzada() ? 'true' : 'false'; ?>;
+var _betaSuscrito = <?php echo $betaSuscrito ? 'true' : 'false'; ?>;
 /* Modo dev (assets/php/modo-dev.php): la casilla del menú Inicio lo
    cambia y recarga, porque lo solo-dev lo pinta el servidor. */
 (function(){
@@ -1450,9 +1455,11 @@ window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
     var estado = document.getElementById('beta-estado');
     var okBtn  = document.getElementById('beta-ok');
     var casilla = link.querySelector('.menu-casilla');
+    /* beta = suscrito; lo beta se ve si lo está o en la build de dev. */
     function pintar(beta, msg) {
-        window.MELON_BETA = !!beta;
-        document.documentElement.classList.toggle('mh-beta', !!beta);
+        _betaSuscrito = !!beta;
+        window.MELON_BETA = !!beta || window.MELON_BETA_FORZADA;
+        document.documentElement.classList.toggle('mh-beta', window.MELON_BETA);
         casilla.classList.toggle('on', !!beta);
         estado.innerHTML = msg || ('Estado: <b>' + (beta ? 'suscrito' : 'no suscrito') + '</b>');
         okBtn.textContent = beta ? 'Darme de baja' : 'Suscribirme';
@@ -1462,7 +1469,7 @@ window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
         if (e) e.preventDefault();
         var sm = document.getElementById('start-menu');
         if (sm) sm.style.display = 'none';
-        pintar(window.MELON_BETA);
+        pintar(_betaSuscrito);
         modal.style.display = 'flex';
         if (window.centerModal) window.centerModal(modal);
         if (window.windowZ) windowZ.bringToFront('beta-modal');
@@ -1477,7 +1484,7 @@ window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
     document.getElementById('beta-x').addEventListener('click', close);
     document.getElementById('beta-cerrar').addEventListener('click', close);
     okBtn.addEventListener('click', function(){
-        var quiere = !window.MELON_BETA;
+        var quiere = !_betaSuscrito;
         okBtn.disabled = true;
         fetch('assets/beta/api.php', {
             method: 'POST', credentials: 'same-origin',

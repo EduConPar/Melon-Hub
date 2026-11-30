@@ -168,6 +168,7 @@ require_once __DIR__ . '/db.php';
    y window.MELON_BETA; lo marcado solo-beta solo se ve así. */
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $userKey);
+$betaSuscrito = melon_betaSuscrito($pdo, $userKey);   /* Ajustes; en dev $esBeta es siempre true */
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
@@ -1416,7 +1417,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             <button class="mh-set-btn" type="button" id="mh-set-beta">
                 <span class="mh-set-emoji"><span class="beta-tag">BETA</span></span>
                 <span class="mh-set-text">Beta tester
-                    <small id="mh-set-beta-sub"><?= $esBeta ? 'Suscrito: pruebas las novedades antes que nadie' : 'Prueba las novedades antes que nadie' ?></small>
+                    <small id="mh-set-beta-sub"><?= $betaSuscrito ? 'Suscrito: pruebas las novedades antes que nadie' : 'Prueba las novedades antes que nadie' ?></small>
                 </span>
             </button>
             <button class="mh-set-btn" type="button" id="mh-set-change-password">
@@ -5356,6 +5357,9 @@ window.MuShell = (function(){
        Al cambiar se pone o quita la clase mh-beta del <html>; las apps
        (iframes) y lo que decide el servidor lo cogen al volver a abrirlas. */
     window.MELON_BETA = <?= $esBeta ? 'true' : 'false' ?>;
+    /* Build de dev: lo beta se ve siempre; Ajustes sigue siendo la suscripción. */
+    window.MELON_BETA_FORZADA = <?= melon_betaForzada() ? 'true' : 'false' ?>;
+    var _betaSuscrito = <?= $betaSuscrito ? 'true' : 'false' ?>;
     (function(){
         var abrir = document.getElementById('mh-set-beta');
         var bp    = document.getElementById('mh-beta-backdrop');
@@ -5363,9 +5367,10 @@ window.MuShell = (function(){
         var ok    = document.getElementById('mh-beta-ok');
         var sub   = document.getElementById('mh-set-beta-sub');
         if (!abrir || !bp) return;
-        function pintar(beta, msg){
-            window.MELON_BETA = !!beta;
-            document.documentElement.classList.toggle('mh-beta', !!beta);
+        function pintar(beta, msg){   /* beta = suscrito */
+            _betaSuscrito = !!beta;
+            window.MELON_BETA = !!beta || window.MELON_BETA_FORZADA;
+            document.documentElement.classList.toggle('mh-beta', window.MELON_BETA);
             est.innerHTML = msg || ('Estado: <b>' + (beta ? 'suscrito' : 'no suscrito') + '</b>');
             ok.textContent = beta ? 'Darme de baja' : 'Suscribirme';
             ok.disabled = false;
@@ -5374,7 +5379,7 @@ window.MuShell = (function(){
         function cerrar(){ bp.classList.remove('is-open'); }
         abrir.addEventListener('click', function(){
             closeSettings();
-            pintar(window.MELON_BETA);
+            pintar(_betaSuscrito);
             bp.classList.add('is-open');
             fetch('assets/beta/api.php', { credentials: 'same-origin' })
                 .then(function(r){ return r.json(); })
@@ -5385,7 +5390,7 @@ window.MuShell = (function(){
         document.getElementById('mh-beta-cerrar').addEventListener('click', cerrar);
         bp.addEventListener('click', function(e){ if (e.target === bp) cerrar(); });
         ok.addEventListener('click', function(){
-            var quiere = !window.MELON_BETA;
+            var quiere = !_betaSuscrito;
             ok.disabled = true;
             fetch('assets/beta/api.php', {
                 method: 'POST', credentials: 'same-origin',

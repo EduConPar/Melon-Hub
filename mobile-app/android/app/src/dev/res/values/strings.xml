@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Variante dev (melonhubdev): mismo applicationId que la normal, así que
+     el nombre es lo único que las distingue en el lanzador y al instalar.
+     Android usa estos en lugar de los de main/ solo en el sabor dev. -->
+<resources>
+    <string name="app_name">Melon Hub Dev</string>
+    <string name="title_activity_main">Melon Hub Dev</string>
+</resources>

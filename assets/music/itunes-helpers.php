@@ -108,6 +108,8 @@ function itunesGetAlbumTracks(string $collectionId): ?array {
                     'name'   => (string)($r['collectionName'] ?? ''),
                     'artist' => (string)($r['artistName']     ?? ''),
                     'image'  => $img,
+                    /* Año, para la ficha del visor de álbum del móvil. */
+                    'year'   => substr((string)($r['releaseDate'] ?? ''), 0, 4),
                 ];
             } elseif ($wt === 'track' && ($r['kind'] ?? '') === 'song') {
                 $tracks[] = [

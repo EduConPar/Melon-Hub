@@ -8,6 +8,10 @@
    - Suscribirse da la medalla Tester (fila 'tester' en medallas_fechas, con
      la fecha); darse de baja NO la quita.
    - Los devs (es_dev) no ven lo beta si no se suscriben (decidido así).
+   - En la build de dev (MELON_DEV_BUILD, melonhubdev) todo lo beta se ve
+     de base, para todos (decidido 30/11). La suscripción sigue
+     funcionando igual (casilla y medalla): melon_betaSuscrito() es estar
+     suscrito; melon_esBeta() es ver lo beta.
 
    Marcar algo como beta:
      PHP:  if (melon_esBeta()) { … }            (mejor: ni se manda)
@@ -37,9 +41,20 @@ if (!function_exists('melon_betaEsquema')) {
         });
     }
 
+    /* ¿Se ve lo beta? Suscrito, o la build de dev (ahí, siempre). */
+    function melon_esBeta(?PDO $pdo = null, ?string $userKey = null): bool {
+        return melon_betaForzada() || melon_betaSuscrito($pdo, $userKey);
+    }
+
+    /* Build de dev: lo beta va de base. */
+    function melon_betaForzada(): bool {
+        require_once dirname(__DIR__) . '/dev-build.php';
+        return defined('MELON_DEV_BUILD') && MELON_DEV_BUILD;
+    }
+
     /* ¿Está suscrito? Sin $userKey, el de la sesión. Una consulta por
        petición como mucho (solo la piden las páginas, no los sondeos). */
-    function melon_esBeta(?PDO $pdo = null, ?string $userKey = null): bool {
+    function melon_betaSuscrito(?PDO $pdo = null, ?string $userKey = null): bool {
         static $cache = [];
         $pdo = $pdo ?: (function_exists('melon_pdo') ? melon_pdo() : null);
         $userKey = $userKey ?? (string)($_SESSION['user'] ?? '');

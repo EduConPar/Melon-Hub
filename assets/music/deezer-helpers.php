@@ -93,6 +93,7 @@ function deezerGetAlbumTracks(string $albumId): ?array {
         'name'   => (string)($data['title']          ?? ''),
         'artist' => (string)($data['artist']['name'] ?? ''),
         'image'  => (string)($data['cover_xl']       ?? ($data['cover_big'] ?? '')),
+        'year'   => substr((string)($data['release_date'] ?? ''), 0, 4),
         'tracks' => $tracks,
     ];
 }
