@@ -1657,6 +1657,14 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .mu-av2 .mu-album-track.is-playing .mu-av2-a,
         .mu-av2 .mu-album-track.is-playing .mu-album-track-dur { color: var(--accent-text); }
         .mu-av2 .mu-album-track.is-pending { opacity: .55; }
+        .mu-av2-thumb { width: 40px; height: 40px; flex: 0 0 40px; object-fit: cover; background: var(--surface-deep, var(--win-bg));
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff); }
+        .mu-av2-thumb-ph { display: flex; align-items: center; justify-content: center; color: var(--text-faint, #888); font-size: 16px; }
+        .mu-av2-por { flex: 0 0 auto; display: inline-flex; }
+        .mu-av2-por img, .mu-av2-por-ph { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+        .mu-av2-por-ph { display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold;
+            background: var(--accent); color: var(--accent-text); }
+        .mu-av2 .mu-album-track { gap: 8px; }
         .mu-av2-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .mu-av2-a { font-size: 11px; color: var(--text-faint, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .mu-av2 .mu-album-track-dur { width: auto; }
@@ -2101,6 +2109,7 @@ function loadPlaylists() {
             document.getElementById('mu-pl-count').textContent =
                 PLAYLISTS.length + ' playlist' + (PLAYLISTS.length === 1 ? '' : 's');
             renderPlaylists();
+            if (typeof muRefrescarPlaylistView === 'function') muRefrescarPlaylistView();
             /* Re-aplica la clase .open a las playlists que ya lo estaban
                antes del repaint (matching por pl.id, no por índice — el
                orden puede cambiar al añadir una nueva playlist). */
@@ -4748,6 +4757,7 @@ function _muAlbumFullview() {
             var cur = _muAlbumFullCurrent;
             if (cur && cur.shared) { _muPlaySharedFrom(0); return; }
             if (cur && cur.mix) { muPlayMix(cur.mix, 0); return; }
+            if (cur && cur.pl) { if ((cur.pl.tracks || []).length) playFromPlaylist(cur.pi, 0); return; }
             if (!cur || !cur.album || !cur.album.tracks || !cur.album.tracks.length) {
                 muAlert('Aún cargando el álbum…');
                 return;
@@ -4765,6 +4775,7 @@ function _muAlbumFullview() {
             var cur = _muAlbumFullCurrent;
             if (!cur || !window.melonCopyLink) return;
             if (cur.shared) window.melonCopyLink('playlist', String(cur.playlistId));
+            else if (cur.pl) window.melonCopyLink('playlist', String(cur.pl.id));
             else if (_muAlbumKeyLinkable(cur.albumId)) window.melonCopyLink('album', cur.albumId);
         });
         fv.querySelector('[data-act="savePl"]').addEventListener('click', function(){
@@ -4871,6 +4882,9 @@ function _muAlbumViewMode(mode, albumId) {
     var fv = _muAlbumFullview();
     var pl = mode === 'playlist' || mode === 'mix';
     fv.dataset.modo = mode;
+    /* La nota es de lo que se abre ahora (no la del álbum de antes). */
+    var nota = document.getElementById('mu-album-view-nota');
+    if (nota) nota.innerHTML = '';
     var t = document.getElementById('mu-album-view-titlebar-text');
     /* El texto va tras el icono (el título solo lleva icono + palabra). */
     if (t) {
@@ -5437,6 +5451,7 @@ function _muHighlightAlbumPlayingRow() {
             try { navigator.vibrate && navigator.vibrate(40); } catch (_) {}
             var idx = parseInt(row.dataset.idx, 10);
             var cur = _muAlbumFullCurrent;
+            if (cur && cur.pl) { muOpenTrackMenu(cur.pi, idx); return; }
             if (cur && cur.album && cur.album.tracks[idx]) {
                 _muOpenAlbumTrackMenu(cur.album, idx);
             }
@@ -5484,6 +5499,7 @@ function _muHighlightAlbumPlayingRow() {
         if (lpFired) { lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
         var idx = parseInt(row.dataset.idx, 10);
         var cur = _muAlbumFullCurrent;
+        if (cur && cur.pl) { playFromPlaylist(cur.pi, idx); _muHighlightAlbumPlayingRow(); return; }
         if (cur && cur.album) { _muPlayAlbumFrom(cur.album, idx); _muRecAlbum(cur); }
     });
 })();
@@ -5926,15 +5942,30 @@ loadProfileMusic();
 
 /* Fila del visor. Beta: número (o ecualizador si suena) · título y
    artista en dos líneas · duración. Sin beta, la fila de siempre. */
-function _muAvFila(idx, title, artist, dur, extraCls) {
+/* extra (opcional, solo beta): { img: miniatura de la canción (playlists),
+   addedBy: quién la añadió (playlists con más gente) }. */
+function _muAvFila(idx, title, artist, dur, extraCls, extra) {
     var row = document.createElement('div');
     row.className = 'mu-album-track' + (extraCls ? ' ' + extraCls : '');
     row.dataset.idx = String(idx);
+    extra = extra || {};
     if (MU_BETA) {
+        var por = '';
+        if (extra.addedBy) {
+            var av = userAvatarByLabel(extra.addedBy);
+            por = '<span class="mu-av2-por" title="Añadido por ' + esc(extra.addedBy) + '">' +
+                  (av ? '<span class="mh-marco-av" data-marco-user="' + esc(userKeyByLabel(extra.addedBy)) + '"><img src="' + esc(av) + '" alt=""></span>'
+                      : '<span class="mu-av2-por-ph">' + esc(extra.addedBy.substring(0, 1)) + '</span>') + '</span>';
+        }
         row.innerHTML =
             '<div class="mu-album-track-num"><span class="mu-eq"><i></i><i></i><i></i></span><span class="mu-num-n">' + (idx + 1) + '</span></div>' +
+            (extra.img !== undefined
+                ? (extra.img ? '<img class="mu-av2-thumb" src="' + esc(extra.img) + '" alt="" loading="lazy">'
+                             : '<span class="mu-av2-thumb mu-av2-thumb-ph">♪</span>')
+                : '') +
             '<div class="mu-album-track-title"><div class="mu-av2-t">' + esc(title) + '</div>' +
                 (artist ? '<div class="mu-av2-a">' + esc(artist) + '</div>' : '') + '</div>' +
+            por +
             '<div class="mu-album-track-dur">' + (dur ? fmtDur(dur) : '—') + '</div>';
     } else {
         row.innerHTML =
@@ -6029,6 +6060,49 @@ function muMixResolver(mix) {
     });
     return _muMixResolviendo[mix.id];
 }
+/* ── Playlist mía (o compartida conmigo) en el visor B (30/11, pedido):
+   como un álbum, con la imagen de cada canción y quién la añadió si hay
+   más gente. Tocar = playFromPlaylist; mantener pulsado = el menú de
+   siempre de la canción (muOpenTrackMenu: cola, añadir, quitar…). Al
+   cambiar la playlist (quitar, añadir…) loadPlaylists la vuelve a pintar
+   (muRefrescarPlaylistView). */
+function muOpenPlaylistView(pi) {
+    var pl = PLAYLISTS[pi];
+    if (!pl) return;
+    var fv = _muAlbumFullview();
+    _muAlbumViewMode('playlist');
+    var tracks = pl.tracks || [];
+    _muAlbumFullCurrent = { pl: pl, pi: pi, tracks: tracks };
+    var conGente = !!pl.sharedFrom || (pl.collaborators || []).some(function(ck){ return ck !== ME_KEY; });
+    document.getElementById('mu-album-view-name').textContent = pl.name || 'Playlist';
+    document.getElementById('mu-album-view-artist').textContent = pl.sharedLabel ? 'Playlist de ' + pl.sharedLabel : ME_LABEL;
+    document.getElementById('mu-album-view-cover').src = pl.image || (tracks[0] && tracks[0].videoId ? 'https://i.ytimg.com/vi/' + tracks[0].videoId + '/mqdefault.jpg' : '');
+    _muAvFicha(pl.name || 'Playlist', [_muAvCuenta(tracks)]);
+    fv.querySelector('[data-act="playAlbum"]').disabled = !tracks.length;
+    var tracksEl = document.getElementById('mu-album-view-tracks');
+    tracksEl.innerHTML = '';
+    if (!tracks.length) {
+        tracksEl.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text-faint,#888);">Esta playlist está vacía.</div>';
+    }
+    tracks.forEach(function(t, idx){
+        var row = _muAvFila(idx, t.title || t.videoId || '', t.artist || '', t.duration, '',
+            { img: t.videoId ? 'https://i.ytimg.com/vi/' + t.videoId + '/mqdefault.jpg' : '', addedBy: conGente ? (t.addedBy || '') : '' });
+        tracksEl.appendChild(row);
+    });
+    fv.classList.add('is-open');
+    _muHighlightAlbumPlayingRow();
+}
+/* Tras loadPlaylists: si el visor enseña una playlist, con lo nuevo. */
+function muRefrescarPlaylistView() {
+    var cur = _muAlbumFullCurrent, fv = document.getElementById('mu-album-fullview');
+    if (!cur || !cur.pl || !fv || !fv.classList.contains('is-open')) return;
+    var pi = mptPlIdx(cur.pl.id);
+    if (pi === -1) { _muCloseAlbumViewer(); return; }
+    var lista = document.getElementById('mu-album-view-tracks'), sc = lista.scrollTop;
+    muOpenPlaylistView(pi);
+    lista.scrollTop = sc;
+}
+
 /* Suena como cola suelta (como un álbum), desde la canción `index`. */
 function muPlayMix(mix, index) {
     if (!mix) return;
@@ -6214,7 +6288,7 @@ function mptAbrirReciente(it) {
     if (it.type === 'album') { _muOpenAlbumViewer(it.key, it.name, it.artist || ''); return; }
     if (it.type === 'playlist') {
         var pi = mptPlIdx(it.key);
-        if (pi !== -1) muPtVer({ idx: pi });
+        if (pi !== -1) muOpenPlaylistView(pi);
         else if (/^\d+$/.test(String(it.key))) muOpenSharedPlaylist(it.key);
         return;
     }
@@ -6264,7 +6338,7 @@ function mptPlCard(pl, pi) {
     var tr = pl.tracks || [];
     var img = pl.image || (tr[0] && tr[0].videoId ? 'https://i.ytimg.com/vi/' + tr[0].videoId + '/mqdefault.jpg' : '');
     var sub = tr.length + (tr.length === 1 ? ' canción' : ' canciones') + (pl.sharedLabel ? ' · de ' + pl.sharedLabel : '');
-    return mptCard({ img: img, name: pl.name, sub: sub, onClick: function(){ muPtVer({ idx: pi }); }, onLp: mptPlLp(pi) });
+    return mptCard({ img: img, name: pl.name, sub: sub, onClick: function(){ muOpenPlaylistView(pi); }, onLp: mptPlLp(pi) });
 }
 function mptCanciones(lista) {
     var box = mptEl('div', 'mpt-songs');
