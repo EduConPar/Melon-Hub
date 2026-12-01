@@ -136,6 +136,9 @@ require_once __DIR__ . '/assets/desktop/downloads.php';
             }
         }
     }
+    /* Vista previa de la tienda (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'interfaz') $slug = $vp['slug'];
     $currentCookie = $_COOKIE['activeInterface'] ?? '';
     if ($currentCookie !== $slug) {
         setcookie('activeInterface', $slug, [
@@ -159,6 +162,9 @@ require_once __DIR__ . '/assets/desktop/downloads.php';
     $uid = (int)($stmt->fetchColumn() ?: 0);
     $iface = getActiveInterface();
     $slug = melonFuenteActiva($pdo, $uid, $iface);
+    /* Vista previa de una fuente (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'fuente') $slug = $vp['slug'];
     melonFuenteCookie($slug === melonFuenteDefecto($iface) ? '' : $slug);
 })();
 
@@ -484,6 +490,9 @@ $_isTablet = isTabletDevice();
 ?>"<?php echo $wallpaperStyle ? " style=\"{$wallpaperStyle}\"" : ''; ?>>
 
 <div id="page-enter"></div>
+
+<?php /* Vista previa de una interfaz o fuente de la tienda (active-interface.php). */
+melonVistaPreviaBarra("if (window.melonOpenTienda) window.melonOpenTienda(0, 'interfaces');"); ?>
 
 <?php if ($_isTablet): ?>
 <script>
@@ -2967,9 +2976,10 @@ window.notifSystem = (function() {
 
     /* giftId: abre ese regalo (aviso del haro "Abrir"); con la tienda sin
        cargar va en la URL (?regalo=), si ya estaba, por postMessage. */
-    function openTienda(giftId) {
+    /* cat: abre en esa pestaña (Comprar de la barra de vista previa). */
+    function openTienda(giftId, cat) {
         if (!tiendaLoaded) {
-            tiendaIframe.src = appSrc('apps/tienda.php' + (giftId ? '?regalo=' + giftId : ''));
+            tiendaIframe.src = appSrc('apps/tienda.php' + (giftId ? '?regalo=' + giftId : cat ? '?cat=' + encodeURIComponent(cat) : ''));
             tiendaLoaded = true;
         } else {
             /* Iframe ya estaba cargado: pedimos al iframe que refresque su
@@ -2977,6 +2987,7 @@ window.notifSystem = (function() {
                sidebar no se quede congelado tras minutos cerrada. */
             try { tiendaIframe.contentWindow.postMessage({ type: 'tienda-refresh' }, '*'); } catch (e) {}
             if (giftId) { try { tiendaIframe.contentWindow.postMessage({ type: 'tienda-open-gift', id: giftId }, '*'); } catch (e) {} }
+            if (cat) { try { tiendaIframe.contentWindow.postMessage({ type: 'tienda-open-cat', cat: cat }, '*'); } catch (e) {} }
         }
         if (taskbarManager.isRegistered('tienda-window')) {
             taskbarManager.restore('tienda-window');

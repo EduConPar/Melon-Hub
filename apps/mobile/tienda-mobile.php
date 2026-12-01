@@ -1054,6 +1054,20 @@ function renderPerfil(view, items) {
     renderBalance();
 }
 
+/* VISTA PREVIA (assets/php/active-interface.php; decidido así): las
+   interfaces y fuentes que no tienes llevan "Vista previa" encima de
+   Comprar. Pone la cookie melonVistaPrevia y recarga toda la carcasa,
+   que se pone esa interfaz o fuente (sin tocar la BD) y enseña la barra
+   con Comprar y Salir. Va con lo TUYO (_owned), también en modo regalo. */
+function vistaPreviaBtn(it) {
+    if (it.categoria !== 'interfaces' || !it.slug || !((it.precio|0) > 0) || _owned[it.id|0]) return '';
+    return '<button type="button" class="button" data-vista="' + (it.fuente ? 'fuente' : 'interfaz') + '.' + esc(it.slug) + '">Vista previa</button>';
+}
+function vistaPrevia(valor) {
+    document.cookie = 'melonVistaPrevia=' + encodeURIComponent(valor) + '; path=/; max-age=' + (60 * 60 * 24 * 365) + '; SameSite=Lax';
+    try { window.top.location.reload(); } catch (_) { location.reload(); }
+}
+
 function renderItems(){
     var view = document.getElementById('tienda-view-principal');
     /* Perfil va por secciones (renderPerfil); Discord, Haros e
@@ -1139,6 +1153,7 @@ function renderItems(){
             '</div>' +
             '<div class="tienda-card-name' + (it.fuente ? ' mh-fuente-muestra' : '') + '"' + nameStyle + '>' + esc(displayName) + '</div>' +
             '<div class="tienda-card-desc">' + esc(desc) + '</div>' +
+            vistaPreviaBtn(it) +
             '<button type="button" class="button" data-buy-id="' + it.id + '" data-price="' + it.precio + '"' + btnAttrs + '>' + btnLabel + '</button>' +
         '</div>';
     });
@@ -1151,6 +1166,9 @@ function renderItems(){
         view.innerHTML = (ifc.length ? perfilSeccion(sec[0], sec[1], ifc.join(''), 'tienda-sec-grid') : '') +
             (fts.length ? perfilSeccion('FUENTES', 'Cambian la letra de todo Melon Hub. Cada interfaz guarda la suya. Se elige en Temas, en Personalización.', fts.join(''), 'tienda-sec-grid') : '');
         cargaFuentes(items);
+        view.querySelectorAll('[data-vista]').forEach(function(btn){
+            btn.addEventListener('click', function(){ btn.disabled = true; vistaPrevia(btn.dataset.vista); });
+        });
     } else {
         cards = cards.join('');
         view.innerHTML = sec ? perfilSeccion(sec[0], sec[1], cards, 'tienda-sec-grid') : cards;
@@ -1416,6 +1434,13 @@ document.querySelectorAll('[data-view]').forEach(function(el){
         }
     });
 });
+
+/* ?cat=X (Comprar de la barra de vista previa): abre en esa pestaña. */
+function abrirPestana(cat) {
+    var t = cat && document.querySelector('.tienda-tab[data-cat="' + String(cat).replace(/[^a-z0-9_-]/gi, '') + '"]');
+    if (t) t.click();
+}
+abrirPestana((/[?&]cat=([a-z0-9_-]+)/i.exec(location.search) || [])[1]);
 
 /* ═══ DONACIONES ═══ */
 (function(){

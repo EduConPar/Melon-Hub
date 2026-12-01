@@ -184,6 +184,10 @@ case 'set-active-interface-slug': {
                            VALUES (?, ?, ?)
                            ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = CURRENT_TIMESTAMP");
     $stmt->execute([$uid, 'active_interface_slug', json_encode($slug)]);
+    /* Elegir una interfaz acaba la vista previa de la tienda (si no, la
+       carcasa seguiría poniendo la de la vista previa). */
+    require_once dirname(__DIR__) . '/php/active-interface.php';
+    melonVistaPreviaQuitar();
     jsonResponse(['ok' => true]);
 }
 
@@ -219,6 +223,8 @@ case 'set-font': {
                                VALUES (?, ?, ?)
                                ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = CURRENT_TIMESTAMP");
         $stmt->execute([$uid, 'fuente:' . $iface, json_encode($slug)]);
+        /* Elegir fuente acaba la vista previa de la tienda (active-interface.php). */
+        melonVistaPreviaQuitar();
         if ($iface === getActiveInterface()) melonFuenteCookie($slug === melonFuenteDefecto($iface) ? '' : $slug);
         jsonResponse(['ok' => true]);
     }

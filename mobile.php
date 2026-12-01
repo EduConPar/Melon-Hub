@@ -225,6 +225,9 @@ $tvRt = (function () use ($pdo, $userKey) {
             }
         }
     }
+    /* Vista previa de la tienda (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'interfaz') $slug = $vp['slug'];
     $currentCookie = $_COOKIE['activeInterface'] ?? '';
     if ($currentCookie !== $slug) {
         setcookie('activeInterface', $slug, [
@@ -248,6 +251,9 @@ $tvRt = (function () use ($pdo, $userKey) {
     $uid = (int)($stmt->fetchColumn() ?: 0);
     $iface = getActiveInterface();
     $slug = melonFuenteActiva($pdo, $uid, $iface);
+    /* Vista previa de una fuente (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'fuente') $slug = $vp['slug'];
     melonFuenteCookie($slug === melonFuenteDefecto($iface) ? '' : $slug);
 })();
 
@@ -1407,6 +1413,9 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     </style>
 </head>
 <body class="mh-body <?= htmlspecialchars($activeThemeClass) ?>">
+
+<?php /* Vista previa de una interfaz o fuente de la tienda (active-interface.php). */
+melonVistaPreviaBarra("if (window.mOpenApp) window.mOpenApp('apps/mobile/tienda-mobile.php?cat=interfaces', 'Tienda');"); ?>
 
 <!-- VENTANA Win98 principal con el tema del usuario aplicado -->
 <div class="window mh-window" id="melonWindow">
@@ -4890,6 +4899,8 @@ window.MuShell = (function(){
     (function sendWidgetTheme(){
         var cap = window.Capacitor;
         if (!IS_ANDROID_APP || !cap || typeof cap.nativePromise !== 'function') return;
+        /* En vista previa (tienda) los widgets se quedan con la tuya. */
+        <?php if (melonVistaPrevia() && melonVistaPrevia()['tipo'] === 'interfaz'): ?>return;<?php endif; ?>
         var KEYS = ['win-bg', 'win-body-bg', 'titlebar-start', 'titlebar-end', 'titlebar-text', 'text',
                     'text-muted', 'btn-bg', 'btn-text', 'accent', 'accent-text', 'input-bg',
                     'bezel-light-1', 'bezel-light-2', 'bezel-dark-1', 'bezel-dark-2', 'border',
