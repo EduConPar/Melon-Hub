@@ -370,6 +370,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <!-- Icon pack swap — debe cargar antes del primer render. -->
     <script src="assets/js/icon-pack.js"></script>
     <script src="assets/js/notif-sound.js"></script>
+    <!-- "🔗 Copiar enlace" y el aviso junto al dedo (melonAviso) del menú del vinilo. -->
+    <script src="assets/js/melon-links.js?v=<?= @filemtime(__DIR__ . '/assets/js/melon-links.js') ?>"></script>
     <script src="assets/js/uso-apps.js?v=<?= @filemtime(__DIR__ . '/assets/js/uso-apps.js') ?>"></script>
     <link rel="stylesheet" href="assets/css/themes.css">
     <link rel="stylesheet" href="assets/css/encuesta.css?v=<?= @filemtime(__DIR__ . '/assets/css/encuesta.css') ?>">
@@ -1280,6 +1282,30 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             color: var(--text, #000);
         }
         .shell-modal-list { display: flex; flex-direction: column; gap: 6px; }
+        /* Menú del vinilo: la misma lista que los menús de mantener
+           pulsado de Música (.mu-modal-list y "…" de musica-mobile.php). */
+        .shell-menu-msg { margin: 0 0 6px; font-size: 12px; color: var(--text-faint, #666); }
+        .shell-menu-list {
+            border: 2px inset var(--bezel-dark-2, grey);
+            background: var(--input-bg, #fff);
+            padding: 2px; margin-top: 4px;
+        }
+        .shell-menu-item, .shell-menu-mas {
+            display: flex; align-items: center; gap: 8px;
+            padding: 6px 8px; font-size: 12px;
+            color: var(--input-text, var(--text, #000));
+            cursor: pointer; -webkit-tap-highlight-color: transparent;
+        }
+        .shell-menu-item { border-bottom: 1px dotted var(--text-faint, #aaa); }
+        .shell-menu-list > .shell-menu-item:last-child,
+        .shell-menu-sub > .shell-menu-item:last-child { border-bottom: none; }
+        .shell-menu-item img { width: 15px; height: 15px; object-fit: contain; image-rendering: pixelated; vertical-align: -3px; margin-right: 6px; }
+        .shell-menu-item .item-main, .shell-menu-mas .item-main { flex: 1; min-width: 0; }
+        .shell-menu-mas svg { flex-shrink: 0; transition: transform .12s ease; }
+        .shell-menu-mas.abierto svg { transform: rotate(90deg); }
+        .shell-menu-sub .shell-menu-item { padding-left: 24px; }
+        .shell-menu-sub .shell-menu-item:first-child { border-top: 1px dotted var(--text-faint, #aaa); }
+        .shell-menu-item:active, .shell-menu-mas:active { background: var(--accent, #000080); color: var(--accent-text, #fff); }
         .shell-modal-item {
             display: flex; align-items: center; gap: 12px;
             justify-content: flex-start; text-align: left;
@@ -2221,7 +2247,7 @@ if ('serviceWorker' in navigator) {
         var tipo = m[1], valor = m[2];
         if (tipo === 'perfil') {
             openApp('apps/mobile/perfil-mobile.php' + (valor === <?= json_encode($userKey) ?> ? '' : '?as=' + encodeURIComponent(valor)), 'Perfil');
-        } else if (tipo === 'album' || tipo === 'playlist') {
+        } else if (tipo === 'album' || tipo === 'playlist' || tipo === 'mix') {
             openApp('apps/mobile/musica-mobile.php?' + tipo + '=' + encodeURIComponent(valor), 'Música');
         } else if (tipo === 'cancion') {
             /* Como se ve en Melon Hub (song-info), no el título de YouTube. */
@@ -4269,6 +4295,11 @@ window.MuShell = (function(){
         '<img src="assets/img/appIcons/musicaIcon.png" alt="" ' +
             'style="width:16px;height:16px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;">';
 
+    /* Menú del vinilo: el común de los menús de mantener pulsado de Música
+       (muMenuCancion de musica-mobile.php, 1/12): Añadir a la cola ·
+       📋 Añadir a una playlist · Corregir · 🎧 Escuchar juntos · "…" con
+       🔗 Copiar enlace y ➕ Añadir a mi perfil. Mismo aspecto (lista
+       .shell-menu-*, como .mu-modal-list). */
     function openVinylMenu(){
         var tr = getCurrentTrack(); if (!tr) return;
         /* Etiqueta de Listen Together según rol actual. */
@@ -4277,40 +4308,47 @@ window.MuShell = (function(){
             if (LT_ROLE === 'host')  ltLabel = 'Invitar a más usuarios…';
             if (LT_ROLE === 'guest') ltLabel = 'Ver sesión actual';
         }
+        function fila(act, html) { return '<div class="shell-menu-item" data-act="' + act + '"><div class="item-main">' + html + '</div></div>'; }
+        var mas = (window.melonCopyLink && tr.videoId ? fila('link', '🔗 Copiar enlace') : '') + fila('profile', '➕ Añadir a mi perfil');
         var m = shellOpenModal({
-            title: tr.title || tr.videoId || 'Canción',
+            title: 'Opciones',
             body:
-                '<div class="shell-modal-list">' +
-                    '<button class="button shell-modal-item" data-act="profile" type="button">' +
-                        '<span class="shell-modal-icon">➕</span>' +
-                        '<span>Añadir a mi perfil</span>' +
-                    '</button>' +
-                    '<button class="button shell-modal-item" data-act="playlist" type="button">' +
-                        '<span class="shell-modal-icon">📋</span>' +
-                        '<span>Añadir a una playlist</span>' +
-                    '</button>' +
-                    '<button class="button shell-modal-item" data-act="fix" type="button">' +
-                        '<span class="shell-modal-icon">' + SHELL_FIX_ICON + '</span>' +
-                        '<span>Corregir</span>' +
-                    '</button>' +
-                    '<button class="button shell-modal-item" data-act="listen-together" type="button">' +
-                        '<span class="shell-modal-icon">🎧</span>' +
-                        '<span>' + ltLabel + '</span>' +
-                    '</button>' +
-                '</div>'
+                '<p class="shell-menu-msg">' + esc(tr.title || tr.videoId || 'Canción') + (tr.artist ? ' — ' + esc(tr.artist) : '') + '</p>' +
+                '<div class="shell-menu-list">' +
+                    fila('queue', 'Añadir a la cola') +
+                    fila('playlist', '📋 Añadir a una playlist') +
+                    fila('fix', SHELL_FIX_ICON + 'Corregir') +
+                    fila('listen-together', '🎧 ' + ltLabel) +
+                    '<div class="shell-menu-mas" role="button" aria-expanded="false"><div class="item-main">…</div>' +
+                        '<svg width="4" height="7" viewBox="0 0 4 7" aria-hidden="true"><path d="M0 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z" fill="currentColor"/></svg>' +
+                    '</div><div class="shell-menu-sub" hidden>' + mas + '</div>' +
+                '</div>' +
+                '<div class="shell-modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>'
         });
-        m.body.querySelector('[data-act="profile"]').addEventListener('click', function(){
-            m.close(); addCurrentToProfile(tr);
+        /* "…": se despliega debajo, dentro de la lista; otro toque lo recoge. */
+        var t = m.body.querySelector('.shell-menu-mas');
+        t.addEventListener('click', function(){
+            var sub = t.nextElementSibling, abrir = sub.hasAttribute('hidden');
+            if (abrir) sub.removeAttribute('hidden'); else sub.setAttribute('hidden', '');
+            t.classList.toggle('abierto', abrir);
+            t.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+            if (abrir) sub.lastElementChild.scrollIntoView({ block: 'nearest' });
         });
-        m.body.querySelector('[data-act="playlist"]').addEventListener('click', function(){
-            m.close(); openShellPlaylistPicker(tr);
-        });
-        m.body.querySelector('[data-act="fix"]').addEventListener('click', function(){
-            m.close(); shellReportWrongAlbum(tr);
-        });
-        m.body.querySelector('[data-act="listen-together"]').addEventListener('click', function(){
-            m.close();
-            if (typeof window.ltOpenModal === 'function') window.ltOpenModal();
+        m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+        m.body.querySelectorAll('.shell-menu-item').forEach(function(el){
+            el.addEventListener('click', function(){
+                var act = el.dataset.act;
+                m.close();
+                if (act === 'queue') {
+                    enqueue(tr);
+                    if (window.melonAviso) window.melonAviso('Añadida a la cola');
+                }
+                if (act === 'playlist') openShellPlaylistPicker(tr);
+                if (act === 'fix')      shellReportWrongAlbum(tr);
+                if (act === 'listen-together' && typeof window.ltOpenModal === 'function') window.ltOpenModal();
+                if (act === 'link')     window.melonCopyLink('cancion', tr.videoId);
+                if (act === 'profile')  addCurrentToProfile(tr);
+            });
         });
     }
 

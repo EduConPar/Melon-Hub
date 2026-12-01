@@ -40,7 +40,7 @@ if (isset($_GET['invitar'])) {
 }
 
 $link = null;
-foreach (['perfil', 'cancion', 'album', 'playlist', 'escuchar', 'torneo', 'reto', 'tv'] as $tipo) {
+foreach (['perfil', 'cancion', 'album', 'playlist', 'mix', 'escuchar', 'torneo', 'reto', 'tv'] as $tipo) {
     if (isset($_GET[$tipo])) { $link = melonParseLink($tipo, (string)$_GET[$tipo]); break; }
 }
 if ($link === null) {
@@ -124,9 +124,9 @@ $og = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); 
     if (window.melonDesktop || /Electron\//.test(ua) || /iPhone|iPad|iPod/.test(ua)) return web();
 
     if (/Android/i.test(ua)) {
-        /* torneo y reto: las apps de Android de antes no los conocen (se
-           abrirían sin hacer nada). Mientras, a la web del móvil. */
-        if (<?= json_encode(in_array($tipo, ['torneo', 'reto'], true)) ?>) return web();
+        /* torneo, reto y mix: las apps de Android de antes no los conocen
+           (se abrirían sin hacer nada). Mientras, a la web del móvil. */
+        if (<?= json_encode(in_array($tipo, ['torneo', 'reto', 'mix'], true)) ?>) return web();
         var p = appUrl.slice('melonhub://'.length);
         /* Desde melonhubdev, la app de dev (otro paquete desde el 30/11). */
         location.href = 'intent://' + p + '#Intent;scheme=melonhub;package=<?= (defined('MELON_DEV_BUILD') && MELON_DEV_BUILD) ? 'es.melonhub.MelonHub.dev' : 'es.melonhub.MelonHub' ?>;' +

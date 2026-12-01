@@ -5090,6 +5090,11 @@ window.notifSystem = (function() {
             if (typeof openAlbumViewer === 'function') openAlbumViewer(valor);
         } else if (tipo === 'playlist') {
             if (typeof openSharedPlaylistViewer === 'function') openSharedPlaylistViewer(valor);
+        } else if (tipo === 'mix') {
+            /* Copia del mix que guardó quien lo compartió (reproductor.php). */
+            if (typeof window.melonAbrirMixEnlace === 'function') {
+                window.melonAbrirMixEnlace(valor).then(function (mix) { if (mix) openMixViewer(mix); });
+            }
         } else if (tipo === 'escuchar') {
             if (typeof window.melonJoinListen === 'function') window.melonJoinListen(valor);
         } else if (tipo === 'torneo' || tipo === 'reto') {

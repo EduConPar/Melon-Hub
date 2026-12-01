@@ -115,6 +115,18 @@ function _ensureRecentTable(PDO $pdo): void {
     }, true);
 }
 
+/* Mixes compartidos por enlace (share-mix / shared-mix). */
+function _ensureSharedMixTable(PDO $pdo): void {
+    melon_esquema($pdo, 'musica-mixes-compartidos', __FILE__, function (PDO $pdo) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS music_shared_mixes (
+        code       CHAR(10) NOT NULL PRIMARY KEY,
+        user_id    INT NOT NULL,
+        data       MEDIUMTEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) DEFAULT CHARSET=utf8mb4");
+    }, true);
+}
+
 /* Añade la columna image_url a `playlists` si no existe (idempotente). */
 function _ensurePlaylistImageCol(PDO $pdo): void {
     static $done = false;
@@ -474,6 +486,69 @@ case 'shared-playlist': {
         'mine'       => $mine,
         'tracks'     => _applySongOverrides($pdo, $tracks),
     ]);
+}
+
+/* ─── Mixes compartidos ("🔗 Copiar enlace" de un mix) ──────
+   Los mixes de Para ti (para-ti.php) son de cada uno y cambian cada día:
+   el enlace guarda una copia del mix tal como lo ve quien lo comparte y
+   quien lo abre ve esa copia (enlace.php?mix=<código>). El código lo pone
+   el navegador (10 hex al azar) para copiar el enlace en el mismo toque
+   (el portapapeles del móvil no deja copiar después de esperar a la red);
+   aquí se guarda. Las canciones nuevas pueden ir sin videoId: las busca
+   quien lo abre, como en su propio mix. Aquí y no en para-ti.php porque
+   esa API solo responde a los beta testers y el enlace lo puede abrir
+   cualquiera con sesión. */
+case 'share-mix': {
+    $uid = uidByKey($pdo, $userKey);
+    if (!$uid) jsonError('Usuario no encontrado', 500);
+    $b = jsonBody();
+    $code = (string)($b['code'] ?? '');
+    if (!preg_match('/^[a-f0-9]{10}$/', $code)) jsonError('Código inválido');
+    $tracks = [];
+    foreach (array_slice(is_array($b['tracks'] ?? null) ? $b['tracks'] : [], 0, 100) as $t) {
+        $title = mb_substr(trim((string)($t['title'] ?? '')), 0, 255);
+        if ($title === '') continue;
+        $v = (string)($t['videoId'] ?? '');
+        $tracks[] = ['videoId'  => preg_match('/^[A-Za-z0-9_-]{11}$/', $v) ? $v : null,
+                     'title'    => $title,
+                     'artist'   => mb_substr(trim((string)($t['artist'] ?? '')), 0, 255),
+                     'duration' => max(0, (int)($t['duration'] ?? 0))];
+    }
+    $nombre = mb_substr(trim((string)($b['nombre'] ?? '')), 0, 120);
+    if ($nombre === '' || !$tracks) jsonError('Este mix no tiene canciones');
+    $imagen = mb_substr(trim((string)($b['imagen'] ?? '')), 0, 500);
+    if ($imagen !== '' && !preg_match('#^https?://#i', $imagen)) $imagen = '';
+    $mix = ['nombre' => $nombre, 'sub' => mb_substr(trim((string)($b['sub'] ?? '')), 0, 255),
+            'imagen' => $imagen, 'tipo' => mb_substr((string)($b['tipo'] ?? ''), 0, 20), 'tracks' => $tracks];
+    _ensureSharedMixTable($pdo);
+    /* IGNORE: un código ya usado (por otro) no se pisa. */
+    $st = $pdo->prepare("INSERT IGNORE INTO music_shared_mixes (code, user_id, data) VALUES (?, ?, ?)");
+    $st->execute([$code, $uid, json_encode($mix, JSON_UNESCAPED_UNICODE)]);
+    if (!$st->rowCount()) {
+        $own = $pdo->prepare("SELECT 1 FROM music_shared_mixes WHERE code = ? AND user_id = ?");
+        $own->execute([$code, $uid]);
+        if (!$own->fetch()) jsonError('Código en uso', 409);
+    }
+    jsonResponse(['ok' => true, 'code' => $code]);
+}
+
+case 'shared-mix': {
+    $code = (string)($_GET['id'] ?? '');
+    if (!preg_match('/^[a-f0-9]{10}$/', $code)) jsonError('Enlace inválido');
+    _ensureSharedMixTable($pdo);
+    $st = $pdo->prepare("SELECT m.data, u.user_key, COALESCE(NULLIF(u.label,''), u.username) AS label
+                         FROM music_shared_mixes m JOIN usuarios u ON u.id = m.user_id WHERE m.code = ?");
+    $st->execute([$code]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) jsonError('Este mix ya no existe', 404);
+    $mix = json_decode($r['data'], true) ?: [];
+    /* id = "link:<código>": distinto de los mixes propios (para-ti.php)
+       para los recientes y para no tocar los mixes del que lo abre. */
+    $mix['id'] = 'link:' . $code;
+    $mix['de'] = $r['user_key'] === $userKey ? '' : (string)$r['label'];
+    /* (las que van sin videoId se las salta: las busca quien lo abre) */
+    $mix['tracks'] = _applySongOverrides($pdo, $mix['tracks'] ?? []);
+    jsonResponse(['ok' => true, 'mix' => $mix]);
 }
 
 case 'delete-playlist': {

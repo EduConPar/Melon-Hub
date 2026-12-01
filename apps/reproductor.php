@@ -3079,6 +3079,51 @@ function melonPlayMix(mix, index) {
 }
 window.melonPlayMix = melonPlayMix;
 
+/* "🔗 Copiar enlace" de un mix (enlace.php?mix=<código>): se guarda una
+   copia del mix tal como lo ves (api.php share-mix) para que quien lo abra
+   vea estas canciones y no su propio mix. El código se inventa aquí y el
+   enlace se copia ya (el portapapeles no deja copiar tras esperar a la
+   red); la copia se guarda por detrás. Un mix que viene de un enlace
+   (id "link:<código>") se vuelve a compartir con el mismo. */
+function melonCompartirMix(mix) {
+    if (!mix || typeof window.melonCopyLink !== 'function') return;
+    var m = /^link:([a-f0-9]{10})$/.exec(String(mix.id || ''));
+    if (m) { window.melonCopyLink('mix', m[1]); return; }
+    if (!mix._enlace) {
+        var b = new Uint8Array(5);
+        crypto.getRandomValues(b);
+        mix._enlace = Array.from(b, function(x){ return ('0' + x.toString(16)).slice(-2); }).join('');
+    }
+    var code = mix._enlace;
+    window.melonCopyLink('mix', code);
+    fetch('assets/music/api.php?action=share-mix', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code, nombre: mix.nombre, sub: mix.sub || '', imagen: mix.imagen || '', tipo: mix.tipo || '',
+            tracks: mix.tracks.map(function(t){ return { videoId: t.videoId || null, title: t.title, artist: t.artist || '', duration: t.duration || 0 }; }) })
+    }).then(function(r){ if (!r.ok) throw 0; }).catch(function(){
+        mix._enlace = null;
+        if (typeof window.melonAviso === 'function') window.melonAviso('No se pudo guardar el enlace del mix');
+    });
+}
+window.melonCompartirMix = melonCompartirMix;
+
+/* Mix de un enlace (enlace.php?mix=<código>, melonOpenLink): se pide la
+   copia guardada y se abre en el visor. */
+function melonAbrirMixEnlace(code) {
+    return fetch('assets/music/api.php?action=shared-mix&id=' + encodeURIComponent(code))
+        .then(function(r){ return r.json(); })
+        .catch(function(){ return null; })
+        .then(function(d){
+            if (!d || !d.ok || !d.mix) {
+                if (typeof window.melonAviso === 'function') window.melonAviso((d && d.error) || 'No se pudo abrir el mix');
+                return null;
+            }
+            if (d.mix.de) d.mix.sub = 'Mix de ' + d.mix.de + (d.mix.sub ? ' · ' + d.mix.sub : '');
+            return d.mix;
+        });
+}
+window.melonAbrirMixEnlace = melonAbrirMixEnlace;
+
 async function openMixViewer(mix) {
     const win = _albumViewerEl('album-viewer');
     if (!win || !mix) return;
@@ -3867,8 +3912,15 @@ function _showAlbumCtxMenu(x, y) {
         menu.appendChild(it);
     }
 
-    /* Playlist de un enlace: solo guardar copia y el enlace. Un mix: solo
-       la cola. */
+    /* Playlist de un enlace: solo guardar copia y el enlace. Un mix: la
+       cola y su enlace (melonCompartirMix). */
+    if (cur.mix && cur.mixObj && typeof window.melonCopyLink === 'function') {
+        const it = document.createElement('div');
+        it.className = 'pl-menu-item';
+        it.textContent = '🔗 Copiar enlace';
+        it.addEventListener('click', () => { menu.style.display = 'none'; melonCompartirMix(cur.mixObj); });
+        mas.sub.appendChild(it);
+    }
     if (cur.shared && !cur.mix) {
         const save = _albumViewerEl('album-viewer-save');
         if (save && save.style.display !== 'none' && !save.disabled) {
@@ -5270,6 +5322,14 @@ var addTrackCallback = null;
         }
         return _pt.pInicio;
     }
+    /* El mix ya cargado (sin esperar a la red), o null. */
+    function ptMixListo(id) {
+        var d = _pt.inicio;
+        if (!d) return null;
+        var todos = [].concat(d.daily || [], d.mixes || [], d.descubre || []);
+        for (var i = 0; i < todos.length; i++) if (todos[i].id === id) return todos[i];
+        return null;
+    }
     function ptTendencias() {
         if (_pt.tend && Date.now() - _pt.tendT < 30 * 60 * 1000) return Promise.resolve(_pt.tend);
         if (!_pt.pTend) {
@@ -5285,6 +5345,9 @@ var addTrackCallback = null;
        servidor van en caché (el usuario por día, tendencias 1 h). */
     if (window.MELON_BETA) setTimeout(function(){ ptInicio(); ptTendencias(); }, 4000);
     function ptBuscarMix(id) {
+        /* Mix de un enlace (en recientes): su copia guardada. */
+        var lk = /^link:([a-f0-9]{10})$/.exec(String(id));
+        if (lk) return melonAbrirMixEnlace(lk[1]);
         return ptInicio().then(function(d){
             var todos = [].concat(d.daily || [], d.mixes || [], d.descubre || []);
             for (var i = 0; i < todos.length; i++) if (todos[i].id === id) return todos[i];
@@ -5304,11 +5367,14 @@ var addTrackCallback = null;
         var menu = document.getElementById('pl-ctx-menu-el');
         if (!menu) return;
         menu.innerHTML = '';
+        /* Los que llevan `mas: true` van en el "…" (melonMenuMas). */
+        var mas = melonMenuMas(menu);
         items.forEach(function(it){
             var d = ptEl('div', 'pl-menu-item', it.label);
             d.addEventListener('click', function(){ menu.style.display = 'none'; it.fn(); });
-            menu.appendChild(d);
+            (it.mas ? mas.sub : menu).appendChild(d);
         });
+        mas.fin();
         menu.style.display = 'block';
         menu.style.left = Math.min(e.clientX, window.innerWidth  - menu.offsetWidth  - 8) + 'px';
         menu.style.top  = Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 8) + 'px';
@@ -5350,7 +5416,7 @@ var addTrackCallback = null;
             onPlay: function(){ melonPlayMix(m, 0); },
             onMenu: function(e){ ptMenu(e, [{ label: 'Añadir a la cola', fn: function(){
                 melonMixResolver(m).then(function(){ colaAnadirVarias(m.tracks); });
-            } }]); }
+            } }, { label: '🔗 Copiar enlace', mas: true, fn: function(){ melonCompartirMix(m); } }]); }
         });
     }
     /* Elemento de "recientes" (también los accesos rápidos): abrir/sonar. */
@@ -5411,9 +5477,14 @@ var addTrackCallback = null;
             e.preventDefault();
             showSearchAlbumCtxMenu(e.clientX, e.clientY, { albumKey: it.key, name: it.name, artist: it.artist || '', image: it.image || '' });
         } else if (it.type === 'mix') {
+            /* Copiar enlace: con el mix ya buscado (el clic lo copia al
+               momento) o, si no está, de la copia guardada si es de un enlace. */
+            var lk = /^link:([a-f0-9]{10})$/.exec(String(it.key));
             ptMenu(e, [{ label: 'Añadir a la cola', fn: function(){
                 ptBuscarMix(it.key).then(function(m){ if (m) melonMixResolver(m).then(function(){ colaAnadirVarias(m.tracks); }); });
-            } }]);
+            } }].concat(lk || ptMixListo(it.key) ? [{ label: '🔗 Copiar enlace', mas: true, fn: function(){
+                if (lk) window.melonCopyLink('mix', lk[1]); else melonCompartirMix(ptMixListo(it.key));
+            } }] : []));
         } else if (it.type === 'playlist') {
             var idx = -1;
             allPlaylists.forEach(function(p, i){ if (String(p.id) === String(it.key)) idx = i; });
