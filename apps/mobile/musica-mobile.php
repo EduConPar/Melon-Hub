@@ -6,8 +6,8 @@
    - GET /assets/music/api.php?action=get-playlists → playlists con tracks
    - YouTube IFrame API para reproducir por videoId
    - Mini-player sticky abajo (track actual + play/pause + prev/next)
-   Sin editor de playlists, sin import Spotify/Tidal — esas son features
-   complejas que viven en el reproductor de escritorio.
+   Importar (Spotify con exportify, YouTube, Tidal) como en el PC: ver
+   "IMPORTAR PLAYLIST" más abajo.
    ────────────────────────────────────────────────────────────────────── */
 require_once dirname(__DIR__, 2) . '/assets/mobile-detect.php';
 setLongSessionCookie();
@@ -1509,6 +1509,23 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             max-height: 40vh;
             overflow-y: auto;
         }
+        /* Importar de Spotify (como el diálogo del PC, reproductor.css .sp-*) */
+        .mu-sp-paso { display: flex; gap: 8px; margin: 0 0 10px; color: var(--text); line-height: 1.4; font-size: 12px; }
+        .mu-sp-paso > div { flex: 1; min-width: 0; }
+        .mu-sp-n { flex-shrink: 0; width: 18px; height: 18px; line-height: 18px; text-align: center; font-weight: bold;
+                   background: var(--accent); color: var(--accent-text); }
+        .mu-sp-file { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+        .mu-sp-file input[type="text"] { flex: 1; min-width: 0; }
+        .mu-sp-sub { flex-shrink: 0; font-size: 10px; color: var(--text-muted); }
+        .mu-sp-file .button { min-width: 0; padding: 0 8px; min-height: 26px; }
+        .mu-sp-warn { background: color-mix(in srgb, var(--accent) 14%, var(--win-bg)); color: var(--text);
+                      border: 1px solid var(--accent); padding: 6px 8px; margin: 0 0 8px; font-size: 11px; line-height: 1.5;
+                      box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-1),
+                                  inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-2); }
+        .mu-imp-barra { height: 16px; padding: 3px; box-sizing: border-box; background: var(--input-bg);
+                        box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2),
+                                    inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1); }
+        .mu-imp-fill { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
         .mu-modal-list-item {
             display: flex;
             align-items: center;
@@ -4238,14 +4255,22 @@ function muOpenAddTrack(idx) {
     });
 }
 
-/* ─── IMPORTAR PLAYLIST ───────────────────────────────────────────
-   Primero un selector: Spotify (CSV de exportify.net) o Tidal/YouTube
-   (URL). Cada opción abre su modal específico — Spotify no expone
-   playlists públicas vía URL, así que su única vía es CSV. */
+/* ─── IMPORTAR PLAYLIST (1/12/2026, como el PC) ──────────────────
+   Selector De Spotify / De YouTube / De Tidal, como el menú "Importar"
+   de reproductor.php. Los tres crean una playlist NUEVA con el nombre de
+   la original y la abren (varias de Spotify a la vez → la lista y un
+   aviso).
+   - Spotify: no hay forma de leer sus playlists sin una app de Spotify
+     (ya no las dan sin Premium), así que va con exportify.net: paso 1
+     abrirlo (fuera de la app), paso 2 elegir lo descargado: uno o varios
+     .csv o el .zip de "Export All". Una fila por playlist con el nombre
+     editable (sale del archivo) y se importan en cola.
+   - YouTube / Tidal: enlace de la playlist; el nombre lo da la API. */
 document.getElementById('mu-btn-import').addEventListener('click', function(){
     var items = [
-        { act: 'spotify', icon: '🟢', label: 'Spotify',          sub: 'Sube un CSV de exportify.net' },
-        { act: 'url',     icon: '🔗', label: 'Tidal / YouTube',  sub: 'Pega la URL de la playlist' }
+        { act: 'spotify', icon: '🟢', label: 'De Spotify', sub: 'Con exportify.net (una o todas tus playlists)' },
+        { act: 'youtube', icon: '🔗', label: 'De YouTube', sub: 'Pega el enlace de la playlist' },
+        { act: 'tidal',   icon: '🔗', label: 'De Tidal',   sub: 'Pega el enlace de la playlist' }
     ];
     var bodyHtml = '<p class="modal-msg">¿De dónde quieres importar?</p>';
     bodyHtml += '<div class="mu-modal-list">';
@@ -4268,31 +4293,78 @@ document.getElementById('mu-btn-import').addEventListener('click', function(){
             var act = el.dataset.act;
             m.close();
             if (act === 'spotify') muOpenImportSpotify();
-            if (act === 'url')     muOpenImportUrl();
+            else muOpenImportUrl(act);
         });
     });
 });
 
-/* Crea una playlist nueva con los tracks ya resueltos. Helper compartido
-   entre los dos flujos de import. */
-function muCreateImportedPlaylist(name, tracks, onDone) {
-    tracks.forEach(function(t){ t.addedBy = ME_LABEL; });
-    apiPost('save-playlist-item', { id: 'pl_' + Date.now(), name: name, tracks: tracks }).then(function(res){
-        if (!res.ok) { muAlert((res.data && res.data.error) || 'Error al guardar'); onDone && onDone(false); return; }
-        loadPlaylists();
-        onDone && onDone(true);
+/* Guarda una playlist nueva con lo importado y devuelve (promesa) su id
+   del servidor. */
+function muCrearPlaylistImportada(name, tracks) {
+    tracks = tracks.map(function(t){ return Object.assign({}, t, { addedBy: ME_LABEL }); });
+    return apiPost('save-playlist-item', { id: 'pl_' + Date.now(), name: (name || '').trim() || 'Playlist importada', tracks: tracks })
+        .then(function(res){
+            if (!res.ok || (res.data && res.data.error)) throw new Error((res.data && res.data.error) || 'Error al guardar');
+            return res.data && res.data.id;
+        });
+}
+/* Recarga la lista y abre la playlist con ese id (como "+ Nueva playlist"). */
+function muAbrirImportada(id) {
+    return loadPlaylists().then(function(){
+        for (var i = 0; i < PLAYLISTS.length; i++) {
+            if (String(PLAYLISTS[i].id) === String(id)) { muOpenPlaylistView(i); return; }
+        }
     });
 }
+/* Busca [{title,artist,duration}] en YouTube por lotes de 10. ui: { fill,
+   text, wrap }; parar(): true para cortar (modal cerrado). */
+function muResolverEnYouTube(tracks, ui, parar) {
+    var BATCH = 10, total = tracks.length, results = [];
+    ui.wrap.style.display = 'block';
+    ui.fill.style.width = '0%';
+    ui.text.textContent = '0 encontradas · ' + total + ' restantes';
+    function lote(offset) {
+        if (parar() || offset >= total) return Promise.resolve(results);
+        return apiPost('yt-search-batch', { tracks: tracks.slice(offset, offset + BATCH) }).then(function(r){
+            if (!r.ok) throw new Error((r.data && r.data.error) || 'Error en la búsqueda');
+            (r.data.tracks || []).forEach(function(t){ if (t && t.videoId) results.push(t); });
+            var hecho = Math.min(offset + BATCH, total);
+            ui.fill.style.width = Math.round(hecho / total * 100) + '%';
+            ui.text.textContent = results.length + ' encontradas · ' + (total - hecho) + ' restantes';
+            return lote(offset + BATCH);
+        });
+    }
+    return lote(0);
+}
+var MU_IMPORT_PROGRESO =
+    '<div class="mu-imp-prog" style="display:none;margin-top:8px;">' +
+        '<div class="mu-imp-barra"><span class="mu-imp-fill"></span></div>' +
+        '<div class="mu-imp-text" style="font-size:11px;margin-top:3px;text-align:center;color:var(--text, #000);"></div>' +
+    '</div>';
+function muImportUi(body) {
+    return { wrap: body.querySelector('.mu-imp-prog'), fill: body.querySelector('.mu-imp-fill'), text: body.querySelector('.mu-imp-text') };
+}
+/* Fuera de la app (exportify): en la de Android, navegar la ventana de
+   arriba hace que Capacitor la abra en el navegador sin tocar la página
+   (window.open la cargaba dentro del WebView). */
+function muAbrirFuera(url) {
+    var cap = null;
+    try { cap = window.top.Capacitor; } catch (_) {}
+    if (cap && cap.nativePromise) { try { window.top.location.href = url; return; } catch (_) {} }
+    window.open(url, '_blank', 'noopener');
+}
 
-/* Importar desde Tidal o YouTube por URL. */
-function muOpenImportUrl() {
+/* Importar de YouTube o de Tidal por enlace. */
+function muOpenImportUrl(src) {
+    var tidal = src === 'tidal';
     var m = muOpenModal({
-        title: 'Importar de Tidal / YouTube',
+        title: tidal ? 'Importar de Tidal' : 'Importar de YouTube',
         body:
-            '<p class="modal-msg">Pega la URL de una playlist de YouTube o Tidal.</p>' +
-            '<label for="im-url">URL</label>' +
+            '<p class="modal-msg">Pega el enlace de una playlist de ' + (tidal ? 'Tidal' : 'YouTube') + '. Se creará una playlist nueva con su nombre.</p>' +
+            '<label for="im-url">Enlace</label>' +
             '<input type="url" id="im-url" placeholder="https://..." autofocus>' +
-            '<div id="im-status"></div>' +
+            '<div id="im-status" style="font-size:11px;margin-top:6px;"></div>' +
+            MU_IMPORT_PROGRESO +
             '<div class="modal-actions">' +
                 '<button class="button" data-act="cancel" type="button">Cancelar</button>' +
                 '<button class="button default" data-act="ok" type="button">Importar</button>' +
@@ -4301,164 +4373,244 @@ function muOpenImportUrl() {
     var inputEl  = m.body.querySelector('#im-url');
     var statusEl = m.body.querySelector('#im-status');
     var btnOk    = m.body.querySelector('[data-act="ok"]');
+    var ui = muImportUi(m.body);
+    var cerrado = false;
+    var cerrar = m.close;
+    m.close = function(){ cerrado = true; cerrar(); };
+    m.el.querySelector('.title-bar-controls button').addEventListener('click', function(){ cerrado = true; });
     m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+    function error(msg) {
+        statusEl.style.color = 'var(--error-text, #c00)';
+        statusEl.textContent = msg;
+        btnOk.disabled = false;
+        ui.wrap.style.display = 'none';
+    }
 
     btnOk.addEventListener('click', function(){
         var url = (inputEl.value || '').trim();
         if (!url) return;
+        statusEl.style.color = '';
+        if (tidal && !/tidal\.com\/(?:browse\/)?playlist\/[0-9a-f-]{8,}/i.test(url)) { error('Enlace no reconocido: tiene que ser una playlist de Tidal.'); return; }
         btnOk.disabled = true;
-        var src = /tidal\.com/.test(url) ? 'tidal' : 'youtube';
-        statusEl.innerHTML = '<div class="modal-loading">Importando…</div>';
-
-        function done(success) {
-            if (success) m.close();
-            else btnOk.disabled = false;
-        }
-        function resolveBatch(tracks, plName) {
-            statusEl.innerHTML = '<div class="modal-loading">Buscando ' + tracks.length + ' canciones en YouTube…</div>';
-            apiPost('yt-search-batch', { tracks: tracks }).then(function(r){
-                if (!r.ok) { statusEl.innerHTML = '<div class="modal-err">' + esc(r.data.error || 'Error en búsqueda') + '</div>'; btnOk.disabled = false; return; }
-                muCreateImportedPlaylist(plName, r.data.tracks || [], done);
+        statusEl.textContent = tidal ? 'Leyendo playlist de Tidal…' : 'Importando…';
+        var paso = tidal
+            ? apiPost('tidal-playlist', { url: url }).then(function(r){
+                if (!r.ok || r.data.error) throw new Error((r.data && r.data.error) || 'Error con Tidal');
+                var tracks = r.data.tracks || [];
+                if (!tracks.length) throw new Error('La playlist no tiene canciones.');
+                statusEl.textContent = '';
+                return muResolverEnYouTube(tracks, ui, function(){ return cerrado; }).then(function(res){
+                    if (!res.length) throw new Error('No se encontraron vídeos en YouTube.');
+                    return { name: r.data.name || 'Playlist de Tidal', tracks: res };
+                });
+            })
+            : apiPost('import-playlist', { url: url }).then(function(r){
+                if (!r.ok || r.data.error) throw new Error((r.data && r.data.error) || 'Error con YouTube');
+                /* import-playlist ya devuelve los vídeos. */
+                if (!(r.data.tracks || []).length) throw new Error('La playlist no tiene canciones.');
+                return { name: r.data.name || 'Playlist de YouTube', tracks: r.data.tracks };
             });
-        }
-        if (src === 'tidal') {
-            apiPost('tidal-playlist', { url: url }).then(function(r){
-                if (!r.ok) { statusEl.innerHTML = '<div class="modal-err">' + esc(r.data.error || 'Error con Tidal') + '</div>'; btnOk.disabled = false; return; }
-                resolveBatch(r.data.tracks || [], r.data.name || 'Importada de Tidal');
+        paso.then(function(pl){
+            if (cerrado) return;
+            ui.text.textContent = 'Creando la playlist…';
+            return muCrearPlaylistImportada(pl.name, pl.tracks).then(function(id){
+                m.close();
+                return muAbrirImportada(id);
             });
-        } else {
-            apiPost('import-playlist', { url: url }).then(function(r){
-                if (!r.ok) { statusEl.innerHTML = '<div class="modal-err">' + esc(r.data.error || 'Error con YouTube') + '</div>'; btnOk.disabled = false; return; }
-                /* import-playlist ya devuelve videoIds resueltos. */
-                var tracks = (r.data.tracks || []).map(function(t){ t.addedBy = ME_LABEL; return t; });
-                muCreateImportedPlaylist('Importada de YouTube', tracks, done);
-            });
-        }
+        }).catch(function(e){ if (!cerrado) error('Error: ' + e.message); });
     });
 }
 
-/* Importar desde Spotify vía CSV de exportify.net. Replica el flujo del
-   escritorio: el CSV trae (title, artist) y resolvemos a videoIds de
-   YouTube con yt-search-batch (por lotes de 10 con barra de progreso). */
+/* ── Spotify: archivos de exportify (mismo formato y lector que el PC) ──
+   CSV: columnas por nombre; "" dentro de un campo es una comilla; los
+   artistas van separados por ";". El nombre sale del archivo (exportify
+   cambia los espacios por "_"). */
+function muParseExportifyCSV(raw) {
+    function parseLine(line) {
+        var cols = [], cur = '', inQ = false;
+        for (var i = 0; i < line.length; i++) {
+            var c = line[i];
+            if (c === '"') {
+                if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+                else inQ = !inQ;
+            }
+            else if (c === ',' && !inQ) { cols.push(cur); cur = ''; }
+            else { cur += c; }
+        }
+        cols.push(cur);
+        return cols;
+    }
+    var lines  = raw.replace(/^﻿/, '').replace(/\r/g, '').split('\n');
+    var header = parseLine(lines[0]);
+    var tiIdx  = header.indexOf('Track Name');
+    var arIdx  = header.indexOf('Artist Name(s)');
+    var duIdx  = header.indexOf('Duration (ms)');
+    if (tiIdx === -1) return [];
+    var tracks = [];
+    for (var i = 1; i < lines.length; i++) {
+        if (!lines[i].trim()) continue;
+        var cols   = parseLine(lines[i]);
+        var title  = (cols[tiIdx] || '').trim();
+        var artist = arIdx !== -1 ? (cols[arIdx] || '').split(';').map(function(a){ return a.trim(); }).filter(Boolean).join(', ') : '';
+        /* La duración ayuda a elegir el vídeo bueno (yt-search-batch). */
+        var dur    = duIdx !== -1 ? Math.round((parseInt(cols[duIdx], 10) || 0) / 1000) : 0;
+        if (title) tracks.push({ title: title, artist: artist, duration: dur });
+    }
+    return tracks;
+}
+function muNombreDeArchivo(fn) {
+    var base = String(fn || '').split(/[\\/]/).pop().replace(/\.csv$/i, '');
+    return base.replace(/[_\s]+/g, ' ').trim() || 'Playlist de Spotify';
+}
+/* .zip de "Export All": lector mínimo (directorio central) que saca los
+   .csv. Sin comprimir o deflate (DecompressionStream). */
+function muLeerZip(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var eocd = -1;
+    for (var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return Promise.reject(new Error('El .zip no es válido.'));
+    var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+    var dec = new TextDecoder('utf-8'), tareas = [];
+    for (var k = 0; k < n; k++) {
+        if (dv.getUint32(p, true) !== 0x02014b50) break;
+        var metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true);
+        var ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true);
+        var off = dv.getUint32(p + 42, true);
+        var nombre = dec.decode(u8.subarray(p + 46, p + 46 + ln));
+        p += 46 + ln + le + lc;
+        if (!/\.csv$/i.test(nombre) || dv.getUint32(off, true) !== 0x04034b50) continue;
+        var ini = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+        var datos = u8.slice(ini, ini + tam);
+        tareas.push((function(nombre, metodo, datos){
+            var texto;
+            if (metodo === 0) texto = Promise.resolve(dec.decode(datos));
+            else if (metodo === 8) texto = new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+            else return Promise.resolve(null);
+            return texto.then(function(t){ return { name: muNombreDeArchivo(nombre), tracks: muParseExportifyCSV(t) }; });
+        })(nombre, metodo, datos));
+    }
+    return Promise.all(tareas).then(function(r){ return r.filter(Boolean); });
+}
+function muLeerArchivoExportify(nombre, data) {
+    if (/\.zip$/i.test(nombre)) return muLeerZip(data);
+    return Promise.resolve([{ name: muNombreDeArchivo(nombre), tracks: muParseExportifyCSV(new TextDecoder('utf-8').decode(data)) }]);
+}
+
 function muOpenImportSpotify() {
     var m = muOpenModal({
         title: 'Importar de Spotify',
         body:
-            '<p class="modal-msg">Exporta tu playlist desde <strong>exportify.net</strong> y selecciona el archivo CSV.</p>' +
-            '<label for="im-sp-name">Nombre de la playlist</label>' +
-            '<input type="text" id="im-sp-name" maxlength="100" placeholder="Importada de Spotify">' +
-            '<label for="im-sp-file" style="margin-top:8px;">Archivo CSV</label>' +
-            '<input type="file" id="im-sp-file" accept=".csv,text/csv">' +
-            '<div id="im-sp-status" style="font-size:11px;color:var(--text-faint, #666);margin-top:6px;"></div>' +
-            '<div id="im-sp-progress" style="display:none;margin-top:8px;">' +
-                '<div style="background:var(--input-bg, #fff);border:1px inset var(--bezel-dark-2, grey);height:14px;position:relative;">' +
-                    '<div id="im-sp-progress-fill" style="background:var(--accent, #000080);height:100%;width:0;transition:width 0.2s;"></div>' +
-                '</div>' +
-                '<div id="im-sp-progress-text" style="font-size:11px;margin-top:3px;color:var(--text, #000);"></div>' +
-            '</div>' +
+            '<div class="mu-sp-paso"><span class="mu-sp-n">1</span><div>' +
+                'Abre <strong>exportify</strong>, entra con tu cuenta de Spotify y pulsa <strong>Export</strong> en la playlist (o <strong>Export All</strong> para todas).' +
+                '<div style="margin-top:6px;"><button class="button" data-act="exportify" type="button">Abrir exportify</button></div>' +
+            '</div></div>' +
+            '<div class="mu-sp-paso"><span class="mu-sp-n">2</span><div>' +
+                'Elige lo que has descargado (<strong>.csv</strong> o <strong>.zip</strong>).' +
+                '<div style="margin-top:6px;"><button class="button" data-act="elegir" type="button">Elegir archivos…</button></div>' +
+                '<input type="file" id="im-sp-file" accept=".csv,.zip,text/csv,application/zip,text/comma-separated-values" multiple style="display:none;">' +
+                '<div id="im-sp-files"></div>' +
+            '</div></div>' +
+            '<p class="mu-sp-warn">⚠️ La búsqueda en YouTube puede no coincidir exactamente con algunas canciones. Si alguna falla o es incorrecta, añádela tú desde la playlist.</p>' +
+            MU_IMPORT_PROGRESO +
+            '<div id="im-sp-status" style="font-size:11px;margin-top:6px;"></div>' +
             '<div class="modal-actions">' +
-                '<button class="button" data-act="cancel" type="button">Cancelar</button>' +
+                '<button class="button" data-act="cancel" type="button">Cerrar</button>' +
                 '<button class="button default" data-act="ok" type="button">Importar</button>' +
             '</div>'
     });
-    var nameEl    = m.body.querySelector('#im-sp-name');
-    var fileEl    = m.body.querySelector('#im-sp-file');
-    var statusEl  = m.body.querySelector('#im-sp-status');
-    var progEl    = m.body.querySelector('#im-sp-progress');
-    var progFill  = m.body.querySelector('#im-sp-progress-fill');
-    var progText  = m.body.querySelector('#im-sp-progress-text');
-    var btnOk     = m.body.querySelector('[data-act="ok"]');
+    var fileEl   = m.body.querySelector('#im-sp-file');
+    var filesEl  = m.body.querySelector('#im-sp-files');
+    var statusEl = m.body.querySelector('#im-sp-status');
+    var btnOk    = m.body.querySelector('[data-act="ok"]');
+    var ui = muImportUi(m.body);
+    var pendientes = [], cerrado = false, corriendo = false;
+    var cerrar = m.close;
+    m.close = function(){ cerrado = true; cerrar(); };
+    m.el.querySelector('.title-bar-controls button').addEventListener('click', function(){ cerrado = true; });
     m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+    m.body.querySelector('[data-act="exportify"]').addEventListener('click', function(){ muAbrirFuera('https://exportify.net/'); });
+    m.body.querySelector('[data-act="elegir"]').addEventListener('click', function(){ if (!corriendo) fileEl.click(); });
 
-    /* Parse RFC-4180-ish de la cabecera + filas de exportify (mismo
-       algoritmo que reproductor.php). Solo necesitamos 'Track Name' y
-       'Artist Name(s)'. */
-    function parseExportifyCSV(raw) {
-        function parseLine(line) {
-            var cols = [], cur = '', inQ = false;
-            for (var i = 0; i < line.length; i++) {
-                var c = line[i];
-                if (c === '"') { inQ = !inQ; }
-                else if (c === ',' && !inQ) { cols.push(cur); cur = ''; }
-                else { cur += c; }
-            }
-            cols.push(cur);
-            return cols;
-        }
-        var lines  = raw.split('\n');
-        if (!lines.length) return [];
-        var header = parseLine(lines[0]);
-        var tiIdx  = header.indexOf('Track Name');
-        var arIdx  = header.indexOf('Artist Name(s)');
-        if (tiIdx === -1) return [];
-        var tracks = [];
-        for (var i = 1; i < lines.length; i++) {
-            if (!lines[i].trim()) continue;
-            var cols   = parseLine(lines[i]);
-            var title  = (cols[tiIdx] || '').trim();
-            var artist = arIdx !== -1 ? (cols[arIdx] || '').trim() : '';
-            if (title) tracks.push({ title: title, artist: artist, duration: 0 });
-        }
-        return tracks;
+    function estado(msg, err) {
+        statusEl.textContent = msg || '';
+        statusEl.style.color = err ? 'var(--error-text, #c00)' : '';
     }
+    function pintar() {
+        filesEl.innerHTML = '';
+        pendientes.forEach(function(p, i){
+            var row = document.createElement('div');
+            row.className = 'mu-sp-file';
+            var name = document.createElement('input');
+            name.type = 'text';
+            name.value = p.name;
+            name.setAttribute('aria-label', 'Nombre de la playlist');
+            name.addEventListener('input', function(){ p.name = name.value; });
+            var sub = document.createElement('span');
+            sub.className = 'mu-sp-sub';
+            sub.textContent = p.tracks.length + (p.tracks.length === 1 ? ' canción' : ' canciones');
+            var del = document.createElement('button');
+            del.className = 'button';
+            del.type = 'button';
+            del.textContent = '✕';
+            del.setAttribute('aria-label', 'Quitar');
+            del.addEventListener('click', function(){ pendientes.splice(i, 1); pintar(); });
+            row.appendChild(name); row.appendChild(sub); row.appendChild(del);
+            filesEl.appendChild(row);
+        });
+    }
+    fileEl.addEventListener('change', function(){
+        var files = Array.prototype.filter.call(fileEl.files || [], function(f){ return /\.(csv|zip)$/i.test(f.name); });
+        fileEl.value = '';
+        if (!files.length) { estado('Elige archivos .csv o .zip de exportify.', true); return; }
+        estado('');
+        Promise.all(files.map(function(f){ return f.arrayBuffer().then(function(b){ return muLeerArchivoExportify(f.name, b); }); }))
+            .then(function(listas){
+                var todas = [].concat.apply([], listas);
+                var vacias = todas.filter(function(p){ return !p.tracks.length; }).length;
+                if (vacias) estado(vacias === 1 ? 'Un archivo no tenía canciones y se ha saltado.' : vacias + ' archivos no tenían canciones y se han saltado.', true);
+                pendientes = pendientes.concat(todas.filter(function(p){ return p.tracks.length; }));
+                pintar();
+            })
+            .catch(function(e){ estado('No se pudo leer: ' + e.message, true); });
+    });
 
+    /* Una playlist detrás de otra. */
     btnOk.addEventListener('click', function(){
-        var file = fileEl.files && fileEl.files[0];
-        if (!file) { statusEl.textContent = 'Selecciona un archivo CSV.'; return; }
-        var plName = (nameEl.value || '').trim() || 'Importada de Spotify';
-        btnOk.disabled = true;
-        statusEl.textContent = 'Leyendo archivo…';
-        var reader = new FileReader();
-        reader.onload = function(e){
-            var tracks = parseExportifyCSV(e.target.result);
-            if (!tracks.length) {
-                statusEl.textContent = 'No se encontraron canciones (¿es un CSV de exportify.net?).';
-                btnOk.disabled = false;
-                return;
+        if (corriendo) return;
+        if (!pendientes.length) { estado('Primero elige los archivos de exportify.', true); return; }
+        var cola = pendientes.slice(), total = cola.length, hechas = 0, creadas = [];
+        pendientes = []; pintar();
+        corriendo = true; btnOk.disabled = true;
+        function siguiente() {
+            if (cerrado) return Promise.resolve();
+            var p = cola.shift();
+            if (!p) return Promise.resolve();
+            hechas++;
+            estado('Importando «' + p.name + '»' + (total > 1 ? ' (' + hechas + ' de ' + total + ')' : '') + '…');
+            return muResolverEnYouTube(p.tracks, ui, function(){ return cerrado; }).then(function(res){
+                if (cerrado) return;
+                if (!res.length) throw new Error('No se encontraron vídeos en YouTube para «' + p.name + '».');
+                ui.text.textContent = 'Creando la playlist…';
+                return muCrearPlaylistImportada(p.name, res).then(function(id){ creadas.push(id); });
+            }).then(siguiente);
+        }
+        siguiente().then(function(){
+            if (cerrado) { if (creadas.length) loadPlaylists(); return; }
+            m.close();
+            /* Una → se abre; varias → la lista y un aviso. */
+            if (creadas.length === 1) muAbrirImportada(creadas[0]);
+            else {
+                loadPlaylists();
+                if (window.melonAviso) window.melonAviso(creadas.length + ' playlists importadas de Spotify');
             }
-            statusEl.textContent = '';
-            progEl.style.display = 'block';
-            progFill.style.width = '0%';
-            progText.textContent = '0 / ' + tracks.length;
-
-            /* Resuelve en lotes de 10. Los lotes se concatenan en
-               resolved[] y al terminar guardamos la playlist. */
-            var BATCH = 10;
-            var resolved = [];
-            var idx = 0;
-            function nextBatch() {
-                if (idx >= tracks.length) {
-                    progText.textContent = 'Guardando playlist…';
-                    muCreateImportedPlaylist(plName, resolved, function(ok){
-                        if (ok) m.close();
-                        else btnOk.disabled = false;
-                    });
-                    return;
-                }
-                var slice = tracks.slice(idx, idx + BATCH);
-                apiPost('yt-search-batch', { tracks: slice }).then(function(r){
-                    if (!r.ok) {
-                        statusEl.textContent = r.data && r.data.error ? r.data.error : 'Error en la búsqueda';
-                        btnOk.disabled = false;
-                        progEl.style.display = 'none';
-                        return;
-                    }
-                    var found = r.data.tracks || [];
-                    found.forEach(function(t){ if (t && t.videoId) resolved.push(t); });
-                    idx += slice.length;
-                    var pct = Math.round((idx / tracks.length) * 100);
-                    progFill.style.width = pct + '%';
-                    progText.textContent = idx + ' / ' + tracks.length + ' · ' + resolved.length + ' encontradas';
-                    nextBatch();
-                });
-            }
-            nextBatch();
-        };
-        reader.onerror = function(){
-            statusEl.textContent = 'No se pudo leer el archivo';
-            btnOk.disabled = false;
-        };
-        reader.readAsText(file);
+        }).catch(function(e){
+            corriendo = false; btnOk.disabled = false;
+            ui.wrap.style.display = 'none';
+            estado('Error: ' + e.message, true);
+            if (creadas.length) loadPlaylists();
+        });
     });
 }
 
