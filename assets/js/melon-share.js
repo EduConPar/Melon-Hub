@@ -14,7 +14,8 @@
             duracion: duración si se sabe, movil: true en el móvil }
 
    La historia es un vídeo vertical de 15 s (720×1280) que se graba aquí
-   mismo: canvas + MediaRecorder. Fondo con la portada difuminada y la
+   mismo: canvas + MediaRecorder (y aplanarMp4). Fondo de color plano
+   (el predominante de la portada, como Spotify) y la
    tarjeta de la canción con los colores del tema de quien comparte
    (variables --win-bg, --titlebar-*, --accent…), la barra avanzando y la
    canción sonando. El audio:
@@ -157,21 +158,38 @@
         }
         ctx.fillText(s, x, y);
     }
-    /* Fondo: la portada a todo el alto, muy difuminada (una vez). */
+    /* Color predominante de la portada (como el fondo de Spotify): la
+       portada en 48×48, colores agrupados (4 bits por canal) y el grupo con
+       más píxeles, con algo de ventaja para los colores vivos frente a
+       negros, blancos y grises; se devuelve la media real del grupo. */
+    function colorPredominante(cov) {
+        if (!cov) return '#222';
+        var n = 48, cv = document.createElement('canvas');
+        cv.width = cv.height = n;
+        var x = cv.getContext('2d', { willReadFrequently: true });
+        x.drawImage(cov.img, cov.sx, cov.sy, cov.lado, cov.lado, 0, 0, n, n);
+        var px = x.getImageData(0, 0, n, n).data, grupos = {};
+        for (var i = 0; i < px.length; i += 4) {
+            var r = px[i], g = px[i + 1], b = px[i + 2];
+            var k = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4);
+            var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+            var sat = mx ? (mx - mn) / mx : 0;
+            var peso = 1 + 1.5 * sat * (mx > 40 ? 1 : 0);
+            var gr = grupos[k] || (grupos[k] = { p: 0, r: 0, g: 0, b: 0, n: 0 });
+            gr.p += peso; gr.r += r; gr.g += g; gr.b += b; gr.n++;
+        }
+        var mejor = null;
+        Object.keys(grupos).forEach(function (k) { if (!mejor || grupos[k].p > mejor.p) mejor = grupos[k]; });
+        return 'rgb(' + Math.round(mejor.r / mejor.n) + ',' + Math.round(mejor.g / mejor.n) + ',' + Math.round(mejor.b / mejor.n) + ')';
+    }
+    /* Fondo: color plano, el predominante de la portada (una vez). Antes
+       era la portada difuminada (cambiado el 1/12, pedido). */
     function fondo(cov) {
         var cv = document.createElement('canvas');
         cv.width = VW; cv.height = VH;
         var ctx = cv.getContext('2d');
-        ctx.fillStyle = '#111'; ctx.fillRect(0, 0, VW, VH);
-        if (cov) {
-            ctx.filter = 'blur(' + Math.round(34 * K) + 'px) saturate(1.4)';
-            var lado = VH * 1.3;
-            ctx.drawImage(cov.img, cov.sx, cov.sy, cov.lado, cov.lado, (VW - lado) / 2, (VH - lado) / 2, lado, lado);
-            ctx.filter = 'none';
-        }
-        var g = ctx.createLinearGradient(0, 0, 0, VH);
-        g.addColorStop(0, 'rgba(0,0,0,.05)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+        ctx.fillStyle = colorPredominante(cov);
+        ctx.fillRect(0, 0, VW, VH);
         return cv;
     }
     /* t: segundos desde el principio del vídeo (0…15); niveles: 5 barras 0…1. */
@@ -180,7 +198,7 @@
         ctx.drawImage(d.fondo, 0, 0);
         var x = Math.round(38 * K), w = VW - 2 * x;
         var pad = 9 * K, inW = w - 2 * 3 * K - 2 * pad;
-        var alto = 3 * K + 22 * K + pad + inW + 7 * K + 34 * K + 7 * K + 12 * K + 7 * K + 12 * K + 7 * K + 16 * K + pad + 3 * K;
+        var alto = 3 * K + 22 * K + pad + inW + 7 * K + 34 * K + 7 * K + 12 * K + 7 * K + 16 * K + pad + 3 * K;
         var y = Math.round((VH - alto) / 2 - 10 * K);
         /* Ventana */
         ctx.fillStyle = c.winBg; ctx.fillRect(x, y, w, alto);
@@ -206,17 +224,8 @@
         texto(ctx, d.title || 'Canción', cx, yy + 15 * K, 15, c.text, 'bold', 'left', f, inW);
         texto(ctx, d.artist || '', cx, yy + 31 * K, 11, c.muted, '', 'left', f, inW);
         yy += 34 * K + 7 * K;
-        /* Barra de progreso */
-        var pos = d.inicio + t, tot = d.total > pos ? d.total : 0;
-        if (!tot) { pos = t; tot = DUR; }
-        var frac = pos / tot;
-        ctx.fillStyle = c.input; ctx.fillRect(cx, yy, inW, 12 * K);
-        bisel(ctx, cx, yy, inW, 12 * K, c, true);
-        ctx.fillStyle = c.accent; ctx.fillRect(cx + 3 * K, yy + 3 * K, Math.max(0, (inW - 6 * K) * Math.min(1, frac)), 6 * K);
-        yy += 12 * K + 7 * K;
-        texto(ctx, mmss(pos), cx, yy + 9 * K, 10, c.muted, '', 'left', f);
-        texto(ctx, mmss(tot), cx + inW, yy + 9 * K, 10, c.muted, '', 'right', f);
-        /* Ecualizador */
+        /* Ecualizador (sin barra de progreso ni tiempos: quitados el 1/12,
+           pedido) */
         var ex = cx + inW / 2 - 12 * K;
         ctx.fillStyle = c.accent;
         for (var i = 0; i < 5; i++) {
@@ -285,10 +294,183 @@
         return audioDePrueba(ac, d);
     }
 
+    /* ── MP4 fragmentado → MP4 normal ──
+       MediaRecorder graba el MP4 en trozos (moof + mdat, uno por fotograma
+       clave, ~3 s) con el índice vacío. Chrome lo reproduce entero, pero
+       Instagram se quedaba con el primer trozo (historias de 3 s). Aquí se
+       reescribe como un MP4 de toda la vida: moov delante con las tablas
+       completas (stts, ctts, stss, stsz, stsc, stco) y un solo mdat con las
+       muestras en el mismo orden. Devuelve null si no es fragmentado. */
+    function aplanarMp4(ab) {
+        var u8 = new Uint8Array(ab), dv = new DataView(ab);
+        function tipo(p) { return String.fromCharCode(u8[p], u8[p + 1], u8[p + 2], u8[p + 3]); }
+        function cajas(s, e) {
+            var out = [], p = s;
+            while (p + 8 <= e) {
+                var sz = dv.getUint32(p), h = 8;
+                if (sz === 1) { sz = Number(dv.getBigUint64(p + 8)); h = 16; } else if (sz === 0) sz = e - p;
+                if (sz < h || p + sz > e) break;
+                out.push({ t: tipo(p + 4), s: p, e: p + sz, h: h });
+                p += sz;
+            }
+            return out;
+        }
+        function hijos(b) { return cajas(b.s + b.h, b.e); }
+        function hijo(b, t) { return hijos(b).filter(function (x) { return x.t === t; })[0]; }
+        function copia(b) { return u8.slice(b.s, b.e); }
+        function caja(t, partes) {
+            var n = 8; partes.forEach(function (x) { n += x.length; });
+            var out = new Uint8Array(n), v = new DataView(out.buffer);
+            v.setUint32(0, n);
+            for (var i = 0; i < 4; i++) out[4 + i] = t.charCodeAt(i);
+            var p = 8; partes.forEach(function (x) { out.set(x, p); p += x.length; });
+            return out;
+        }
+        function u32s(arr) {   /* enteros de 32 bits seguidos (con signo o sin él) */
+            var out = new Uint8Array(arr.length * 4), v = new DataView(out.buffer);
+            arr.forEach(function (x, i) { v.setUint32(i * 4, x >>> 0); });
+            return out;
+        }
+        function full(t, ver, flags, cuerpo) { return caja(t, [u32s([((ver & 255) << 24) | (flags & 0xffffff)])].concat(cuerpo)); }
+
+        var top = cajas(0, u8.length);
+        var moov = top.filter(function (x) { return x.t === 'moov'; })[0];
+        var moofs = top.filter(function (x) { return x.t === 'moof'; });
+        if (!moov || !moofs.length) return null;
+
+        var trex = {};
+        var mvex = hijo(moov, 'mvex');
+        if (mvex) hijos(mvex).forEach(function (x) {
+            if (x.t !== 'trex') return;
+            var p = x.s + 12;
+            trex[dv.getUint32(p)] = { dur: dv.getUint32(p + 8), size: dv.getUint32(p + 12), flags: dv.getUint32(p + 16) };
+        });
+        var pistas = {}, orden = [];
+        hijos(moov).forEach(function (x) {
+            if (x.t !== 'trak') return;
+            var tk = hijo(x, 'tkhd'), v = u8[tk.s + 8];
+            var id = dv.getUint32(tk.s + 12 + (v ? 16 : 8));
+            var mdia = hijo(x, 'mdia'), hd = hijo(mdia, 'hdlr');
+            pistas[id] = { trak: x, id: id, video: tipo(hd.s + 16) === 'vide', m: [], trozos: [] };
+            orden.push(id);
+        });
+
+        var todos = [];   /* trozos de datos de todas las pistas, en orden */
+        moofs.forEach(function (moof) {
+            var siguiente = moof.s;
+            hijos(moof).forEach(function (traf) {
+                if (traf.t !== 'traf') return;
+                var tf = hijo(traf, 'tfhd'), fl = dv.getUint32(tf.s + 8) & 0xffffff, id = dv.getUint32(tf.s + 12), p = tf.s + 16;
+                var pista = pistas[id], def = trex[id] || { dur: 0, size: 0, flags: 0 };
+                if (!pista) return;
+                var base = moof.s;
+                if (fl & 1) { base = Number(dv.getBigUint64(p)); p += 8; }
+                else if (!(fl & 0x20000)) base = siguiente;
+                if (fl & 2) p += 4;
+                var dDur = def.dur, dSize = def.size, dFl = def.flags;
+                if (fl & 8) { dDur = dv.getUint32(p); p += 4; }
+                if (fl & 0x10) { dSize = dv.getUint32(p); p += 4; }
+                if (fl & 0x20) { dFl = dv.getUint32(p); p += 4; }
+                var pos = base;
+                hijos(traf).forEach(function (tr) {
+                    if (tr.t !== 'trun') return;
+                    var ver = u8[tr.s + 8], f = dv.getUint32(tr.s + 8) & 0xffffff, n = dv.getUint32(tr.s + 12), q = tr.s + 16;
+                    if (f & 1) { pos = base + dv.getInt32(q); q += 4; }
+                    var primero = null;
+                    if (f & 4) { primero = dv.getUint32(q); q += 4; }
+                    var ini = pos, cuantas = 0;
+                    for (var i = 0; i < n; i++) {
+                        var mu = { dur: dDur, size: dSize, flags: (i === 0 && primero !== null) ? primero : dFl, cto: 0 };
+                        if (f & 0x100) { mu.dur = dv.getUint32(q); q += 4; }
+                        if (f & 0x200) { mu.size = dv.getUint32(q); q += 4; }
+                        if (f & 0x400) { var ff = dv.getUint32(q); q += 4; if (!(i === 0 && primero !== null)) mu.flags = ff; }
+                        if (f & 0x800) { mu.cto = ver ? dv.getInt32(q) : dv.getUint32(q); q += 4; }
+                        pista.m.push(mu);
+                        pos += mu.size; cuantas++;
+                    }
+                    var trozo = { pista: pista, off: ini, len: pos - ini, n: cuantas, nuevo: 0 };
+                    pista.trozos.push(trozo);
+                    todos.push(trozo);
+                });
+                siguiente = pos;
+            });
+        });
+        todos.sort(function (a, b) { return a.off - b.off; });
+
+        function rle(vals) {   /* [[cuántas, valor], …] */
+            var out = [];
+            vals.forEach(function (v) { if (out.length && out[out.length - 1][1] === v) out[out.length - 1][0]++; else out.push([1, v]); });
+            return out;
+        }
+        function stbl(pista, viejo) {
+            var m = pista.m, partes = [copia(hijo(viejo, 'stsd'))];
+            var stts = rle(m.map(function (x) { return x.dur; }));
+            partes.push(full('stts', 0, 0, [u32s([stts.length].concat([].concat.apply([], stts)))]));
+            if (m.some(function (x) { return x.cto; })) {
+                var neg = m.some(function (x) { return x.cto < 0; });
+                var ctts = rle(m.map(function (x) { return x.cto; }));
+                partes.push(full('ctts', neg ? 1 : 0, 0, [u32s([ctts.length].concat([].concat.apply([], ctts)))]));
+            }
+            if (pista.video) {
+                var sync = [];
+                m.forEach(function (x, i) { if (!(x.flags & 0x10000)) sync.push(i + 1); });
+                if (sync.length < m.length) partes.push(full('stss', 0, 0, [u32s([sync.length].concat(sync))]));
+            }
+            partes.push(full('stsz', 0, 0, [u32s([0, m.length].concat(m.map(function (x) { return x.size; })))]));
+            var stsc = [], prev = -1;
+            pista.trozos.forEach(function (t, i) { if (t.n !== prev) { stsc.push(i + 1, t.n, 1); prev = t.n; } });
+            partes.push(full('stsc', 0, 0, [u32s([stsc.length / 3].concat(stsc))]));
+            partes.push(full('stco', 0, 0, [u32s([pista.trozos.length].concat(pista.trozos.map(function (t) { return t.nuevo; })))]));
+            return caja('stbl', partes);
+        }
+        /* Duración: mvhd / tkhd / mdhd (versión 0 o 1). despues: bytes entre
+           la cabecera "full" y la duración en cada versión. */
+        function conDuracion(b, despues, dur) {
+            var c = copia(b), v = new DataView(c.buffer), ver = c[8];
+            var p = 12 + despues[ver ? 1 : 0];
+            if (ver) v.setBigUint64(p, BigInt(Math.round(dur))); else v.setUint32(p, Math.min(0xffffffff, Math.round(dur)));
+            return c;
+        }
+        function escala(b, ver) { return dv.getUint32(b.s + 12 + (ver ? 16 : 8)); }
+        var mvhd = hijo(moov, 'mvhd'), mvTs = escala(mvhd, u8[mvhd.s + 8]), mvDur = 0;
+        function trak(pista) {
+            var mdia = hijo(pista.trak, 'mdia'), mdhd = hijo(mdia, 'mdhd'), ts = escala(mdhd, u8[mdhd.s + 8]);
+            var total = 0; pista.m.forEach(function (x) { total += x.dur; });
+            var segs = ts ? total / ts : 0;
+            mvDur = Math.max(mvDur, segs * mvTs);
+            function rehacer(b) {
+                if (b.t === 'stbl') return stbl(pista, b);
+                if (b.t === 'tkhd') return conDuracion(b, [16, 24], segs * mvTs);   /* creación, modificación, id, reservado */
+                if (b.t === 'mdhd') return conDuracion(b, [12, 20], total);         /* creación, modificación, escala */
+                if (b.t === 'mdia' || b.t === 'minf') return caja(b.t, hijos(b).map(rehacer));
+                if (b.t === 'edts') return new Uint8Array(0);
+                return copia(b);
+            }
+            return caja('trak', hijos(pista.trak).map(rehacer));
+        }
+        var ftyp = caja('ftyp', [new TextEncoder().encode('isom'), u32s([512]), new TextEncoder().encode('isomiso2avc1mp41')]);
+        function hazMoov() {
+            var traks = orden.map(function (id) { return trak(pistas[id]); });
+            return caja('moov', [conDuracion(mvhd, [12, 20], mvDur)].concat(traks));
+        }
+        var moovNuevo = hazMoov();   /* primero para saber cuánto ocupa */
+        var datos = 0; todos.forEach(function (t) { datos += t.len; });
+        var p0 = ftyp.length + moovNuevo.length + 8;
+        todos.forEach(function (t) { t.nuevo = p0; p0 += t.len; });
+        moovNuevo = hazMoov();
+        var out = new Uint8Array(ftyp.length + moovNuevo.length + 8 + datos);
+        out.set(ftyp, 0); out.set(moovNuevo, ftyp.length);
+        var q = ftyp.length + moovNuevo.length;
+        new DataView(out.buffer).setUint32(q, 8 + datos);
+        out.set([0x6d, 0x64, 0x61, 0x74], q + 4);   /* 'mdat' */
+        todos.forEach(function (t) { out.set(u8.subarray(t.off, t.off + t.len), t.nuevo); });
+        return out;
+    }
+
     /* ── Grabar el vídeo ── */
     function tipoVideo(conAudio) {
         var c = conAudio
-            ? ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+            ? ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4;codecs=avc1.42E01F,opus', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
             : ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
         for (var i = 0; i < c.length; i++) if (window.MediaRecorder && MediaRecorder.isTypeSupported(c[i])) return c[i];
         return '';
@@ -324,7 +506,13 @@
             rec.onstop = function () {
                 stream.getTracks().forEach(function (tr) { tr.stop(); });
                 var tipo = (rec.mimeType || mime || 'video/webm').split(';')[0];
-                ok({ blob: new Blob(partes, { type: tipo }), ext: /mp4/.test(tipo) ? 'mp4' : 'webm', mime: tipo });
+                var blob = new Blob(partes, { type: tipo });
+                if (!/mp4/.test(tipo)) { ok({ blob: blob, ext: 'webm', mime: tipo }); return; }
+                blob.arrayBuffer().then(function (ab) {
+                    var plano = null;
+                    try { plano = aplanarMp4(ab); } catch (e) { console.warn('[compartir] aplanarMp4', e); }
+                    ok({ blob: plano ? new Blob([plano], { type: 'video/mp4' }) : blob, ext: 'mp4', mime: 'video/mp4' });
+                }, function () { ok({ blob: blob, ext: 'mp4', mime: tipo }); });
             };
             var t0 = 0, reloj = null, fin = false;
             /* Cinco bandas (graves → agudos), cada una relativa a su propio
