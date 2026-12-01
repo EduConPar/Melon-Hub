@@ -67,6 +67,18 @@ contextBridge.exposeInMainWorld('melonDesktop', {
         ipcRenderer.send('melon:open-link-ready');
     },
 
+    /* Importar de Spotify con exportify (exportify.js): open() abre
+       exportify.net en una ventana de la app; onFile recibe cada .csv o
+       .zip que se descarga ahí: { name, data: Uint8Array }. */
+    exportify: {
+        open() {
+            return ipcRenderer.invoke('melon:exportify-open');
+        },
+        onFile(cb) {
+            ipcRenderer.on('melon:exportify-file', (_e, f) => cb(f));
+        },
+    },
+
     /* Reproductor flotante (apps/mini-player.html, mini-player.js). */
     mini: {
         onState(cb) {

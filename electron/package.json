@@ -34,6 +34,7 @@
       "convert.html",
       "desktop-extras.js",
       "links.js",
+      "exportify.js",
       "icons/**",
       "settings.js",
       "icon.png",

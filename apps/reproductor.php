@@ -262,7 +262,15 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
             <div id="pl-home-list"></div>
             <div id="pl-home-footer">
                 <button class="button" id="pl-create">+ Crear playlist</button>
-                <button class="button" id="pl-spotify-import">Importar de Spotify</button>
+                <!-- Importar: cada opción crea una playlist nueva con lo importado. -->
+                <div id="pl-import-wrap">
+                    <button class="button" id="pl-import">Importar</button>
+                    <div id="pl-import-menu" class="window">
+                        <div class="pl-menu-item" id="pl-import-spotify">De Spotify</div>
+                        <div class="pl-menu-item" id="pl-import-youtube">De YouTube</div>
+                        <div class="pl-menu-item" id="pl-import-tidal">De Tidal</div>
+                    </div>
+                </div>
             </div>
         </div>
         <!-- EDITOR VIEW -->
@@ -285,8 +293,6 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
                 <div id="pl-more-wrap">
                     <button class="button" id="pl-more">. . .</button>
                     <div id="pl-more-menu" class="window">
-                        <div class="pl-menu-item" id="pl-more-import">Importar de YouTube</div>
-                        <div class="pl-menu-item" id="pl-more-tidal">Importar de Tidal</div>
                         <div class="pl-menu-item" id="pl-more-collab">Colaboradores</div>
                     </div>
                 </div>
@@ -514,6 +520,7 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
         </div>
     </div>
     <div class="window-body">
+        <p style="margin:0 0 6px;">Se creará aquí una playlist con el mismo nombre.</p>
         <div class="field-row-stacked">
             <label for="import-pl-url">Enlace de playlist de YouTube</label>
             <input type="text" id="import-pl-url" placeholder="https://youtube.com/playlist?list=...">
@@ -544,7 +551,8 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
     </div>
 </div>
 
-<!-- SPOTIFY IMPORT DIALOG: conectar la cuenta y elegir playlist -->
+<!-- SPOTIFY IMPORT DIALOG: CSV de exportify.net. En la app de escritorio
+     exportify va en su ventana y la descarga llega sola (sin el paso 2). -->
 <div class="window" id="spotify-import-dialog">
     <div class="title-bar">
         <div class="title-bar-text">Importar de Spotify</div>
@@ -553,15 +561,26 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
         </div>
     </div>
     <div class="window-body">
-        <div id="spotify-connect-view" style="display:none;">
-            <p class="spotify-import-hint">Conecta tu cuenta de Spotify para ver tus playlists.</p>
-            <div class="field-row" style="justify-content:center;margin:8px 0;">
-                <button class="button" id="spotify-connect-btn">Conectar con Spotify</button>
+        <div class="sp-paso">
+            <span class="sp-paso-n">1</span>
+            <div class="sp-paso-txt">
+                Abre <strong>exportify</strong>, entra con tu cuenta de Spotify y pulsa
+                <strong>Export</strong> en la playlist (o <strong>Export All</strong> para todas).
+                <span id="sp-paso1-auto" class="spotify-import-hint" style="display:none;">La playlist se creará aquí sola, con el mismo nombre.</span>
+                <div><button class="button" id="spotify-open-exportify">Abrir exportify</button></div>
             </div>
         </div>
-        <div id="spotify-list-view" style="display:none;">
-            <p class="spotify-import-hint">Pulsa Exportar en una playlist: se creará aquí con el mismo nombre.</p>
-            <div id="spotify-pl-list"></div>
+        <div class="sp-paso" id="sp-paso2">
+            <span class="sp-paso-n">2</span>
+            <div class="sp-paso-txt">
+                Suelta aquí lo que has descargado (<strong>.csv</strong> o <strong>.zip</strong>).
+                <div id="spotify-drop">
+                    <span>Arrastra los archivos aquí o</span>
+                    <button class="button" id="spotify-file-browse">Elegir archivos…</button>
+                </div>
+                <input type="file" id="spotify-import-file" accept=".csv,.zip,text/csv,application/zip" multiple style="display:none;">
+                <div id="spotify-files"></div>
+            </div>
         </div>
         <div class="spotify-warn">
             ⚠️ La búsqueda en YouTube puede no coincidir exactamente con algunas canciones. Si alguna falla o es incorrecta, añádela tú mismo con el botón <strong>+ Añadir</strong> del editor de playlist.
@@ -575,6 +594,7 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
         <p id="spotify-import-status"></p>
         <div class="field-row" style="justify-content: flex-end; gap: 4px; margin-top: 10px;">
             <button class="button" id="spotify-import-cancel">Cerrar</button>
+            <button class="button" id="spotify-import-submit">Importar</button>
         </div>
     </div>
 </div>
@@ -589,14 +609,14 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
     </div>
     <div class="window-body">
         <p style="margin:0 0 6px;">
-            Pega el enlace de una <strong>canción</strong> o <strong>playlist</strong> de Tidal.
+            Pega el enlace de una <strong>playlist</strong> de Tidal: se creará aquí con el mismo nombre.
         </p>
         <div class="spotify-warn">
             ⚠️ La búsqueda en YouTube puede no coincidir exactamente con algunas canciones. Si alguna falla o es incorrecta, añádela tú mismo con el botón <strong>+ Añadir</strong> del editor de playlist.
         </div>
         <div class="field-row-stacked">
             <label for="tidal-import-url">Enlace de Tidal</label>
-            <input type="text" id="tidal-import-url" placeholder="https://tidal.com/browse/playlist/... o .../track/...">
+            <input type="text" id="tidal-import-url" placeholder="https://tidal.com/browse/playlist/...">
         </div>
         <div id="tidal-progress-wrap" style="display:none;margin:6px 0 0;">
             <div class="progress-indicator segmented" style="height:18px;padding:2px;">
@@ -6627,24 +6647,91 @@ var addTrackCallback = null;
         createInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') doCreate(); });
     })();
 
-    /* ... menu + import playlist */
+    /* ... menu (Colaboradores) + menú "Importar"
+       "Importar" (junto a "+ Crear playlist") reúne los importadores. Todos
+       crean una playlist NUEVA con el nombre de la original y la abren; ya
+       no añaden canciones a la playlist abierta (el ". . ." del editor se
+       queda solo con Colaboradores). */
     (function() {
         var moreBtn    = document.getElementById('pl-more');
         var moreMenu   = document.getElementById('pl-more-menu');
-        var importDlg  = document.getElementById('import-playlist-dialog');
-        var importUrl  = document.getElementById('import-pl-url');
-        var importStat = document.getElementById('import-pl-status');
-        var importBtn  = document.getElementById('import-pl-submit');
+        var impBtn     = document.getElementById('pl-import');
+        var impMenu    = document.getElementById('pl-import-menu');
 
         moreBtn.addEventListener('click', function(e) {
             e.stopPropagation();
             moreMenu.style.display = moreMenu.style.display === 'block' ? 'none' : 'block';
         });
-
-        document.addEventListener('click', function() { moreMenu.style.display = 'none'; });
-
-        document.getElementById('pl-more-import').addEventListener('click', function() {
+        impBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            impMenu.style.display = impMenu.style.display === 'block' ? 'none' : 'block';
+        });
+        document.addEventListener('click', function() {
             moreMenu.style.display = 'none';
+            impMenu.style.display = 'none';
+        });
+
+        function importerName() {
+            return usersInfo[currentUserKey] ? usersInfo[currentUserKey].label : '';
+        }
+        /* Guarda una playlist nueva con lo importado (id real del servidor,
+           como "+ Crear playlist") y la mete en la lista. Devuelve su índice. */
+        function crearPlaylistImportada(name, image, tracks, signal) {
+            var who = importerName();
+            var newPl = {
+                id: 'pl_' + Date.now(), name: (name || '').trim() || 'Playlist importada', image: image || '',
+                tracks: tracks.map(function(t) { return Object.assign({}, t, { addedBy: who }); }),
+                collaborators: []
+            };
+            return fetch('assets/music/api.php?action=save-playlist-item', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(newPl),
+                signal: signal
+            })
+            .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function(data) {
+                if (data.error) throw new Error(data.error);
+                if (data.id) newPl.id = data.id;
+                allPlaylists.push(newPl);
+                return allPlaylists.length - 1;
+            });
+        }
+        /* Busca [{title,artist,duration}] en YouTube por lotes de 10 con
+           barra de progreso (ui: { wrap, fill, text }). */
+        function resolverEnYouTube(tracks, signal, ui) {
+            var BATCH = 10, total = tracks.length, found = 0, results = [];
+            ui.wrap.style.display = 'block';
+            ui.fill.style.width = '0%';
+            ui.text.textContent = '0 encontradas · ' + total + ' restantes';
+            function nextBatch(offset) {
+                if (signal.aborted || offset >= total) return Promise.resolve();
+                return fetch('assets/music/api.php?action=yt-search-batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tracks: tracks.slice(offset, offset + BATCH) }),
+                    signal: signal
+                })
+                .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(function(data) {
+                    if (data.tracks) { results = results.concat(data.tracks); found += data.tracks.length; }
+                    var done = Math.min(offset + BATCH, total);
+                    ui.fill.style.width = Math.round(done / total * 100) + '%';
+                    ui.text.textContent = found + ' encontradas · ' + (total - done) + ' restantes';
+                    return nextBatch(offset + BATCH);
+                });
+            }
+            return nextBatch(0).then(function() { return results; });
+        }
+
+        /* ─── De YouTube ─── */
+        var importDlg  = document.getElementById('import-playlist-dialog');
+        var importUrl  = document.getElementById('import-pl-url');
+        var importStat = document.getElementById('import-pl-status');
+        var importBtn  = document.getElementById('import-pl-submit');
+
+        document.getElementById('pl-import-youtube').addEventListener('click', function() {
+            impMenu.style.display = 'none';
             importUrl.value = '';
             importStat.textContent = '';
             importBtn.style.pointerEvents = ''; importBtn.classList.remove('btn-busy');
@@ -6667,17 +6754,15 @@ var addTrackCallback = null;
             })
             .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(function(data) {
+                if (data.error) throw new Error(data.error);
+                if (!data.tracks || !data.tracks.length) throw new Error('La playlist no tiene canciones.');
+                return crearPlaylistImportada(data.name || 'Playlist de YouTube', '', data.tracks);
+            })
+            .then(function(idx) {
                 importBtn.style.pointerEvents = ''; importBtn.classList.remove('btn-busy');
-                if (data.error) { importStat.textContent = 'Error: ' + data.error; return; }
-                var importer = usersInfo[currentUserKey] ? usersInfo[currentUserKey].label : '';
-                data.tracks.forEach(function(t) { editList.push(Object.assign({}, t, { addedBy: importer })); });
-                renderList();
-                /* Autoguarda + propaga a pl.tracks / playlist[] para que
-                   las canciones importadas se puedan reproducir sin
-                   cerrar el editor ni darle a "Guardar". */
-                autosaveEditor();
                 importStat.textContent = '';
                 closeImport();
+                showEditorView(idx);
             })
             .catch(function(e) {
                 importBtn.style.pointerEvents = ''; importBtn.classList.remove('btn-busy');
@@ -6685,140 +6770,82 @@ var addTrackCallback = null;
             });
         });
 
-        /* ─── Importar de Spotify (cuenta del usuario) ───
-           Antes se subía el CSV de exportify.net. Ahora: "Importar de
-           Spotify" (lista de playlists) → conectar la cuenta si hace falta
-           (spotify-login.php en un popup; ver assets/music/spotify-user.php)
-           → lista de sus playlists → "Exportar" pide el CSV de esa playlist
-           (mismas columnas que exportify), se lee como el de antes, se busca
-           en YouTube por lotes y se crea una playlist con el mismo nombre y
-           la portada de Spotify. */
-        var spotifyDlg   = document.getElementById('spotify-import-dialog');
-        var spotifyStat  = document.getElementById('spotify-import-status');
-        var spotifyConn  = document.getElementById('spotify-connect-view');
-        var spotifyListV = document.getElementById('spotify-list-view');
-        var spotifyList  = document.getElementById('spotify-pl-list');
-        var spotifyConnBtn = document.getElementById('spotify-connect-btn');
-        var spotifyProgressWrap = document.getElementById('spotify-progress-wrap');
-        var spotifyProgressFill = document.getElementById('spotify-progress-fill');
-        var spotifyProgressText = document.getElementById('spotify-progress-text');
+        /* ─── De Spotify (CSV de exportify.net) ───
+           Spotify ya no da apps de desarrollo sin Premium (y con 5 usuarios
+           como mucho), así que se tira de exportify, que tiene la suya.
+           - App de escritorio (melonDesktop.exportify, electron/exportify.js):
+             exportify se abre en una ventana de la app y cada descarga
+             (.csv o el .zip de "Export All") llega aquí sola y se importa
+             sin más; el paso 2 no se enseña.
+           - Web: se suelta el archivo (o "Elegir archivos…"); cada CSV sale
+             en una fila con el nombre editable y "Importar" las crea.
+           El nombre sale del archivo: exportify lo guarda como la playlist
+           con los espacios cambiados por "_" (y sin / \ : * ? " < > |).
+           La portada no viene en el CSV. */
+        var spotifyDlg    = document.getElementById('spotify-import-dialog');
+        var spotifyStat   = document.getElementById('spotify-import-status');
+        var spotifyBtn    = document.getElementById('spotify-import-submit');
+        var spotifyInput  = document.getElementById('spotify-import-file');
+        var spotifyDrop   = document.getElementById('spotify-drop');
+        var spotifyFiles  = document.getElementById('spotify-files');
+        var spotifyUi = {
+            wrap: document.getElementById('spotify-progress-wrap'),
+            fill: document.getElementById('spotify-progress-fill'),
+            text: document.getElementById('spotify-progress-text')
+        };
+        var exportifyApp = (window.melonDesktop && window.melonDesktop.exportify) || null;
+        var spotifyPendientes = [];   /* web: [{ name, tracks }] elegidos */
+        var spotifyCola = [];         /* por importar: [{ name, tracks }] */
+        var spotifyCorriendo = false;
         var spotifyAbortCtrl = null;
-        var spotifyPopup     = null;   /* ventana de inicio de sesión abierta */
-        var spotifyPopupTick = null;
+        var spotifyCreadas = [];      /* índices creados en esta tanda */
+
+        if (exportifyApp) {
+            document.getElementById('sp-paso2').style.display = 'none';
+            document.getElementById('sp-paso1-auto').style.display = '';
+            spotifyBtn.style.display = 'none';
+        }
 
         function spotifySetStatus(msg, error) {
             spotifyStat.textContent = msg || '';
             spotifyStat.classList.toggle('is-error', !!error);
         }
-        /* Mientras se exporta una, ninguna otra (ni conectar). */
         function spotifyBusy(on) {
-            spotifyDlg.querySelectorAll('.sp-pl-export, #spotify-connect-btn').forEach(function(b) {
-                b.disabled = on;
-                b.classList.toggle('btn-busy', on && b.dataset.busy === '1');
-                if (!on) delete b.dataset.busy;
-            });
-        }
-        function spotifyShow(view) {
-            spotifyConn.style.display  = view === 'connect' ? '' : 'none';
-            spotifyListV.style.display = view === 'list'    ? '' : 'none';
-        }
-
-        function spotifyLoad() {
-            spotifySetStatus('Cargando tus playlists de Spotify…');
-            spotifyShow('');
-            fetch('assets/music/api.php?action=spotify-my-playlists')
-            .then(function(r) { return r.json(); })
-            .then(function(d) {
-                if (spotifyDlg.style.display === 'none') return;
-                if (d.error) { spotifySetStatus(d.error, true); spotifyShow('connect'); return; }
-                if (!d.connected) { spotifySetStatus(''); spotifyShow('connect'); return; }
-                spotifyRender(d.playlists || []);
-                spotifySetStatus(d.playlists && d.playlists.length ? '' : 'No tienes playlists en Spotify.');
-                spotifyShow('list');
-            })
-            .catch(function() { spotifySetStatus('Error de conexión', true); spotifyShow('connect'); });
-        }
-
-        function spotifyRender(pls) {
-            spotifyList.innerHTML = '';
-            pls.forEach(function(pl) {
-                var row = document.createElement('div');
-                row.className = 'sp-pl-row';
-                var cover = document.createElement('div');
-                cover.className = 'sp-pl-cover';
-                if (pl.image) {
-                    var img = document.createElement('img');
-                    img.src = pl.image; img.alt = ''; img.loading = 'lazy';
-                    img.onerror = function() { img.remove(); };
-                    cover.appendChild(img);
-                }
-                var info = document.createElement('div');
-                info.className = 'sp-pl-info';
-                var name = document.createElement('div');
-                name.className = 'sp-pl-name';
-                name.textContent = pl.name || '(sin nombre)';
-                name.title = pl.name || '';
-                var sub = document.createElement('div');
-                sub.className = 'sp-pl-sub';
-                sub.textContent = pl.total == null ? '' : (pl.total + (pl.total === 1 ? ' canción' : ' canciones'));
-                info.appendChild(name); info.appendChild(sub);
-                var btn = document.createElement('button');
-                btn.className = 'button sp-pl-export';
-                btn.textContent = 'Exportar';
-                btn.addEventListener('click', function() { btn.dataset.busy = '1'; spotifyExport(pl); });
-                row.appendChild(cover); row.appendChild(info); row.appendChild(btn);
-                spotifyList.appendChild(row);
-            });
+            spotifyBtn.style.pointerEvents = on ? 'none' : '';
+            spotifyBtn.classList.toggle('btn-busy', on);
         }
 
         function openSpotifyDialog() {
-            spotifySetStatus('');
-            spotifyProgressWrap.style.display = 'none';
-            spotifyProgressFill.style.width = '0%';
-            spotifyList.innerHTML = '';
-            spotifyBusy(false);
+            impMenu.style.display = 'none';
+            if (!spotifyCorriendo) {
+                spotifySetStatus('');
+                spotifyUi.wrap.style.display = 'none';
+                spotifyPendientes = [];
+                spotifyPintarPendientes();
+                spotifyInput.value = '';
+            }
             spotifyDlg.style.display = 'block';
-            spotifyLoad();
         }
-        document.getElementById('pl-spotify-import').addEventListener('click', openSpotifyDialog);
+        document.getElementById('pl-import-spotify').addEventListener('click', openSpotifyDialog);
 
         function closeSpotifyImport() {
             if (spotifyAbortCtrl) { spotifyAbortCtrl.abort(); spotifyAbortCtrl = null; }
+            spotifyCola = [];
+            spotifyCorriendo = false;
             spotifyBusy(false);
-            spotifyProgressWrap.style.display = 'none';
+            spotifyUi.wrap.style.display = 'none';
             spotifyDlg.style.display = 'none';
         }
         document.getElementById('spotify-import-close').addEventListener('click', closeSpotifyImport);
         document.getElementById('spotify-import-cancel').addEventListener('click', closeSpotifyImport);
 
-        /* Conectar: popup con el inicio de sesión de Spotify. Al volver,
-           el callback avisa por postMessage; si Spotify acabó en otro
-           navegador, por el timbre ('spotify'). Si se cierra el popup sin
-           más, se vuelve a mirar por si acaso. */
-        spotifyConnBtn.addEventListener('click', function() {
-            spotifyPopup = window.open('assets/music/spotify-login.php', 'spotify-login', 'width=520,height=760');
-            if (!spotifyPopup) { spotifySetStatus('El navegador ha bloqueado la ventana de Spotify: permite las ventanas emergentes.', true); return; }
-            spotifySetStatus('Inicia sesión en la ventana de Spotify…');
-            clearInterval(spotifyPopupTick);
-            spotifyPopupTick = setInterval(function() {
-                if (spotifyPopup && !spotifyPopup.closed) return;
-                clearInterval(spotifyPopupTick); spotifyPopupTick = null;
-                spotifyPopup = null;
-                if (spotifyDlg.style.display !== 'none' && spotifyConn.style.display !== 'none') spotifyLoad();
-            }, 1000);
-        });
-        window.addEventListener('message', function(e) {
-            if (e.origin !== location.origin || !e.data || e.data.type !== 'spotify-linked') return;
-            if (spotifyDlg.style.display === 'none') return;
-            if (e.data.status === 'ok') spotifyLoad();
-            else spotifySetStatus(e.data.detail || 'No se pudo conectar Spotify', true);
-        });
-        if (window.melonTimbre) window.melonTimbre.on('spotify', function() {
-            if (spotifyDlg.style.display !== 'none' && spotifyConn.style.display !== 'none') spotifyLoad();
+        document.getElementById('spotify-open-exportify').addEventListener('click', function() {
+            if (exportifyApp) exportifyApp.open();
+            else window.open('https://exportify.net/', '_blank', 'noopener');
         });
 
-        /* CSV de exportify (el de Spotify sale con las mismas columnas).
-           Comillas dobles "" dentro de un campo = una comilla. */
+        /* CSV de exportify. Columnas por nombre; "" dentro de un campo es
+           una comilla; los artistas van separados por ";". */
         function parseExportifyCSV(raw) {
             function parseLine(line) {
                 var cols = [], cur = '', inQ = false;
@@ -6834,7 +6861,7 @@ var addTrackCallback = null;
                 cols.push(cur);
                 return cols;
             }
-            var lines  = raw.replace(/\r/g, '').split('\n');
+            var lines  = raw.replace(/^﻿/, '').replace(/\r/g, '').split('\n');
             var header = parseLine(lines[0]);
             var tiIdx  = header.indexOf('Track Name');
             var arIdx  = header.indexOf('Artist Name(s)');
@@ -6845,188 +6872,245 @@ var addTrackCallback = null;
                 if (!lines[i].trim()) continue;
                 var cols   = parseLine(lines[i]);
                 var title  = (cols[tiIdx] || '').trim();
-                var artist = arIdx !== -1 ? (cols[arIdx] || '').trim() : '';
+                var artist = arIdx !== -1 ? (cols[arIdx] || '').split(';').map(function(a) { return a.trim(); }).filter(Boolean).join(', ') : '';
                 /* La duración ayuda a elegir el vídeo bueno (yt-search-batch). */
                 var dur    = duIdx !== -1 ? Math.round((parseInt(cols[duIdx], 10) || 0) / 1000) : 0;
                 if (title) tracks.push({ title: title, artist: artist, duration: dur });
             }
             return tracks;
         }
-
-        function spotifyFail(msg) {
-            spotifyAbortCtrl = null;
-            spotifyBusy(false);
-            spotifyProgressWrap.style.display = 'none';
-            spotifySetStatus(msg, true);
+        function nombreDeArchivo(fn) {
+            var base = String(fn || '').split(/[\\/]/).pop().replace(/\.csv$/i, '');
+            return base.replace(/[_\s]+/g, ' ').trim() || 'Playlist de Spotify';
         }
 
-        function spotifyExport(pl) {
+        /* .zip de "Export All": lector mínimo (directorio central) que
+           saca los .csv. Sin comprimir o deflate (DecompressionStream). */
+        function leerZip(buf) {
+            var u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+            var eocd = -1;
+            for (var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+                if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+            }
+            if (eocd < 0) return Promise.reject(new Error('El .zip no es válido.'));
+            var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+            var dec = new TextDecoder('utf-8'), tareas = [];
+            for (var k = 0; k < n; k++) {
+                if (dv.getUint32(p, true) !== 0x02014b50) break;
+                var metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true);
+                var ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true);
+                var off = dv.getUint32(p + 42, true);
+                var nombre = dec.decode(u8.subarray(p + 46, p + 46 + ln));
+                p += 46 + ln + le + lc;
+                if (!/\.csv$/i.test(nombre) || dv.getUint32(off, true) !== 0x04034b50) continue;
+                var ini = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+                var datos = u8.slice(ini, ini + tam);
+                tareas.push((function(nombre, metodo, datos) {
+                    var texto;
+                    if (metodo === 0) texto = Promise.resolve(dec.decode(datos));
+                    else if (metodo === 8) texto = new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+                    else return Promise.resolve(null);
+                    return texto.then(function(t) { return { name: nombreDeArchivo(nombre), tracks: parseExportifyCSV(t) }; });
+                })(nombre, metodo, datos));
+            }
+            return Promise.all(tareas).then(function(r) { return r.filter(Boolean); });
+        }
+        /* { name, data: Uint8Array | ArrayBuffer } → [{ name, tracks }] */
+        function leerArchivoExportify(nombre, data) {
+            if (/\.zip$/i.test(nombre)) return leerZip(data);
+            var texto = new TextDecoder('utf-8').decode(data);
+            return Promise.resolve([{ name: nombreDeArchivo(nombre), tracks: parseExportifyCSV(texto) }]);
+        }
+        function quitarVacias(lista) {
+            var vacias = lista.filter(function(p) { return !p.tracks.length; }).length;
+            if (vacias) spotifySetStatus(vacias === 1 ? 'Un archivo no tenía canciones y se ha saltado.' : vacias + ' archivos no tenían canciones y se han saltado.', true);
+            return lista.filter(function(p) { return p.tracks.length; });
+        }
+
+        /* ── Web: archivos elegidos o soltados → filas con nombre editable ── */
+        function spotifyAnadirArchivos(files) {
+            files = Array.prototype.filter.call(files || [], function(f) { return /\.(csv|zip)$/i.test(f.name); });
+            if (!files.length) { spotifySetStatus('Elige archivos .csv o .zip de exportify.', true); return; }
+            spotifySetStatus('');
+            Promise.all(files.map(function(f) {
+                return f.arrayBuffer().then(function(b) { return leerArchivoExportify(f.name, b); });
+            }))
+            .then(function(listas) {
+                var nuevas = quitarVacias([].concat.apply([], listas));
+                spotifyPendientes = spotifyPendientes.concat(nuevas);
+                spotifyPintarPendientes();
+            })
+            .catch(function(e) { spotifySetStatus('No se pudo leer: ' + e.message, true); });
+        }
+        function spotifyPintarPendientes() {
+            spotifyFiles.innerHTML = '';
+            spotifyPendientes.forEach(function(p, i) {
+                var row = document.createElement('div');
+                row.className = 'sp-file-row';
+                var name = document.createElement('input');
+                name.type = 'text';
+                name.value = p.name;
+                name.title = 'Nombre de la playlist';
+                name.addEventListener('input', function() { p.name = name.value; });
+                var sub = document.createElement('span');
+                sub.className = 'sp-file-sub';
+                sub.textContent = p.tracks.length + (p.tracks.length === 1 ? ' canción' : ' canciones');
+                var del = document.createElement('button');
+                del.className = 'button sp-file-del';
+                del.textContent = '✕';
+                del.title = 'Quitar';
+                del.addEventListener('click', function() { spotifyPendientes.splice(i, 1); spotifyPintarPendientes(); });
+                row.appendChild(name); row.appendChild(sub); row.appendChild(del);
+                spotifyFiles.appendChild(row);
+            });
+        }
+        document.getElementById('spotify-file-browse').addEventListener('click', function() { spotifyInput.click(); });
+        spotifyInput.addEventListener('change', function() {
+            spotifyAnadirArchivos(spotifyInput.files);
+            spotifyInput.value = '';
+        });
+        /* Se puede soltar en cualquier parte de la ventana. */
+        ['dragenter', 'dragover'].forEach(function(ev) {
+            spotifyDlg.addEventListener(ev, function(e) {
+                if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') === -1) return;
+                e.preventDefault();
+                spotifyDrop.classList.add('is-over');
+            });
+        });
+        spotifyDlg.addEventListener('dragleave', function(e) {
+            if (!spotifyDlg.contains(e.relatedTarget)) spotifyDrop.classList.remove('is-over');
+        });
+        spotifyDlg.addEventListener('drop', function(e) {
+            spotifyDrop.classList.remove('is-over');
+            if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+            e.preventDefault();
+            if (spotifyCorriendo || exportifyApp) return;
+            spotifyAnadirArchivos(e.dataTransfer.files);
+        });
+
+        spotifyBtn.addEventListener('click', function() {
+            if (!spotifyPendientes.length) { spotifySetStatus('Primero elige o suelta los archivos de exportify.', true); return; }
+            spotifyCola = spotifyCola.concat(spotifyPendientes);
+            spotifyPendientes = [];
+            spotifyPintarPendientes();
+            spotifyProcesar();
+        });
+
+        /* ── Cola: una playlist detrás de otra ── */
+        function spotifyProcesar() {
+            if (spotifyCorriendo) return;
+            spotifyCorriendo = true;
+            spotifyCreadas = [];
+            spotifyBusy(true);
+            spotifySetStatus('');
             spotifyAbortCtrl = new AbortController();
             var signal = spotifyAbortCtrl.signal;
-            spotifyBusy(true);
-            spotifyProgressWrap.style.display = 'none';
-            spotifySetStatus('Exportando «' + pl.name + '» de Spotify…');
-
-            fetch('assets/music/api.php?action=spotify-playlist-csv&id=' + encodeURIComponent(pl.id), { signal: signal })
-            .then(function(r) {
-                var json = (r.headers.get('Content-Type') || '').indexOf('json') !== -1;
-                return (json ? r.json() : r.text()).then(function(b) { return { status: r.status, json: json, body: b }; });
-            })
-            .then(function(res) {
-                if (res.json) {
-                    if (res.status === 401) { spotifyShow('connect'); }
-                    throw new Error((res.body && res.body.error) || ('HTTP ' + res.status));
-                }
-                var tracks = parseExportifyCSV(res.body);
-                if (!tracks.length) throw new Error('La playlist no tiene canciones.');
-
-                spotifySetStatus('');
-                spotifyProgressWrap.style.display = 'block';
-                spotifyProgressFill.style.width = '0%';
-                spotifyProgressText.textContent = '0 encontradas · ' + tracks.length + ' restantes';
-
-                var BATCH = 10, total = tracks.length, found = 0, results = [];
-                function nextBatch(offset) {
-                    if (signal.aborted || offset >= total) return Promise.resolve();
-                    return fetch('assets/music/api.php?action=yt-search-batch', {
-                        method:  'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body:    JSON.stringify({ tracks: tracks.slice(offset, offset + BATCH) }),
-                        signal:  signal
-                    })
-                    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                    .then(function(data) {
-                        if (data.tracks) { results = results.concat(data.tracks); found += data.tracks.length; }
-                        var done = Math.min(offset + BATCH, total);
-                        spotifyProgressFill.style.width = Math.round(done / total * 100) + '%';
-                        spotifyProgressText.textContent = found + ' encontradas · ' + (total - done) + ' restantes';
-                        return nextBatch(offset + BATCH);
-                    });
-                }
-                return nextBatch(0).then(function() { return results; });
-            })
-            .then(function(results) {
-                if (signal.aborted) return;
-                if (!results.length) throw new Error('No se encontraron vídeos en YouTube.');
-                spotifyProgressText.textContent = 'Creando la playlist…';
-                var importer = usersInfo[currentUserKey] ? usersInfo[currentUserKey].label : '';
-                var newPl = {
-                    id: 'pl_' + Date.now(), name: pl.name, image: pl.image || '',
-                    tracks: results.map(function(t) { return Object.assign({}, t, { addedBy: importer }); }),
-                    collaborators: []
-                };
-                return fetch('assets/music/api.php?action=save-playlist-item', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(newPl),
-                    signal: signal
+            var hechas = 0;
+            function siguiente() {
+                if (signal.aborted) return Promise.resolve();
+                var p = spotifyCola.shift();
+                if (!p) return Promise.resolve();
+                hechas++;
+                var total = hechas + spotifyCola.length;
+                spotifySetStatus('Importando «' + p.name + '»' + (total > 1 ? ' (' + hechas + ' de ' + total + ')' : '') + '…');
+                return resolverEnYouTube(p.tracks, signal, spotifyUi)
+                .then(function(results) {
+                    if (signal.aborted) return;
+                    if (!results.length) throw new Error('No se encontraron vídeos en YouTube para «' + p.name + '».');
+                    spotifyUi.text.textContent = 'Creando la playlist…';
+                    return crearPlaylistImportada(p.name, '', results, signal)
+                        .then(function(idx) { spotifyCreadas.push(idx); });
                 })
-                .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                .then(function(data) {
-                    if (data.error) throw new Error(data.error);
-                    /* Como "+ Crear playlist": id real del servidor y se abre. */
-                    if (data.id) newPl.id = data.id;
-                    allPlaylists.push(newPl);
-                    spotifyAbortCtrl = null;
-                    closeSpotifyImport();
-                    showEditorView(allPlaylists.length - 1);
-                });
+                .then(siguiente);
+            }
+            siguiente()
+            .then(function() {
+                if (signal.aborted) return;
+                var creadas = spotifyCreadas.slice();
+                spotifyAbortCtrl = null;
+                spotifyCorriendo = false;
+                spotifyBusy(false);
+                spotifyUi.wrap.style.display = 'none';
+                closeSpotifyImport();
+                /* Una → se abre (como "+ Crear playlist"); varias → la lista. */
+                if (creadas.length === 1) showEditorView(creadas[0]);
+                else { showHome(); spotifyAviso(creadas.length + ' playlists importadas de Spotify.'); }
             })
             .catch(function(e) {
                 if (e.name === 'AbortError') return;
-                spotifyFail('Error: ' + e.message);
+                spotifyAbortCtrl = null;
+                spotifyCorriendo = false;
+                spotifyCola = [];
+                spotifyBusy(false);
+                spotifyUi.wrap.style.display = 'none';
+                spotifySetStatus('Error: ' + e.message, true);
+                if (spotifyCreadas.length) showHome();
+            });
+        }
+        function spotifyAviso(msg) {
+            if (window.notifSystem) window.notifSystem.show({ type: 'success', title: 'Importar de Spotify', message: msg, autoDismissAfter: 4000 });
+        }
+
+        /* App de escritorio: lo que se descarga en la ventana de exportify
+           llega aquí y se importa directamente. */
+        if (exportifyApp) {
+            exportifyApp.onFile(function(f) {
+                leerArchivoExportify(f.name, f.data)
+                .then(function(lista) {
+                    if (spotifyDlg.style.display === 'none') openSpotifyDialog();
+                    lista = quitarVacias(lista);
+                    if (!lista.length) return;
+                    spotifyCola = spotifyCola.concat(lista);
+                    spotifyProcesar();
+                })
+                .catch(function(e) { openSpotifyDialog(); spotifySetStatus('No se pudo leer lo descargado: ' + e.message, true); });
             });
         }
 
-        /* ─── Importar de Tidal (API oficial → resolver a YouTube) ─── */
+        /* ─── De Tidal (API oficial → YouTube) ─── */
         var tidalDlg  = document.getElementById('tidal-import-dialog');
         var tidalUrl  = document.getElementById('tidal-import-url');
         var tidalStat = document.getElementById('tidal-import-status');
         var tidalBtn  = document.getElementById('tidal-import-submit');
-        var tidalWrap = document.getElementById('tidal-progress-wrap');
-        var tidalFill = document.getElementById('tidal-progress-fill');
-        var tidalText = document.getElementById('tidal-progress-text');
+        var tidalUi = {
+            wrap: document.getElementById('tidal-progress-wrap'),
+            fill: document.getElementById('tidal-progress-fill'),
+            text: document.getElementById('tidal-progress-text')
+        };
         var tidalAbort = null;
 
         function tidalBusy(on) {
             tidalBtn.style.pointerEvents = on ? 'none' : '';
             tidalBtn.classList.toggle('btn-busy', on);
         }
-        function openTidalDialog() {
-            moreMenu.style.display = 'none';
+        function tidalError(msg) {
+            tidalStat.textContent = msg; tidalStat.style.color = 'var(--error-text)';
+        }
+        document.getElementById('pl-import-tidal').addEventListener('click', function() {
+            impMenu.style.display = 'none';
             tidalUrl.value = '';
             tidalStat.textContent = ''; tidalStat.style.color = '';
-            tidalWrap.style.display = 'none';
-            tidalFill.style.width = '0%';
+            tidalUi.wrap.style.display = 'none';
+            tidalUi.fill.style.width = '0%';
             tidalBusy(false);
             tidalDlg.style.display = 'block';
-        }
-        document.getElementById('pl-more-tidal').addEventListener('click', openTidalDialog);
+        });
 
         function closeTidalImport() {
             if (tidalAbort) { tidalAbort.abort(); tidalAbort = null; }
             tidalBusy(false);
-            tidalWrap.style.display = 'none';
+            tidalUi.wrap.style.display = 'none';
             tidalDlg.style.display = 'none';
         }
         document.getElementById('tidal-import-close').addEventListener('click', closeTidalImport);
         document.getElementById('tidal-import-cancel').addEventListener('click', closeTidalImport);
 
-        /* Resuelve [{title,artist,duration}] a YouTube por lotes con progreso. */
-        function tidalResolveBatches(tracks, signal) {
-            var BATCH = 10, total = tracks.length, found = 0, results = [];
-            tidalWrap.style.display = 'block';
-            tidalFill.style.width = '0%';
-            tidalText.textContent = '0 encontradas · ' + total + ' restantes';
-            function nextBatch(offset) {
-                if (signal.aborted || offset >= total) return Promise.resolve();
-                var chunk = tracks.slice(offset, offset + BATCH);
-                return fetch('assets/music/api.php?action=yt-search-batch', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tracks: chunk }),
-                    signal: signal
-                })
-                .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                .then(function(data) {
-                    if (data.tracks) { results = results.concat(data.tracks); found += data.tracks.length; }
-                    var done = Math.min(offset + BATCH, total);
-                    tidalFill.style.width = Math.round(done / total * 100) + '%';
-                    tidalText.textContent = found + ' encontradas · ' + (total - done) + ' restantes';
-                    return nextBatch(offset + BATCH);
-                });
-            }
-            return nextBatch(0).then(function() { return results; });
-        }
-
-        document.getElementById('tidal-import-submit').addEventListener('click', function() {
+        tidalBtn.addEventListener('click', function() {
             var url = tidalUrl.value.trim();
             if (!url) { tidalStat.textContent = 'Pega un enlace de Tidal.'; return; }
             tidalStat.style.color = '';
-            var importer   = usersInfo[currentUserKey] ? usersInfo[currentUserKey].label : '';
-            var isTrack    = /tidal\.com\/(?:browse\/)?track\/\d+/i.test(url);
-            var isPlaylist = /tidal\.com\/(?:browse\/)?playlist\/[0-9a-f-]{8,}/i.test(url);
+            if (!/tidal\.com\/(?:browse\/)?playlist\/[0-9a-f-]{8,}/i.test(url)) { tidalError('Enlace no reconocido: tiene que ser una playlist de Tidal.'); return; }
 
-            /* Canción suelta */
-            if (isTrack && !isPlaylist) {
-                tidalBusy(true);
-                tidalStat.textContent = 'Buscando en Tidal…';
-                fetch('assets/music/api.php?action=tidal-track&url=' + encodeURIComponent(url))
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    tidalBusy(false);
-                    if (data.error) { tidalStat.textContent = data.error; tidalStat.style.color = '#c00'; return; }
-                    editList.push({ videoId: data.videoId, title: data.title, artist: data.artist, duration: data.duration, addedBy: importer });
-                    renderList();
-                    closeTidalImport();
-                })
-                .catch(function() { tidalBusy(false); tidalStat.textContent = 'Error de conexión'; tidalStat.style.color = '#c00'; });
-                return;
-            }
-
-            if (!isPlaylist) { tidalStat.textContent = 'Enlace no reconocido (canción o playlist de Tidal).'; tidalStat.style.color = '#c00'; return; }
-
-            /* Playlist: leer de Tidal y resolver a YouTube por lotes */
             tidalBusy(true);
             tidalStat.textContent = 'Leyendo playlist de Tidal…';
             tidalAbort = new AbortController();
@@ -7040,30 +7124,28 @@ var addTrackCallback = null;
             .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(function(data) {
                 if (data.error) throw new Error(data.error);
-                var plName = data.name || '';
                 var tracks = data.tracks || [];
                 if (!tracks.length) throw new Error('La playlist no tiene canciones.');
                 tidalStat.textContent = '';
-                return tidalResolveBatches(tracks, signal).then(function(results) {
-                    if (signal.aborted) return;
-                    tidalAbort = null;
-                    tidalBusy(false);
-                    tidalWrap.style.display = 'none';
-                    if (!results.length) { tidalStat.textContent = 'No se encontraron vídeos en YouTube.'; tidalStat.style.color = '#c00'; return; }
-                    var nameInput = document.getElementById('pl-name-input');
-                    if (nameInput && !nameInput.value.trim() && plName) nameInput.value = plName;
-                    results.forEach(function(t) { editList.push(Object.assign({}, t, { addedBy: importer })); });
-                    renderList();
-                    closeTidalImport();
+                return resolverEnYouTube(tracks, signal, tidalUi).then(function(results) {
+                    if (signal.aborted) return null;
+                    if (!results.length) throw new Error('No se encontraron vídeos en YouTube.');
+                    tidalUi.text.textContent = 'Creando la playlist…';
+                    return crearPlaylistImportada(data.name || 'Playlist de Tidal', '', results, signal);
                 });
+            })
+            .then(function(idx) {
+                if (idx == null) return;
+                tidalAbort = null;
+                closeTidalImport();
+                showEditorView(idx);
             })
             .catch(function(e) {
                 if (e.name === 'AbortError') return;
                 tidalAbort = null;
                 tidalBusy(false);
-                tidalWrap.style.display = 'none';
-                tidalStat.textContent = 'Error: ' + e.message;
-                tidalStat.style.color = '#c00';
+                tidalUi.wrap.style.display = 'none';
+                tidalError('Error: ' + e.message);
             });
         });
 

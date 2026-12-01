@@ -1271,6 +1271,20 @@
     letter-spacing: 1px;
 }
 
+/* Menú "Importar" de la lista de playlists: está en el pie de la
+   ventana, así que se abre hacia arriba. */
+#pl-import-wrap { position: relative; }
+#pl-import-menu {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 2px);
+    left: 0;
+    min-width: 120px;
+    z-index: 2000;
+    padding: 2px 0;
+    white-space: nowrap;
+}
+
 #pl-more-menu {
     display: none;
     position: absolute;
@@ -1341,48 +1355,47 @@
     color: var(--error-text);
 }
 
-/* Importar de Spotify: lista de playlists de la cuenta conectada. Más
-   ancho que los otros importadores (lleva portada + botón por fila). */
+/* Importar de Spotify (CSV de exportify): dos pasos numerados, zona
+   para soltar archivos y una fila por playlist con el nombre editable. */
 #spotify-import-dialog { width: 380px; }
-.spotify-import-hint   { color: var(--text-muted); margin: 0 0 6px; }
-#spotify-pl-list {
-    max-height: 260px;
-    overflow-y: auto;
-    margin: 0 0 8px;
-    background: var(--input-bg);
-    color: var(--text);
-    box-shadow: inset -1px -1px var(--bezel-light-1),
-                inset  1px  1px var(--bezel-dark-1),
-                inset -2px -2px var(--bezel-light-2),
-                inset  2px  2px var(--bezel-dark-2);
-    padding: 2px;
-}
-.sp-pl-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px;
-    border-bottom: 1px solid var(--border);
-}
-.sp-pl-row:last-child { border-bottom: none; }
-.sp-pl-cover {
-    width: 32px;
-    height: 32px;
+.spotify-import-hint   { color: var(--text-muted); display: block; margin-top: 3px; }
+.sp-paso { display: flex; gap: 8px; margin: 0 0 10px; color: var(--text); line-height: 1.4; }
+.sp-paso-n {
     flex-shrink: 0;
-    background: var(--win-bg);
-    border: 1px solid var(--border);
-    overflow: hidden;
-}
-.sp-pl-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sp-pl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.sp-pl-name {
+    width: 18px;
+    height: 18px;
+    line-height: 18px;
+    text-align: center;
     font-weight: bold;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    background: var(--accent);
+    color: var(--accent-text);
 }
-.sp-pl-sub { font-size: 10px; color: var(--text-muted); }
-.sp-pl-row .sp-pl-export { min-width: 64px; flex-shrink: 0; }
+.sp-paso-txt { flex: 1; min-width: 0; }
+.sp-paso-txt .button { margin-top: 5px; }
+#spotify-drop {
+    margin-top: 5px;
+    padding: 10px 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    color: var(--text-muted);
+    background: var(--input-bg);
+    border: 1px dashed var(--border);
+}
+#spotify-drop .button { margin-top: 0; }
+#spotify-drop.is-over {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--input-bg));
+    color: var(--text);
+}
+#spotify-files { max-height: 160px; overflow-y: auto; margin-top: 4px; }
+.sp-file-row { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
+.sp-file-row input[type="text"] { flex: 1; min-width: 0; }
+.sp-file-sub { flex-shrink: 0; font-size: 10px; color: var(--text-muted); }
+.sp-file-row .sp-file-del { min-width: 0 !important; padding: 0 6px !important; min-height: 21px; }
 #spotify-import-status { margin: 4px 0 0; font-size: 11px; min-height: 14px; color: var(--text); }
 #spotify-import-status.is-error { color: var(--error-text); }
 #spotify-import-dialog,

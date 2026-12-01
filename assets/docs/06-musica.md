@@ -7,7 +7,7 @@ Reproductor con disco de vinilo girando, playlists multi-fuente y modo "Listen-T
 | Fuente | Cómo se reproduce | Cómo se importa |
 |---|---|---|
 | YouTube | IFrame API embedida. | URL, link de playlist, ID. |
-| Spotify | Vista previa (30 s) vía Web API. No reproducción full por restricciones. | Importar las playlists del usuario conectando su cuenta (OAuth). |
+| Spotify | Vista previa (30 s) vía Web API. No reproducción full por restricciones. | Importar playlists con el CSV de exportify.net (en la app, sin descargar nada). |
 | Tidal | Similar a Spotify, preview de 30 s + metadata. | Importar via API oficial. |
 | Local/upload | No soportado (intencional, sin storage propio). | — |
 
@@ -142,17 +142,10 @@ SPOTIFY_CLIENT_SECRET=...
 
 Client Credentials flow para metadata (álbumes, artistas). Tokens cacheados en `app_cache` por 50 min.
 
-**Importar playlists** (Playlists → "Importar de Spotify"): el usuario conecta su cuenta
-(`assets/music/spotify-login.php` → Spotify → `spotify-callback.php`, flujo *authorization code*
-con el secret en el servidor; tokens por usuario en `app_cache`, clave `sp_user:<user_key>`). La
-ventana lista sus playlists (`spotify-my-playlists`) y "Exportar" pide el CSV de una
-(`spotify-playlist-csv`, columnas de exportify.net), que se busca en YouTube (`yt-search-batch`) y se
-guarda como playlist nueva con el mismo nombre y portada. Código: `assets/music/spotify-user.php`.
-
-En el panel de developer.spotify.com hay que dar de alta como *Redirect URI* la de cada dominio:
-`https://melonhub.es/assets/music/spotify-callback.php` y
-`https://melonhubdev.melonhub.es/assets/music/spotify-callback.php`. En modo desarrollo, Spotify solo
-deja conectar a las cuentas añadidas en *User Management*.
+**Importar playlists de Spotify**: con el CSV de exportify.net (Spotify ya no da apps de desarrollo
+sin Premium y con más de 5 usuarios). Playlists → Importar → De Spotify. En la app de escritorio
+exportify se abre en una ventana propia (`electron/exportify.js`) y la descarga se recoge sola; en la
+web se suelta el `.csv` o el `.zip` de "Export All".
 
 ### Tidal
 

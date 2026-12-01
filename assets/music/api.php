@@ -13,8 +13,6 @@
    GET   ?action=find-album&title=...&artist=...
    GET   ?action=album-tracks&id=SPOTIFY_ALBUM_ID
    GET   ?action=tidal-track&url=...
-   GET   ?action=spotify-my-playlists       (playlists del Spotify conectado)
-   GET   ?action=spotify-playlist-csv&id=…  (CSV estilo exportify de una)
 
    POST  ?action=tidal-playlist        { url }
    POST  ?action=save-playlist-item   { id, name, tracks[], sharedFrom? }
@@ -25,7 +23,7 @@
    POST  ?action=respond-invite       { inviteId, action: 'accept'|'reject'|'dismiss' }
    POST  ?action=add-track            { videoId, title, artist? }
    POST  ?action=yt-search-batch      { tracks[] }
-   POST  ?action=import-playlist      { url }
+   POST  ?action=import-playlist      { url }  → { name, tracks }
    POST  ?action=save-now-playing     { videoId, title, artist, plName, position, duration, isPlaying }
    (La TV: assets/music/tv-api.php)
    GET   ?action=search-albums&q=...&artist=...  (autocompletado de álbumes)
@@ -1461,45 +1459,6 @@ case 'tidal-playlist': {
     jsonResponse(['name' => $pl['name'], 'tracks' => $pl['tracks']]);
 }
 
-/* ─── Importar de Spotify con la cuenta del usuario ─────────
-   Conectar: spotify-login.php → spotify-callback.php (spotify-user.php).
-   Sin conexión (o si Spotify ya no acepta el token) → connected:false y
-   el reproductor enseña "Conectar con Spotify". */
-case 'spotify-my-playlists': {
-    require_once __DIR__ . '/spotify-user.php';
-    if (!SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET) jsonError('Falta configurar las credenciales de Spotify (.env)', 503);
-    $tok = sp_userToken($userKey);
-    if (!$tok) jsonResponse(['connected' => false]);
-    try {
-        jsonResponse(['connected' => true, 'playlists' => sp_userPlaylists($tok)]);
-    } catch (RuntimeException $e) {
-        if ($e->getCode() === 401) { sp_userOlvidar($userKey); jsonResponse(['connected' => false]); }
-        /* 403: la cuenta no está dada de alta en la app (modo desarrollo). */
-        if ($e->getCode() === 403) jsonError('Spotify no deja usar esta cuenta con Melon Hub todavía (tiene que darla de alta quien lleva la web).', 403);
-        jsonError('No se pudieron leer tus playlists de Spotify', 502);
-    }
-}
-
-case 'spotify-playlist-csv': {
-    require_once __DIR__ . '/spotify-user.php';
-    set_time_limit(120);
-    $plId = (string)($_GET['id'] ?? '');
-    if (!preg_match('/^[A-Za-z0-9]{10,40}$/', $plId)) jsonError('Playlist no válida');
-    $tok = sp_userToken($userKey);
-    if (!$tok) jsonError('Conecta tu Spotify otra vez', 401);
-    try {
-        $tracks = sp_userPlaylistTracks($tok, $plId);
-    } catch (RuntimeException $e) {
-        if ($e->getCode() === 401) { sp_userOlvidar($userKey); jsonError('Conecta tu Spotify otra vez', 401); }
-        if ($e->getCode() === 403 || $e->getCode() === 404) jsonError('Spotify no deja leer esta playlist (solo las tuyas o en las que colaboras).', 403);
-        jsonError('No se pudo leer la playlist de Spotify', 502);
-    }
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Cache-Control: no-store');
-    echo sp_csv($tracks);
-    exit;
-}
-
 /* ─── Import de playlist de YouTube ──────────────────────── */
 
 case 'import-playlist': {
@@ -1673,7 +1632,22 @@ case 'import-playlist': {
     /* ── A: InnerTube browse — La browseId de una playlist es "VL"+id. */
     $browseRes = $innerTubeBrowse('VL' . $playlistId);
     $diag[]    = 'innertube:' . ($browseRes['code'] ?: '?');
+    /* Nombre de la playlist (el menú "Importar" crea una playlist nueva
+       que se llama igual). Sitios donde lo pone YouTube, según versión. */
+    $plName = '';
+    $nameOf = function($d) {
+        if (!is_array($d)) return '';
+        $c = [
+            $d['metadata']['playlistMetadataRenderer']['title'] ?? null,
+            $d['microformat']['microformatDataRenderer']['title'] ?? null,
+            $d['header']['playlistHeaderRenderer']['title']['simpleText'] ?? null,
+            $d['header']['pageHeaderRenderer']['pageTitle'] ?? null,
+        ];
+        foreach ($c as $v) if (is_string($v) && trim($v) !== '') return trim($v);
+        return '';
+    };
     if (is_array($browseRes['data'])) {
+        $plName = $nameOf($browseRes['data']);
         $col = $collectVideos($browseRes['data']);
         $videos = $col['videos'];
         $cont = $col['continuation'];
@@ -1719,6 +1693,7 @@ case 'import-playlist': {
                 if ($endPos === false) continue;
                 $data = json_decode(substr($html, $pos, $endPos - $pos), true);
                 if (!$data) continue;
+                if ($plName === '') $plName = $nameOf($data);
                 $col = $collectVideos($data);
                 if (!empty($col['videos'])) {
                     $videos = $col['videos'];
@@ -1741,6 +1716,10 @@ case 'import-playlist': {
             ['User-Agent: Mozilla/5.0', 'Accept: application/atom+xml,application/xml']
         );
         $diag[] = 'rss:' . ($r['code'] ?: '?');
+        /* El primer <title> del feed es el de la playlist. */
+        if ($plName === '' && !empty($r['body']) && preg_match('#<title>([^<]+)</title>#', $r['body'], $tm)) {
+            $plName = html_entity_decode($tm[1], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        }
         if (!empty($r['body']) && preg_match_all('#<yt:videoId>([A-Za-z0-9_-]{11})</yt:videoId>.*?<title>([^<]+)</title>.*?<name>([^<]+)</name>#s', $r['body'], $mm, PREG_SET_ORDER)) {
             foreach ($mm as $row) {
                 $videos[] = [
@@ -1824,7 +1803,7 @@ case 'import-playlist': {
     /* Correcciones manuales: la playlist de YouTube importada entra con los
        títulos/artistas/links corregidos por la comunidad. */
     $tracks = _applySongOverrides($pdo, $tracks);
-    jsonResponse(['tracks' => $tracks]);
+    jsonResponse(['tracks' => $tracks, 'name' => mb_substr($plName, 0, 100)]);
 }
 
 /* ─── NOW PLAYING ──────────────────────────────────────────

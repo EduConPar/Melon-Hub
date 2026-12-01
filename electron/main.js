@@ -32,6 +32,7 @@ const tray = require('./tray');
 const download = require('./download');
 const extras = require('./desktop-extras');
 const links = require('./links');
+const exportify = require('./exportify');
 
 const START_URL  = process.env.MELONHUB_URL || require('./package.json').melonhub.url;
 const APP_ORIGIN = new URL(START_URL).origin;
@@ -46,10 +47,7 @@ const APP_ORIGIN = new URL(START_URL).origin;
    devuelve el token por window.opener; en el navegador externo no hay
    opener y la pestaña se quedaba en blanco para siempre. Solo ese host:
    el resto de Google (docs, drive…) sigue saliendo al navegador. */
-const INTERNAL_HOSTS = ['discord.com', 'steamcommunity.com', 'accounts.google.com',
-    /* Conectar Spotify (importar playlists): el inicio de sesión va en una
-       ventana de la app para que el callback pueda avisar al reproductor. */
-    'accounts.spotify.com', 'challenge.spotify.com'];
+const INTERNAL_HOSTS = ['discord.com', 'steamcommunity.com', 'accounts.google.com'];
 
 /* Orígenes a los que se conceden permisos (notificaciones, portapapeles,
    pantalla completa…). YouTube va dentro del reproductor. */
@@ -218,6 +216,7 @@ if (!app.requestSingleInstanceLock()) {
         extras.start(mainWindow, tray.getTray(), { openMain: tray.openMain });
         links.start(mainWindow, START_URL, { openMain: tray.openMain });
         links.ackArgv(process.argv, START_URL);
+        exportify.start(mainWindow, path.join(__dirname, 'icon.png'));
     });
 
     app.on('window-all-closed', () => app.quit());
