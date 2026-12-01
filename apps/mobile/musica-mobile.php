@@ -1638,7 +1638,13 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .mu-av2 .mu-album-actions .button { flex: 0 0 auto; min-height: 32px; padding: 0 8px; }
         .mu-av2 .mu-album-actions .play-album { flex: 1 1 auto; font-weight: bold; font-size: 12px; }
         .mu-av2 .mu-album-footer { display: none; }
-        .mu-album-pie2 { flex-shrink: 0; margin: 0; }
+        .mu-album-pie2 { flex-shrink: 0; }
+        /* Visor beta = ventana como la de Música (mh-window): el fondo de
+           alrededor, el del escritorio (como Buscar y Artista). */
+        #mu-album-fullview.mu-av2 { background: var(--desktop-bg, var(--win-bg, silver)); }
+        #mu-album-fullview.mu-av2 > .mh-window { flex: 1; min-height: 0; height: auto; }
+        .mu-av2 .mu-album-body { padding: 0; }
+        .mu-av2 .title-bar-text img { width: 16px !important; height: 16px !important; }
         .mu-av2 .mu-album-listwrap {
             flex: 1; min-height: 0; display: flex; flex-direction: column;
             background: var(--input-bg, #fff); padding: 2px;
@@ -1953,6 +1959,18 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
 var EMBEDDED = (function(){ try { return window.parent !== window; } catch (_) { return false; } })();
 var SHELL    = EMBEDDED ? window.parent.MuShell : null;
 
+/* Portada beta: dentro de un "Ver todo" la barra de abajo pone "‹ Volver"
+   y vuelve a la portada (_mptVolverFn, lo pone mptPie). Va antes que el
+   "‹ Menú" de siempre (registrado antes, en captura) y sin shell también. */
+document.addEventListener('click', function(e){
+    if (!_mptVolverFn) return;
+    var link = e.target && e.target.closest && e.target.closest('#musicaWindow .mh-statusbar a');
+    if (!link) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    _mptVolverFn();
+}, true);
+
 /* Ocultamos el mini-player local + el iframe YT local cuando estamos
    embebidos: el shell ya muestra su propio mini-player y mantiene la
    reproducción. */
@@ -1985,6 +2003,10 @@ if (EMBEDDED) {
         var d = ev.data || {};
         if (d.type !== 'mushell:track' || !d.track || !d.track.videoId) return;
         findAndHighlight(d.track.videoId, d.plName);
+        /* El visor (álbum, mix, playlist) marca lo que suena de verdad:
+           findAndHighlight solo lo encuentra si está en una playlist. */
+        _muSonando = d.track;
+        if (typeof _muHighlightAlbumPlayingRow === 'function') _muHighlightAlbumPlayingRow();
     });
 }
 
@@ -2019,11 +2041,13 @@ var ME_LABEL  = <?= json_encode($userLabel) ?>;
 var PLAYLISTS = [];        /* respuesta del API */
 var MU_FILTER = '';        /* texto del filtro de canciones de las playlists */
 var MU_BETA   = <?= $esBeta ? 'true' : 'false' ?>;   /* portada nueva + visor de álbum B */
+var _mptVolverFn = null;   /* "‹ Volver" de la barra de abajo en un Ver todo (null = "‹ Menú") */
 var USERS     = <?= json_encode($usersForJs, JSON_UNESCAPED_SLASHES) ?>;
                             /* todos los usuarios con sus avatares resueltos
                                (server-side, no fetch) para pintar collabs y
                                "added by" al instante. */
 var CUR_PL_IDX = -1;       /* índice de la playlist actualmente reproduciéndose */
+var _muSonando = null;     /* la que suena según el shell (mushell:track); null = QUEUE[CUR_IDX] */
 var QUEUE     = [];        /* tracks de la playlist en reproducción */
 var CUR_IDX   = -1;        /* índice del track actual en QUEUE */
 var YT_PLAYER = null;      /* instancia YT.Player (no llamarla YT — choca con window.YT) */
@@ -2156,9 +2180,10 @@ function renderPlaylists() {
     if (MU_BETA && !vista) { muPtPortada(listEl.scrollTop); return; }
     var fb = document.querySelector('.mu-filter-bar');
     if (fb && vista) fb.classList.toggle('mpt-oculto', !vista.todas);
+    /* Se vuelve con la barra de abajo ("‹ Volver", mptPie). */
+    if (vista) mptPie(muPtVolver);
     var volverHtml = vista
-        ? '<div class="mpt-volver"><button class="button" type="button" data-mpt-volver>◄ Volver</button>' +
-          '<span class="mpt-titulo">' + esc(vista.todas ? 'Tus playlists' : PLAYLISTS[vista.idx].name) + '</span></div>'
+        ? '<div class="mpt-volver"><span class="mpt-titulo">' + esc(vista.todas ? 'Tus playlists' : PLAYLISTS[vista.idx].name) + '</span></div>'
         : '';
     if (!PLAYLISTS.length) {
         listEl.innerHTML = volverHtml + '<div class="mh-empty"><span class="mh-empty-icon"><img src="../../assets/img/appIcons/musicaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin:0 4px 0 0;"></span>No tienes playlists todavía</div>';
@@ -3161,6 +3186,7 @@ function playFromPlaylist(pi, ti) {
     if (!pl) return;
     QUEUE = (pl.tracks || []).slice();
     CUR_IDX = ti;
+    _muSonando = null;
     CUR_PL_IDX = pi;
     muRecordRecent('playlist', pl.id, pl.name, pl.image || '', '');
     /* Highlight visual del track activo — también cuando estamos
@@ -4744,6 +4770,22 @@ function _muAlbumFullview() {
            acciones (el pie con "‹ Volver" no sale; se cierra con la X). */
         if (MU_BETA) {
             fv.classList.add('mu-av2');
+            /* Misma ventana que la pantalla de Música, Buscar y Artista
+               (pedido 1/12): .window.mh-window con su bisel, barra de
+               título con los tres botones y la barra "‹ Volver" en su
+               recuadro dentro de la ventana. */
+            var ventanaAv = document.createElement('div');
+            ventanaAv.className = 'window mh-window';
+            var tbAv = fv.querySelector('.ma-titlebar .title-bar');
+            tbAv.querySelector('.title-bar-controls').insertAdjacentHTML('afterbegin',
+                '<button aria-label="Minimize" type="button"></button><button aria-label="Maximize" type="button"></button>');
+            var wbAv = document.createElement('div');
+            wbAv.className = 'window-body';
+            wbAv.appendChild(fv.querySelector('.mu-album-body'));
+            ventanaAv.appendChild(tbAv);
+            ventanaAv.appendChild(wbAv);
+            fv.querySelector('.ma-titlebar').remove();
+            fv.appendChild(ventanaAv);
             var acts = fv.querySelector('.mu-album-actions');
             acts.insertBefore(fv.querySelector('[data-act="playAlbum"]'), acts.firstChild);
             var ln = fv.querySelector('[data-act="link"]');
@@ -4957,6 +4999,8 @@ function _muPlaySharedFrom(i) {
     if (!cur || !cur.shared || !cur.tracks.length) return;
     QUEUE = cur.tracks.map(function(t){ return { videoId: t.videoId, title: t.title, artist: t.artist || '', duration: t.duration || 0 }; });
     CUR_IDX = Math.max(0, Math.min(i, QUEUE.length - 1));
+    _muSonando = null;
+    _muHighlightAlbumPlayingRow();
     CUR_PL_IDX = -1;
     applyPlayingHighlight(null, null);
     var name = (cur.pl && cur.pl.name) || 'Playlist';
@@ -5421,7 +5465,11 @@ function _muHighlightAlbumPlayingRow() {
     /* Álbum, playlist de un enlace (cur.tracks) o mix (cur.mix.tracks). */
     var lista = cur && (cur.album ? cur.album.tracks : (cur.mix ? cur.mix.tracks : cur.tracks));
     if (!lista) return;
-    var active = (typeof QUEUE !== 'undefined' && CUR_IDX >= 0) ? QUEUE[CUR_IDX] : null;
+    /* Lo que suena: lo último que avisó el shell (en la app la música va
+       en él, y al pasar de canción solo nos llega su aviso) o, sin shell,
+       la cola de aquí. Por vídeo si la fila lo tiene; si no, por título +
+       artista (las del álbum no lo tienen hasta que se buscan). */
+    var active = _muSonando || ((typeof QUEUE !== 'undefined' && CUR_IDX >= 0) ? QUEUE[CUR_IDX] : null);
     var activeKey = active ? ((active.title || '').toLowerCase() + '|' + (active.artist || '').toLowerCase()) : '';
     var rows = fv.querySelectorAll('.mu-album-track');
     rows.forEach(function(row){
@@ -5429,7 +5477,8 @@ function _muHighlightAlbumPlayingRow() {
         var t = lista[idx];
         if (!t) return;
         var k = (t.title || '').toLowerCase() + '|' + (t.artist || '').toLowerCase();
-        row.classList.toggle('is-playing', !!activeKey && k === activeKey);
+        var suena = !!active && ((t.videoId && active.videoId) ? t.videoId === active.videoId : (!!activeKey && k === activeKey));
+        row.classList.toggle('is-playing', suena);
     });
 }
 
@@ -5671,6 +5720,10 @@ function _muPlayAlbumFrom(album, startIdx) {
         if (!QUEUE.length) { muAlert('No se encontraron las canciones en YouTube.'); return; }
         CUR_IDX = Math.max(0, Math.min(startIdx || 0, QUEUE.length - 1));
         CUR_PL_IDX = -1;   /* no pertenece a ninguna playlist guardada */
+        /* Marcar ya la fila (antes no se hacía con el shell: no pasa por
+           playCurrent, que era quien la marcaba). */
+        _muSonando = null;
+        _muHighlightAlbumPlayingRow();
         var plName = album.name || 'Álbum';
         if (SHELL && typeof SHELL.loadQueue === 'function') {
             SHELL.loadQueue(QUEUE, CUR_IDX, plName);
@@ -6114,6 +6167,7 @@ function muPlayMix(mix, index) {
         if (!tracks.length) { muAlert('No se encontraron las canciones en YouTube.'); return; }
         QUEUE = tracks.map(function(t){ return { videoId: t.videoId, title: t.title, artist: t.artist || '', duration: t.duration || 0 }; });
         CUR_IDX = Math.max(0, Math.min(index | 0, QUEUE.length - 1));
+        _muSonando = null;
         CUR_PL_IDX = -1;
         applyPlayingHighlight(null, null);
         muRecordRecent('mix', mix.id, mix.nombre, mix.imagen || '', mix.sub || '');
@@ -6177,6 +6231,7 @@ function muPtPlaySong(t) {
     if (!t || !t.videoId) return;
     QUEUE = [{ videoId: t.videoId, title: t.title || '', artist: t.artist || '', duration: t.duration || 0 }];
     CUR_IDX = 0;
+    _muSonando = null;
     CUR_PL_IDX = -1;
     applyPlayingHighlight(null, null);
     muRecordRecent('song', t.videoId, t.title, '', t.artist);
@@ -6399,15 +6454,21 @@ function mptSeccion(parent, titulo, beta) {
         msg: function(t){ body.innerHTML = ''; body.appendChild(mptEl('div', 'mpt-msg', t)); }
     };
 }
-/* "Ver todo" de mixes y canciones: cuadrícula/lista con ◄ Volver. */
+/* Barra de abajo de la ventana: "‹ Volver" (fn) dentro de un Ver todo,
+   "‹ Menú" en la portada (como en el visor de álbumes, pedido 1/12: antes
+   había un "◄ Volver" arriba). */
+function mptPie(fn) {
+    _mptVolverFn = fn || null;
+    var link = document.querySelector('#musicaWindow .mh-statusbar a');
+    if (link) link.textContent = fn ? '‹ Volver' : '‹ Menú';
+}
+/* "Ver todo" de mixes y canciones: cuadrícula/lista; se vuelve con la
+   barra de abajo. */
 function mptVerTodo(titulo, rellenar) {
     var scroll = listEl.scrollTop;
     listEl.innerHTML = '';
+    mptPie(function(){ muPtPortada(scroll); });
     var head = mptEl('div', 'mpt-volver');
-    var volver = mptEl('button', 'button', '◄ Volver');
-    volver.type = 'button';
-    volver.addEventListener('click', function(){ muPtPortada(scroll); });
-    head.appendChild(volver);
     head.appendChild(mptEl('span', 'mpt-titulo', titulo));
     listEl.appendChild(head);
     rellenar(listEl);
@@ -6427,6 +6488,7 @@ function muPtVer(vista) {
     listEl.scrollTop = 0;
 }
 function muPtVolver() {
+    mptPie(null);
     MU_PT_VISTA = null;
     MU_FILTER = '';
     var fi = document.getElementById('mu-pl-filter');
@@ -6442,6 +6504,7 @@ function muPtVolver() {
    la vaciaba y volvía a "Preparando tus mixes…" (el parpadeo al abrir
    Música: se pintaba con las playlists y otra vez con las reseñas). */
 function muPtPortada(scrollTo) {
+    mptPie(null);
     var fb = document.querySelector('.mu-filter-bar');
     if (fb) fb.classList.add('mpt-oculto');
     if (_muPt.enCurso) return;   /* la que está en camino pinta con lo último */
