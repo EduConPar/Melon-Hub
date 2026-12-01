@@ -134,10 +134,10 @@
     /* ── Dibujo de la historia (un fotograma) ──
        Medidas en "puntos" de la maqueta (pantalla de 318 de ancho) × K. */
     var K = VW / 318;
-    function bisel(ctx, x, y, w, h, c, hundido) {
+    function bisel(ctx, x, y, w, h, c, hundido, grosor) {
         var a1 = hundido ? c.d2 : c.l1, a2 = hundido ? c.d1 : c.l2;
         var b1 = hundido ? c.l1 : c.d1, b2 = hundido ? c.l2 : c.d2;
-        var p = Math.max(1, Math.round(K));
+        var p = Math.max(1, Math.round(K * (grosor || 1)));
         ctx.fillStyle = b1; ctx.fillRect(x, y + h - p, w, p); ctx.fillRect(x + w - p, y, p, h);
         ctx.fillStyle = a1; ctx.fillRect(x, y, w - p, p); ctx.fillRect(x, y, p, h - p);
         ctx.fillStyle = b2; ctx.fillRect(x + p, y + h - 2 * p, w - 2 * p, p); ctx.fillRect(x + w - 2 * p, y + p, p, h - 2 * p);
@@ -162,8 +162,10 @@
        portada en 48×48, colores agrupados (4 bits por canal) y el grupo con
        más píxeles, con algo de ventaja para los colores vivos frente a
        negros, blancos y grises; se devuelve la media real del grupo. */
-    function colorPredominante(cov) {
-        if (!cov) return '#222';
+    /* Nunca negro (pedido 1/12): los grupos casi negros no cuentan; si la
+       portada es toda negra, el color de acento del tema. */
+    function colorPredominante(cov, acento) {
+        if (!cov) return acento;
         var n = 48, cv = document.createElement('canvas');
         cv.width = cv.height = n;
         var x = cv.getContext('2d', { willReadFrequently: true });
@@ -173,6 +175,7 @@
             var r = px[i], g = px[i + 1], b = px[i + 2];
             var k = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4);
             var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+            if (mx < 48) continue;
             var sat = mx ? (mx - mn) / mx : 0;
             var peso = 1 + 1.5 * sat * (mx > 40 ? 1 : 0);
             var gr = grupos[k] || (grupos[k] = { p: 0, r: 0, g: 0, b: 0, n: 0 });
@@ -180,25 +183,28 @@
         }
         var mejor = null;
         Object.keys(grupos).forEach(function (k) { if (!mejor || grupos[k].p > mejor.p) mejor = grupos[k]; });
+        if (!mejor) return acento;
         return 'rgb(' + Math.round(mejor.r / mejor.n) + ',' + Math.round(mejor.g / mejor.n) + ',' + Math.round(mejor.b / mejor.n) + ')';
     }
     /* Fondo: color plano, el predominante de la portada (una vez). Antes
        era la portada difuminada (cambiado el 1/12, pedido). */
-    function fondo(cov) {
+    function fondo(cov, c) {
         var cv = document.createElement('canvas');
         cv.width = VW; cv.height = VH;
         var ctx = cv.getContext('2d');
-        ctx.fillStyle = colorPredominante(cov);
+        ctx.fillStyle = colorPredominante(cov, c.accent);
         ctx.fillRect(0, 0, VW, VH);
         return cv;
     }
-    /* t: segundos desde el principio del vídeo (0…15); niveles: 5 barras 0…1. */
-    function fotograma(ctx, d, t, niveles) {
+    /* t: segundos desde el principio del vídeo (0…15). La tarjeta es fija
+       (sin barra, tiempos ni ecualizador: quitados el 1/12, pedido); se
+       sigue pintando cada fotograma para que el vídeo tenga imagen. */
+    function fotograma(ctx, d, t) {
         var c = d.c, f = d.c.font;
         ctx.drawImage(d.fondo, 0, 0);
         var x = Math.round(38 * K), w = VW - 2 * x;
         var pad = 9 * K, inW = w - 2 * 3 * K - 2 * pad;
-        var alto = 3 * K + 22 * K + pad + inW + 7 * K + 34 * K + 7 * K + 12 * K + 7 * K + 16 * K + pad + 3 * K;
+        var alto = 3 * K + 22 * K + pad + inW + 7 * K + 34 * K + 7 * K + 16 * K + pad + 3 * K;
         var y = Math.round((VH - alto) / 2 - 10 * K);
         /* Ventana */
         ctx.fillStyle = c.winBg; ctx.fillRect(x, y, w, alto);
@@ -211,29 +217,18 @@
         g.addColorStop(0, c.tb1); g.addColorStop(1, c.tb2);
         ctx.fillStyle = g; ctx.fillRect(tx, ty, tw, th);
         texto(ctx, '♪ Melon Hub', tx + 5 * K, ty + 15 * K, 11, c.tbText, 'bold', 'left', f);
-        var bx = tx + tw - 3 * K - 16 * K, by = ty + 4 * K;
-        ctx.fillStyle = c.btnBg; ctx.fillRect(bx, by, 16 * K, 14 * K);
-        bisel(ctx, bx, by, 16 * K, 14 * K, c, false);
-        texto(ctx, '×', bx + 8 * K, by + 11 * K, 11, c.text, 'bold', 'center', f);
         /* Portada */
         var cx = x + 3 * K + pad, cy = ty + th + pad;
-        if (d.cov) ctx.drawImage(d.cov.img, d.cov.sx, d.cov.sy, d.cov.lado, d.cov.lado, cx, cy, inW, inW);
-        else { ctx.fillStyle = c.d2; ctx.fillRect(cx, cy, inW, inW); }
-        ctx.strokeStyle = c.d1; ctx.lineWidth = K; ctx.strokeRect(cx + K / 2, cy + K / 2, inW - K, inW - K);
+        /* Marco hundido de Win98, el doble de grueso que el de la ventana
+           (pedido 1/12: "más notorio"); la portada va dentro. */
+        var mg = 2 * Math.max(1, Math.round(K * 2));
+        bisel(ctx, cx, cy, inW, inW, c, true, 2);
+        if (d.cov) ctx.drawImage(d.cov.img, d.cov.sx, d.cov.sy, d.cov.lado, d.cov.lado, cx + mg, cy + mg, inW - 2 * mg, inW - 2 * mg);
+        else { ctx.fillStyle = c.d2; ctx.fillRect(cx + mg, cy + mg, inW - 2 * mg, inW - 2 * mg); }
         var yy = cy + inW + 7 * K;
         texto(ctx, d.title || 'Canción', cx, yy + 15 * K, 15, c.text, 'bold', 'left', f, inW);
         texto(ctx, d.artist || '', cx, yy + 31 * K, 11, c.muted, '', 'left', f, inW);
         yy += 34 * K + 7 * K;
-        /* Ecualizador (sin barra de progreso ni tiempos: quitados el 1/12,
-           pedido) */
-        var ex = cx + inW / 2 - 12 * K;
-        ctx.fillStyle = c.accent;
-        for (var i = 0; i < 5; i++) {
-            var n = niveles ? niveles[i] : [0.5, 1, 0.66, 0.83, 0.33][i];
-            var h = Math.max(2, n * 12) * K;
-            ctx.fillRect(ex + i * 5 * K, yy + 12 * K - h, 3 * K, h);
-        }
-        yy += 12 * K + 7 * K;
         if (d.logo) {
             ctx.imageSmoothingEnabled = false;
             ctx.drawImage(d.logo, cx, yy, 16 * K, 16 * K);
@@ -483,17 +478,12 @@
             var ctx = cv.getContext('2d');
             fotograma(ctx, d, 0);
             var stream = cv.captureStream(30);
-            var analizador = null, fuente = null, datos = null;
+            var fuente = null;
             if (d.audio) {
                 var dest = ac.createMediaStreamDestination();
                 fuente = ac.createBufferSource();
                 fuente.buffer = d.audio.buf;
-                analizador = ac.createAnalyser();
-                analizador.fftSize = 256;
-                analizador.smoothingTimeConstant = 0.55;
-                datos = new Uint8Array(analizador.frequencyBinCount);
-                fuente.connect(analizador);
-                analizador.connect(dest);
+                fuente.connect(dest);
                 dest.stream.getAudioTracks().forEach(function (tr) { stream.addTrack(tr); });
             }
             var mime = tipoVideo(!!d.audio);
@@ -515,38 +505,17 @@
                 }, function () { ok({ blob: blob, ext: 'mp4', mime: tipo }); });
             };
             var t0 = 0, reloj = null, fin = false;
-            /* Cinco bandas (graves → agudos), cada una relativa a su propio
-               pico y suelo de los últimos segundos: con música real todas
-               iban siempre al máximo. */
-            var BANDAS = [[1, 3], [3, 7], [7, 16], [16, 36], [36, 80]];
-            var picos = [0, 0, 0, 0, 0], suelos = [255, 255, 255, 255, 255];
-            function niveles() {
-                if (!analizador) {
-                    var tt = performance.now() / 1000;
-                    return [0, 1, 2, 3, 4].map(function (i) { return 0.35 + 0.3 * Math.abs(Math.sin(tt * (3 + i) + i)); });
-                }
-                analizador.getByteFrequencyData(datos);
-                return BANDAS.map(function (b, i) {
-                    var s = 0;
-                    for (var k = b[0]; k < b[1]; k++) s += datos[k] || 0;
-                    var v = s / (b[1] - b[0]);
-                    picos[i] = Math.max(v, picos[i] * 0.995);
-                    suelos[i] = Math.min(v, suelos[i] + 0.4);
-                    var r = picos[i] - suelos[i];
-                    return r < 4 ? 0.15 : 0.12 + 0.88 * Math.pow((v - suelos[i]) / r, 1.4);
-                });
-            }
             function tick() {
                 if (fin) return;
                 var t = ac ? ac.currentTime - t0 : (performance.now() - t0) / 1000;
                 if (t >= DUR) {
                     fin = true;
                     clearInterval(reloj);
-                    fotograma(ctx, d, DUR, niveles());
+                    fotograma(ctx, d, DUR);
                     setTimeout(function () { try { rec.stop(); } catch (_) {} }, 120);
                     return;
                 }
-                fotograma(ctx, d, t, niveles());
+                fotograma(ctx, d, t);
                 if (onProgreso) onProgreso(t / DUR);
             }
             rec.start(500);
@@ -790,13 +759,18 @@
             var pc = prevCanvas.getContext('2d');
             pc.drawImage(grande, 0, 0, prevCanvas.width, prevCanvas.height);
         }
+        /* La fuente del usuario (la que elige en Temas, regla #melon-fuente
+           con !important): la que lleva el título de la canción del panel. */
+        d.c.font = getComputedStyle(panel.querySelector('.msh-song b')).fontFamily || d.c.font;
         var listo = Promise.all([
             portada(track), cargarLogo(),
-            (document.fonts && document.fonts.load ? document.fonts.load('bold 24px ' + d.c.font).catch(function () {}) : null)
+            (document.fonts && document.fonts.load ? Promise.all([
+                document.fonts.load('bold 24px ' + d.c.font), document.fonts.load('24px ' + d.c.font)
+            ]).catch(function () {}) : null)
         ]).then(function (r) {
             d.cov = r[0]; d.logo = r[1];
             if (track.duration && !d.total) d.total = Math.floor(track.duration);
-            d.fondo = fondo(d.cov);
+            d.fondo = fondo(d.cov, d.c);
             if (d.cov) {
                 var c2 = document.createElement('canvas'); c2.width = c2.height = 80;
                 c2.getContext('2d').drawImage(d.cov.img, d.cov.sx, d.cov.sy, d.cov.lado, d.cov.lado, 0, 0, 80, 80);
