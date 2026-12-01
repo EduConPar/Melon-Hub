@@ -46,7 +46,10 @@ const APP_ORIGIN = new URL(START_URL).origin;
    devuelve el token por window.opener; en el navegador externo no hay
    opener y la pestaña se quedaba en blanco para siempre. Solo ese host:
    el resto de Google (docs, drive…) sigue saliendo al navegador. */
-const INTERNAL_HOSTS = ['discord.com', 'steamcommunity.com', 'accounts.google.com'];
+const INTERNAL_HOSTS = ['discord.com', 'steamcommunity.com', 'accounts.google.com',
+    /* Conectar Spotify (importar playlists): el inicio de sesión va en una
+       ventana de la app para que el callback pueda avisar al reproductor. */
+    'accounts.spotify.com', 'challenge.spotify.com'];
 
 /* Orígenes a los que se conceden permisos (notificaciones, portapapeles,
    pantalla completa…). YouTube va dentro del reproductor. */

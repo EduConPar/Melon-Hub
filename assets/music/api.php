@@ -13,6 +13,8 @@
    GET   ?action=find-album&title=...&artist=...
    GET   ?action=album-tracks&id=SPOTIFY_ALBUM_ID
    GET   ?action=tidal-track&url=...
+   GET   ?action=spotify-my-playlists       (playlists del Spotify conectado)
+   GET   ?action=spotify-playlist-csv&id=…  (CSV estilo exportify de una)
 
    POST  ?action=tidal-playlist        { url }
    POST  ?action=save-playlist-item   { id, name, tracks[], sharedFrom? }
@@ -1457,6 +1459,45 @@ case 'tidal-playlist': {
     /* Devuelve nombre + tracks SIN resolver (title/artist/duration).
        El cliente los resuelve a YouTube vía yt-search-batch (como el CSV). */
     jsonResponse(['name' => $pl['name'], 'tracks' => $pl['tracks']]);
+}
+
+/* ─── Importar de Spotify con la cuenta del usuario ─────────
+   Conectar: spotify-login.php → spotify-callback.php (spotify-user.php).
+   Sin conexión (o si Spotify ya no acepta el token) → connected:false y
+   el reproductor enseña "Conectar con Spotify". */
+case 'spotify-my-playlists': {
+    require_once __DIR__ . '/spotify-user.php';
+    if (!SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET) jsonError('Falta configurar las credenciales de Spotify (.env)', 503);
+    $tok = sp_userToken($userKey);
+    if (!$tok) jsonResponse(['connected' => false]);
+    try {
+        jsonResponse(['connected' => true, 'playlists' => sp_userPlaylists($tok)]);
+    } catch (RuntimeException $e) {
+        if ($e->getCode() === 401) { sp_userOlvidar($userKey); jsonResponse(['connected' => false]); }
+        /* 403: la cuenta no está dada de alta en la app (modo desarrollo). */
+        if ($e->getCode() === 403) jsonError('Spotify no deja usar esta cuenta con Melon Hub todavía (tiene que darla de alta quien lleva la web).', 403);
+        jsonError('No se pudieron leer tus playlists de Spotify', 502);
+    }
+}
+
+case 'spotify-playlist-csv': {
+    require_once __DIR__ . '/spotify-user.php';
+    set_time_limit(120);
+    $plId = (string)($_GET['id'] ?? '');
+    if (!preg_match('/^[A-Za-z0-9]{10,40}$/', $plId)) jsonError('Playlist no válida');
+    $tok = sp_userToken($userKey);
+    if (!$tok) jsonError('Conecta tu Spotify otra vez', 401);
+    try {
+        $tracks = sp_userPlaylistTracks($tok, $plId);
+    } catch (RuntimeException $e) {
+        if ($e->getCode() === 401) { sp_userOlvidar($userKey); jsonError('Conecta tu Spotify otra vez', 401); }
+        if ($e->getCode() === 403 || $e->getCode() === 404) jsonError('Spotify no deja leer esta playlist (solo las tuyas o en las que colaboras).', 403);
+        jsonError('No se pudo leer la playlist de Spotify', 502);
+    }
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo sp_csv($tracks);
+    exit;
 }
 
 /* ─── Import de playlist de YouTube ──────────────────────── */
