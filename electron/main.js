@@ -23,6 +23,8 @@
        de mensajes en la bandeja, botones de la miniatura de Windows y
        arrastrar imágenes fuera (desktop-extras.js).
      - Enlaces melonhub://… y los de la web compartidos (links.js).
+     - Si la página se cae o se cuelga (ventana en gris que no responde),
+       se recarga sola (guard.js).
    ────────────────────────────────────────────────────────────────────── */
 const { app, BrowserWindow, shell, Menu, session } = require('electron');
 const path = require('path');
@@ -33,6 +35,7 @@ const download = require('./download');
 const extras = require('./desktop-extras');
 const links = require('./links');
 const exportify = require('./exportify');
+const guard = require('./guard');
 
 const START_URL  = process.env.MELONHUB_URL || require('./package.json').melonhub.url;
 const APP_ORIGIN = new URL(START_URL).origin;
@@ -207,6 +210,8 @@ if (!app.requestSingleInstanceLock()) {
 
     app.whenReady().then(() => {
         Menu.setApplicationMenu(null);
+        /* Antes de crear ventanas: vigila todas las que se abran. */
+        guard.start();
         setupPermissions();
         mainWindow = createWindow();
         mainWindow.on('closed', () => { mainWindow = null; });
