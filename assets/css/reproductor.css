@@ -1024,33 +1024,6 @@
 }
 .pl-recent-box { margin-bottom: 8px; }
 
-#pl-image-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 6px;
-}
-#pl-image-row label { font-size: 11px; white-space: nowrap; flex-shrink: 0; }
-#pl-image-input { flex: 1; font-size: 11px; }
-
-#pl-name-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 6px;
-}
-
-#pl-name-row label {
-    font-size: 11px;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-#pl-name-input {
-    flex: 1;
-    font-size: 11px;
-}
-
 #pl-editor-view {
     flex: 1;
     min-height: 0;
@@ -1109,17 +1082,6 @@
 
 .pl-item:last-child { border-bottom: none; }
 
-.pl-drag-handle {
-    cursor: grab;
-    padding: 0 3px;
-    color: var(--text-muted);
-    font-size: 14px;
-    flex-shrink: 0;
-    line-height: 1;
-}
-
-.pl-drag-handle:active { cursor: grabbing; }
-
 .pl-item.dragging { opacity: 0.35; }
 
 .pl-item.drag-over {
@@ -1127,12 +1089,13 @@
 }
 
 .pl-item--playing {
-    border-left: 3px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 20%, var(--input-bg));
 }
+.pl-item--playing .pl-item-title-text { color: var(--accent); }
 
 .pl-item-thumb-wrap {
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     flex-shrink: 0;
     overflow: hidden;
     background: var(--inset-bg);
@@ -1144,8 +1107,8 @@
 }
 
 .pl-item-thumb-wrap img {
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     object-fit: cover;
     display: block;
 }
@@ -1187,17 +1150,6 @@
        encoge dentro de ese tope. */
     flex: 0 1 auto;
     max-width: 60%;
-}
-
-.pl-item-addedby {
-    font-size: 9px;
-    color: var(--text-faint);
-    white-space: nowrap;
-    flex-shrink: 0;
-    font-style: italic;
-    /* Mantiene su separación visual del álbum (el row dejó de usar
-       gap para que artista y álbum queden pegados). */
-    margin-left: 6px;
 }
 
 /* Álbum del track en la lista del editor de playlist. Divisor vertical
@@ -1260,16 +1212,169 @@
     gap: 4px;
 }
 
-#pl-more-wrap {
-    position: relative;
+/* ── Vista de una playlist (1/12/2026): cabecera como la de un álbum,
+   columnas, número que se cambia por ▶ al pasar el ratón (como Spotify),
+   foto de quien la añadió con su marco, y ✎ ✕ solo con el ratón encima. ── */
+#pl-head {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 38%, var(--win-bg)) 0%, var(--win-bg) 100%);
+    border: 1px solid var(--border);
 }
-
-#pl-more {
-    padding: 0 4px !important;
-    min-width: 0 !important;
+#pl-head-cover {
+    width: 112px;
+    height: 112px;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--surface-deep);
+    border: 1px solid var(--border);
+    box-shadow: 3px 3px 0 color-mix(in srgb, #000 30%, transparent);
+}
+#pl-head-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#pl-head-cover.pl-head-cover--mosaico { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+#pl-head-cover.pl-head-cover--empty::before {
+    content: '♪';
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 100%;
+    font-size: 40px;
+    color: var(--text-faint);
+}
+#pl-head-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 3px;
+}
+#pl-head-kind { font-size: 9px; font-weight: bold; letter-spacing: 1px; color: var(--text-muted); }
+#pl-head-name {
+    font-size: 20px;
+    font-weight: bold;
+    color: var(--text);
+    line-height: 1.15;
+    /* Aire por arriba: los marcos de las fotos de abajo (orejas del gatito…) */
+    margin-bottom: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pl-head-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
     font-size: 10px;
-    letter-spacing: 1px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: visible;
 }
+.pl-head-line b { color: var(--text); margin-left: -2px; }
+#pl-head-owner > span:last-child { margin-left: -8px; }
+#pl-head-actions { margin-top: 6px; }
+#pl-head-play {
+    background: var(--accent) !important;
+    color: var(--accent-text) !important;
+    text-shadow: none !important;
+    font-weight: bold;
+    min-width: 110px;
+}
+.pl-ico-play { width: 8px; height: 10px; fill: var(--accent-text); vertical-align: -1px; margin-right: 2px; }
+
+/* Fotos de perfil: cuadradas, bisel hundido (como el "añadido por" del
+   reproductor) y el marco por fuera (marcos.css + melon-marcos.js). */
+.pl-av {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--inset-bg);
+    box-shadow: -1px -1px 0 var(--bezel-dark-1), 1px 1px 0 var(--bezel-light-1);
+}
+.pl-av > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-av-ini { font-size: 9px; font-weight: bold; color: var(--text); }
+.pl-av-row  { width: 22px; height: 22px; }
+.pl-av-head { width: 18px; height: 18px; }
+
+/* Lista */
+#pl-list { background: var(--input-bg); }
+.pl-cols {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 6px;
+    font-size: 9px;
+    letter-spacing: .5px;
+    color: var(--text-faint);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 3;   /* por encima de los marcos de las fotos */
+    background: var(--input-bg);
+}
+.pl-cols-thumb { width: 36px; flex-shrink: 0; }
+.pl-cols-t { flex: 1; }
+#pl-list .pl-item { gap: 8px; padding: 4px 6px; border-bottom: none; }
+#pl-list .pl-item:hover:not(.pl-item--playing) { background: color-mix(in srgb, var(--text) 9%, var(--input-bg)); }
+.pl-num {
+    width: 16px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    font-size: 10px;
+    color: var(--text-faint);
+}
+.pl-item .pl-num { cursor: pointer; }
+.pl-num-note, .pl-num-play { display: none; }
+.pl-num-play { width: 10px; height: 12px; fill: var(--text); }
+.pl-item--playing .pl-num-n { display: none; }
+.pl-item--playing .pl-num-note { display: inline; color: var(--accent); }
+.pl-item:hover .pl-num-n,
+.pl-item:hover .pl-num-note { display: none; }
+.pl-item:hover .pl-num-play { display: block; }
+.pl-item-title-text { font-weight: bold; }
+.pl-item-by {
+    width: 58px;
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+}
+.pl-item-dur {
+    width: 42px;
+    flex-shrink: 0;
+    text-align: right;
+    font-size: 10px;
+    color: var(--text-muted);
+}
+#pl-list .pl-item-btns { width: 44px; justify-content: flex-end; }
+.pl-item:not(:hover):not(.is-editing) .pl-item-btns { visibility: hidden; }
+
+/* Pie: lápiz (nombre e imagen) y colaboradores, con iconos SVG en el
+   color del texto de los botones (98.css pinta el texto transparente). */
+#pl-footer .pl-icon-btn {
+    min-width: 0 !important;
+    width: 28px;
+    padding: 0 !important;
+    display: inline-flex;   /* sin !important: en las compartidas se ocultan con style.display */
+    align-items: center;
+    justify-content: center;
+}
+.pl-ico {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: var(--btn-text);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.pl-ico.pl-ico-fill { fill: var(--btn-text); stroke: none; }
 
 /* Menú "Importar" de la lista de playlists: está en el pie de la
    ventana, así que se abre hacia arriba. */
@@ -1280,18 +1385,6 @@
     bottom: calc(100% + 2px);
     left: 0;
     min-width: 120px;
-    z-index: 2000;
-    padding: 2px 0;
-    white-space: nowrap;
-}
-
-#pl-more-menu {
-    display: none;
-    position: absolute;
-    top: calc(100% + 2px);
-    right: 0;
-    left: auto;
-    min-width: 130px;
     z-index: 2000;
     padding: 2px 0;
     white-space: nowrap;

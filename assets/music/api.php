@@ -245,12 +245,14 @@ function loadPlaylistsForUser(PDO $pdo, int $uid, string $userKey): array {
         }
     }
 
-    /* Colaboradores por playlist (solo para las propias; las shared el
-       cliente las trata como "no editables masivamente" por sharedFrom). */
+    /* Colaboradores por playlist, de las propias y de las compartidas (la
+       cabecera de la playlist enseña sus fotos; en las compartidas el
+       cliente sigue sin dejar gestionarlos, por sharedFrom). */
     $collabsByPl = [];
-    if (!empty($ownRows)) {
-        $place = implode(',', array_fill(0, count($ownRows), '?'));
-        $params = array_column($ownRows, 'id');
+    $conColabs = array_merge($ownRows, $sharedRows);
+    if (!empty($conColabs)) {
+        $place = implode(',', array_fill(0, count($conColabs), '?'));
+        $params = array_column($conColabs, 'id');
         $stmt = $pdo->prepare("SELECT c.playlist_id, u.user_key
                                FROM playlist_collaborators c
                                JOIN usuarios u ON c.user_id = u.id
@@ -282,6 +284,7 @@ function loadPlaylistsForUser(PDO $pdo, int $uid, string $userKey): array {
             'owner'        => $r['owner'],
             'sharedFrom'   => $r['owner'],
             'sharedLabel'  => $r['sharedLabel'],
+            'collaborators' => $collabsByPl[$pid] ?? [],
             'tracks'       => $tracksByPl[$pid] ?? [],
         ];
     }
