@@ -149,6 +149,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <script>try{if(localStorage.getItem('lcd-filter')!=='0'){var c=document.documentElement.classList;c.add('lcd-filter-on');if(window.top===window)c.add('lcd-filter-top');}}catch(e){}</script>
     <script src="../../assets/js/icon-pack.js"></script>
     <script src="../../assets/js/melon-links.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-links.js') ?>"></script>
+    <script src="../../assets/js/melon-share.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-share.js') ?>"></script>
     <?php require_once dirname(__DIR__, 2) . "/assets/php/active-interface.php"; emitInterfaceCss("../../"); ?>
     <script src="../../assets/js/interface-loader.js?v=fs1"></script>
     <link rel="stylesheet" href="../../assets/css/themes.css">
@@ -3016,6 +3017,22 @@ function muEnqueueVarias(tracks, artistaDef) {
    de un mix): se busca al elegir una opción que lo necesita.
    opts.quitar:   función → "Quitar de la playlist" (canciones de tus playlists).
    opts.escuchar: true → "🎧 Escuchar juntos" (solo el vinilo). */
+/* "🔗 Compartir…" (assets/js/melon-share.js). Si es la que suena en la
+   carcasa (mobile.php), con "Empezar en" el segundo por el que va. */
+function muCompartirCancion(tr) {
+    if (!tr || !tr.videoId || !window.melonCompartirCancion) return;
+    var desde = null, dur = tr.duration || 0;
+    try {
+        var sh = window.parent && window.parent !== window ? window.parent.MuShell : null;
+        var st = sh && sh.getState ? sh.getState() : null;
+        if (st && st.track && st.track.videoId === tr.videoId && sh.getTiempo) {
+            var t = sh.getTiempo();
+            desde = t.pos; dur = t.dur || dur;
+        }
+    } catch (_) {}
+    window.melonCompartirCancion(tr, { desde: desde, duracion: dur, movil: true });
+}
+
 function muMenuCancion(tr, opts) {
     if (!tr) return;
     opts = opts || {};
@@ -3026,7 +3043,7 @@ function muMenuCancion(tr, opts) {
     var lt = opts.escuchar ? muEscucharJuntos() : null;
     if (lt) items.push({ act: 'lt', label: '🎧 ' + lt.label });
     if (opts.quitar) items.push({ act: 'remove', label: '<img src="../../assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">Quitar de la playlist', danger: true });
-    if (window.melonCopyLink) items.push({ act: 'link', label: '🔗 Copiar enlace', mas: true });
+    if (window.melonCompartirCancion) items.push({ act: 'link', label: '🔗 Compartir…', mas: true });
     items.push({ act: 'addProfile', label: '➕ Añadir a mi perfil', mas: true });
     var bodyHtml = '<p class="modal-msg" style="margin:0 0 6px;color:var(--text-faint, #666);">' +
                      esc(tr.title || tr.videoId || 'Canción') +
@@ -3042,15 +3059,15 @@ function muMenuCancion(tr, opts) {
             m.close();
             if (act === 'lt')     { lt.abrir(); return; }
             if (act === 'remove') { opts.quitar(); return; }
-            /* El enlace con videoId ya se copia en el mismo toque (el
-               portapapeles del móvil no deja copiar tras esperar). */
-            if (act === 'link' && tr.videoId) { window.melonCopyLink('cancion', tr.videoId); return; }
+            /* Compartir: el panel se abre en el mismo toque si ya hay
+               videoId (melon-share.js); si no, tras buscarla. */
+            if (act === 'link' && tr.videoId) { muCompartirCancion(tr); return; }
             muResolverCancion(tr).then(function(t){
                 if (!t) return;
                 if (act === 'queue')      muEnqueue(t);
                 if (act === 'addPl')      muOpenAddCurrentToPlaylist(t);
                 if (act === 'fixAlbum')   muReportWrongAlbum(t);
-                if (act === 'link')       window.melonCopyLink('cancion', t.videoId);
+                if (act === 'link')       muCompartirCancion(t);
                 if (act === 'addProfile') muAddSongToProfile(t);
             });
         });

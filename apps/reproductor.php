@@ -1349,8 +1349,20 @@ function melonMenuMas(menu) {
     };
 }
 
+/* "🔗 Compartir…" de una canción (melon-share.js). Si es la que suena,
+   el panel ofrece "Empezar en" con el segundo por el que va. */
+function melonAbrirCompartir(track) {
+    if (!track || !track.videoId || typeof window.melonCompartirCancion !== 'function') return;
+    var np = nowPlayingTrack(), desde = null, dur = track.duration || 0;
+    if (np && np.videoId === track.videoId && typeof ytPlayer !== 'undefined' && ytPlayer && ytPlayer.getCurrentTime) {
+        try { desde = ytPlayer.getCurrentTime() || 0; dur = ytPlayer.getDuration() || dur; } catch (_) {}
+    }
+    window.melonCompartirCancion(track, { desde: desde, duracion: dur });
+}
+
 /* Reproduce una sola canción reemplazando la cola actual (usado por la
-   búsqueda y por la sección de recientes). */
+   búsqueda y por la sección de recientes). tr.start: segundo por el que
+   empezar (enlace con "Empezar en"). */
 function melonPlaySong(tr) {
     if (!tr || !tr.videoId || typeof playlist === 'undefined') return;
     playlist.length = 0;
@@ -1359,7 +1371,7 @@ function melonPlaySong(tr) {
     currentPlaylistId = null;
     if (typeof updateTrackUI === 'function') updateTrackUI(0);
     if (typeof updatePlayerTitle === 'function') updatePlayerTitle(tr.title || 'Búsqueda');
-    try { if (ytPlayer && ytPlayer.loadVideoById) ytPlayer.loadVideoById(tr.videoId); } catch (_) {}
+    try { if (ytPlayer && ytPlayer.loadVideoById) ytPlayer.loadVideoById(tr.start > 0 ? { videoId: tr.videoId, startSeconds: tr.start } : tr.videoId); } catch (_) {}
     melonRecordRecent('song', tr.videoId, tr.title || '',
         'https://i.ytimg.com/vi/' + tr.videoId + '/mqdefault.jpg', tr.artist || '');
 }
@@ -6256,15 +6268,16 @@ var addTrackCallback = null;
             sub.appendChild(dl);
         }
 
-        /* Enlace para compartir (enlace.php?cancion=…, abre la app si la
-           tiene). */
-        if (track && track.videoId && typeof window.melonCopyLink === 'function') {
+        /* Compartir: panel con el enlace (enlace.php?cancion=…, abre la
+           app si la tiene), la historia en vídeo y los destinos
+           (assets/js/melon-share.js). */
+        if (track && track.videoId && typeof window.melonCompartirCancion === 'function') {
             var lnk = document.createElement('div');
             lnk.className = 'pl-menu-item';
-            lnk.textContent = '🔗 Copiar enlace';
+            lnk.textContent = '🔗 Compartir…';
             lnk.addEventListener('click', function() {
                 ctxMenu.style.display = 'none';
-                window.melonCopyLink('cancion', track.videoId);
+                melonAbrirCompartir(track);
             });
             sub.appendChild(lnk);
         }
@@ -6552,6 +6565,9 @@ var addTrackCallback = null;
                 break;
             case 'queue':              /* value: { videoId, title, artist } o nada = la que suena */
                 colaAnadir(value && value.videoId ? value : track);
+                break;
+            case 'share':              /* value: { videoId, title, artist } o nada = la que suena */
+                melonAbrirCompartir(value && value.videoId ? value : track);
                 break;
             case 'add-profile':
                 if (typeof window.__closeFullscreenPlayer === 'function') window.__closeFullscreenPlayer();

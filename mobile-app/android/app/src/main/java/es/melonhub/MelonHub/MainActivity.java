@@ -46,6 +46,7 @@ public class MainActivity extends BridgeActivity {
         /* Los plugins propios se registran antes de crear el puente. */
         registerPlugin(MelonMusicPlugin.class);
         registerPlugin(MelonUpdaterPlugin.class);
+        registerPlugin(MelonSharePlugin.class);   /* Compartir canción (APK 1.11) */
         sendToBack = getIntent().getBooleanExtra(EXTRA_FROM_WIDGET, false);
         openDayFromWidget(getIntent());
         openLink(getIntent());
@@ -119,16 +120,25 @@ public class MainActivity extends BridgeActivity {
         try {
             if ("melonhub".equals(scheme)) {
                 String path = uri.getPath() == null ? "" : uri.getPath().replaceAll("^/+|/+$", "");
-                return checkLink(uri.getHost(), path);
+                return conInicio(checkLink(uri.getHost(), path), uri);
             }
             if ("https".equals(scheme) || "http".equals(scheme)) {
                 for (String[] t : LINK_TYPES) {
                     String v = uri.getQueryParameter(t[0]);
-                    if (v != null) return checkLink(t[0], v);
+                    if (v != null) return conInicio(checkLink(t[0], v), uri);
                 }
             }
         } catch (Exception ignored) { /* enlace raro */ }
         return null;
+    }
+
+    /* Canción desde un segundo (&t=, "Empezar en" de Compartir): llega a
+       la web como "cancion:<id>@<t>" (mOpenLink en mobile.php). */
+    private static String conInicio(String link, Uri uri) {
+        if (link == null || !link.startsWith("cancion:")) return link;
+        String t = uri.getQueryParameter("t");
+        if (t == null || !t.matches("[0-9]{1,5}") || Integer.parseInt(t) <= 0) return link;
+        return link + "@" + Integer.parseInt(t);
     }
 
     private static String checkLink(String type, String value) {

@@ -37,8 +37,12 @@ const VALID = {
     reto:     /^[a-z0-9]{10}$/,
 };
 
-function check(tipo, valor) {
-    return VALID[tipo] && VALID[tipo].test(valor) ? tipo + ':' + valor : null;
+/* t: segundo donde empieza la canción ("Empezar en" de Compartir), que
+   viaja como "cancion:<id>@<t>". */
+function check(tipo, valor, t) {
+    if (!(VALID[tipo] && VALID[tipo].test(valor))) return null;
+    const desde = tipo === 'cancion' && /^[0-9]{1,5}$/.test(t || '') && Number(t) > 0 ? '@' + Number(t) : '';
+    return tipo + ':' + valor + desde;
 }
 
 /* melonhub://perfil/user2 → "perfil:user2" */
@@ -47,7 +51,7 @@ function fromProtocol(url) {
         const u = new URL(url);
         if (u.protocol !== SCHEME + ':') return null;
         const valor = decodeURIComponent(u.pathname.replace(/^\/+/, '').replace(/\/+$/, ''));
-        return check(u.hostname, valor);
+        return check(u.hostname, valor, u.searchParams.get('t'));
     } catch (_) {
         return null;
     }
@@ -62,7 +66,7 @@ function fromWebUrl(url, origin) {
         const p = u.searchParams;
         if (/\/enlace\.php$/.test(u.pathname)) {
             for (const tipo of Object.keys(VALID)) {
-                if (p.has(tipo)) return check(tipo, p.get(tipo));
+                if (p.has(tipo)) return check(tipo, p.get(tipo), p.get('t'));
             }
         }
         if (/\/(index\.php)?$/.test(u.pathname) && p.has('escuchar')) return check('escuchar', p.get('escuchar'));

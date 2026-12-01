@@ -366,6 +366,8 @@ $_isTablet = isTabletDevice();
     <script src="assets/js/icon-pack.js"></script>
     <!-- "🔗 Copiar enlace" (melonCopyLink) de los menús y del perfil. -->
     <script src="assets/js/melon-links.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/melon-links.js'); ?>"></script>
+    <!-- "🔗 Compartir…" de una canción (panel, historia en vídeo). -->
+    <script src="assets/js/melon-share.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/melon-share.js'); ?>"></script>
     <?php if ($_isTablet): ?>
     <!-- En tablet, los iconos del escritorio y mascota usan long-press
          para abrir su menú contextual (sustituto del click derecho). -->
@@ -5074,6 +5076,9 @@ window.notifSystem = (function() {
                 window.openProfileAtUser(valor);
             }
         } else if (tipo === 'cancion') {
+            /* "<id>@<segundo>": enlace con "Empezar en" (Compartir). */
+            var desdeSeg = 0, at = valor.indexOf('@');
+            if (at > 0) { desdeSeg = parseInt(valor.slice(at + 1), 10) || 0; valor = valor.slice(0, at); }
             /* Título y artista como se ven en Melon Hub (song-info), no
                los de YouTube: con esos find-album sacaba otro álbum. */
             fetch('assets/music/api.php?action=song-info&id=' + encodeURIComponent(valor))
@@ -5082,7 +5087,7 @@ window.notifSystem = (function() {
                 .then(function (d) {
                     d = d || {};
                     whenPlayer(function () {
-                        melonPlaySong({ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0 });
+                        melonPlaySong({ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0, start: desdeSeg });
                         showPlayer();
                     });
                 });

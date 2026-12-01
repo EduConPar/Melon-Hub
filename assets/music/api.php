@@ -13,6 +13,8 @@
    GET   ?action=find-album&title=...&artist=...
    GET   ?action=album-tracks&id=SPOTIFY_ALBUM_ID
    GET   ?action=tidal-track&url=...
+   GET   ?action=share-preview&id=&title=&artist=  (audio de prueba para el vídeo de Compartir)
+   GET   ?action=share-img&url=…                   (portada para el vídeo de Compartir)
 
    POST  ?action=tidal-playlist        { url }
    POST  ?action=save-playlist-item   { id, name, tracks[], sharedFrom? }
@@ -791,6 +793,71 @@ case 'add-track': {
 
 /* Datos de una canción para abrirla desde un enlace (enlace.php?cancion=…),
    como se ve en Melon Hub: ver assets/music/song-info.php. */
+/* ─── Compartir canción (assets/js/melon-share.js) ──────────────
+   El vídeo de la historia se graba en el navegador (canvas + audio), y
+   eso solo se puede con archivos que no sean de otra web (CORS): estas
+   dos acciones los sirven desde aquí. Solo cuando alguien pulsa un
+   destino del panel, nunca en bucle.
+   share-preview: el fragmento de prueba de la canción (Deezer, si no
+   iTunes), con su título y artista como se ven en Melon Hub. En la app
+   de escritorio se usa el audio de verdad (melonDesktop.audioClip) y
+   esto solo si falla o si no se marca "Empezar en".
+   share-img: la portada (solo de los sitios de donde salen las portadas). */
+case 'share-preview': {
+    $videoId = preg_replace('/[^A-Za-z0-9_-]/', '', $_GET['id'] ?? '');
+    $title  = trim(mb_substr((string)($_GET['title'] ?? ''), 0, 200));
+    $artist = trim(mb_substr((string)($_GET['artist'] ?? ''), 0, 200));
+    if ($title === '' && strlen($videoId) === 11) {
+        require_once __DIR__ . '/song-info.php';
+        $si = melonSongInfo($pdo, $videoId);
+        $title = (string)$si['title']; $artist = (string)$si['artist'];
+    }
+    if ($title === '') { http_response_code(404); exit; }
+    $ctx = stream_context_create(['http' => [
+        'timeout' => 8, 'ignore_errors' => true, 'header' => "User-Agent: MelonHub/1.0\r\n",
+    ]]);
+    $url = '';
+    /* Deezer: primero artista + título exactos, luego la búsqueda suelta. */
+    $qs = [];
+    if ($artist !== '') $qs[] = 'artist:"' . $artist . '" track:"' . $title . '"';
+    $qs[] = trim($title . ' ' . $artist);
+    foreach ($qs as $q) {
+        $raw = @file_get_contents('https://api.deezer.com/search/track?q=' . rawurlencode($q) . '&limit=1', false, $ctx);
+        $d = $raw ? json_decode($raw, true) : null;
+        if (is_array($d) && !empty($d['data'][0]['preview'])) { $url = (string)$d['data'][0]['preview']; break; }
+    }
+    if ($url === '') {
+        $raw = @file_get_contents('https://itunes.apple.com/search?term=' . rawurlencode(trim($title . ' ' . $artist)) . '&entity=song&limit=1', false, $ctx);
+        $d = $raw ? json_decode($raw, true) : null;
+        if (is_array($d) && !empty($d['results'][0]['previewUrl'])) $url = (string)$d['results'][0]['previewUrl'];
+    }
+    $host = (string)parse_url($url, PHP_URL_HOST);
+    if ($url === '' || !preg_match('/(^|\.)(dzcdn\.net|mzstatic\.com|itunes\.apple\.com)$/', $host)) { http_response_code(404); exit; }
+    $audio = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 15]]), 0, 4 * 1024 * 1024);
+    if (!$audio) { http_response_code(502); exit; }
+    header('Content-Type: ' . (preg_match('/\.m4a(\?|$)/', $url) ? 'audio/mp4' : 'audio/mpeg'));
+    header('Cache-Control: private, max-age=3600');
+    echo $audio;
+    exit;
+}
+
+case 'share-img': {
+    $url = (string)($_GET['url'] ?? '');
+    $host = (string)parse_url($url, PHP_URL_HOST);
+    if (!preg_match('#^https://#', $url)
+        || !preg_match('/(^|\.)(ytimg\.com|mzstatic\.com|dzcdn\.net|scdn\.co|tidal\.com|lastfm\.freetls\.fastly\.net)$/', $host)) {
+        http_response_code(400); exit;
+    }
+    $img = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 10]]), 0, 4 * 1024 * 1024);
+    if (!$img) { http_response_code(502); exit; }
+    $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($img);
+    if (strpos((string)$type, 'image/') !== 0) { http_response_code(415); exit; }
+    header('Content-Type: ' . $type);
+    header('Cache-Control: private, max-age=86400');
+    echo $img;
+    exit;
+}
+
 case 'song-info': {
     $videoId = preg_replace('/[^A-Za-z0-9_-]/', '', $_GET['id'] ?? '');
     if (strlen($videoId) !== 11) jsonError('ID inválido');

@@ -372,6 +372,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <script src="assets/js/notif-sound.js"></script>
     <!-- "🔗 Copiar enlace" y el aviso junto al dedo (melonAviso) del menú del vinilo. -->
     <script src="assets/js/melon-links.js?v=<?= @filemtime(__DIR__ . '/assets/js/melon-links.js') ?>"></script>
+    <!-- "🔗 Compartir…" de una canción (panel, historia en vídeo). -->
+    <script src="assets/js/melon-share.js?v=<?= @filemtime(__DIR__ . '/assets/js/melon-share.js') ?>"></script>
     <script src="assets/js/uso-apps.js?v=<?= @filemtime(__DIR__ . '/assets/js/uso-apps.js') ?>"></script>
     <link rel="stylesheet" href="assets/css/themes.css">
     <link rel="stylesheet" href="assets/css/encuesta.css?v=<?= @filemtime(__DIR__ . '/assets/css/encuesta.css') ?>">
@@ -2250,6 +2252,9 @@ if ('serviceWorker' in navigator) {
         } else if (tipo === 'album' || tipo === 'playlist' || tipo === 'mix') {
             openApp('apps/mobile/musica-mobile.php?' + tipo + '=' + encodeURIComponent(valor), 'Música');
         } else if (tipo === 'cancion') {
+            /* "<id>@<segundo>": enlace con "Empezar en" (Compartir). */
+            var desdeSeg = 0, at = valor.indexOf('@');
+            if (at > 0) { desdeSeg = parseInt(valor.slice(at + 1), 10) || 0; valor = valor.slice(0, at); }
             /* Como se ve en Melon Hub (song-info), no el título de YouTube. */
             fetch('assets/music/api.php?action=song-info&id=' + encodeURIComponent(valor), { credentials: 'same-origin' })
                 .then(function(r){ return r.json(); })
@@ -2257,7 +2262,7 @@ if ('serviceWorker' in navigator) {
                 .then(function(d){
                     d = d || {};
                     if (!window.MuShell) return;
-                    MuShell.loadQueue([{ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0 }], 0, '');
+                    MuShell.loadQueue([{ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0 }], 0, '', desdeSeg);
                     if (MuShell.openFullscreen) MuShell.openFullscreen();
                 });
         } else if (tipo === 'escuchar') {
@@ -2469,6 +2474,7 @@ window.MuShell = (function(){
     var YT_PLAYER = null;
     var YT_READY  = false;
     var pendingLoadId = null;
+    var pendingLoadStart = 0;   /* segundo de inicio de pendingLoadId (enlace con "Empezar en") */
     /* Última canción (solo la app de Android): al abrirla queda preparada
        en pausa donde iba (pendingCue/restorePos) y el widget la enseña. */
     var IS_ANDROID_APP = /MelonHubApp/.test(navigator.userAgent);
@@ -2542,7 +2548,10 @@ window.MuShell = (function(){
                     /* Forzar 240p tras ready — la sugerencia se aplica
                        en cada video cargado. Best-effort, errores callados. */
                     try { YT_PLAYER.setPlaybackQuality && YT_PLAYER.setPlaybackQuality('small'); } catch (_) {}
-                    if (pendingLoadId) { YT_PLAYER.loadVideoById(pendingLoadId); pendingLoadId = null; }
+                    if (pendingLoadId) {
+                        YT_PLAYER.loadVideoById(pendingLoadStart > 0 ? { videoId: pendingLoadId, startSeconds: pendingLoadStart } : pendingLoadId);
+                        pendingLoadId = null; pendingLoadStart = 0;
+                    }
                     else if (pendingCue) {
                         /* Última canción: cargada en pausa donde iba. Si
                            ya se pidió ▶ (⏯ del widget), arranca. */
@@ -3315,7 +3324,7 @@ window.MuShell = (function(){
         saveLastQueue();
         /* El widget cambia de canción ya, sin esperar a que YouTube cargue. */
         nativeWidgetState(true, true);
-        if (!YT_READY || !YT_PLAYER) { pendingLoadId = tr.videoId; return; }
+        if (!YT_READY || !YT_PLAYER) { pendingLoadId = tr.videoId; pendingLoadStart = startAt > 0 ? startAt : 0; return; }
         YT_PLAYER.loadVideoById(startAt > 0 ? { videoId: tr.videoId, startSeconds: startAt } : tr.videoId);
         broadcast({ type: 'mushell:track', idx: CUR_IDX, total: QUEUE.length, track: tr, plName: CUR_PL_NAME });
         publishNowPlaying(true, true);
@@ -4300,6 +4309,12 @@ window.MuShell = (function(){
        📋 Añadir a una playlist · Corregir · 🎧 Escuchar juntos · "…" con
        🔗 Copiar enlace y ➕ Añadir a mi perfil. Mismo aspecto (lista
        .shell-menu-*, como .mu-modal-list). */
+    /* "🔗 Compartir…" de la que suena (melon-share.js), con "Empezar en". */
+    function shellCompartir(tr){
+        if (!tr || !tr.videoId || !window.melonCompartirCancion) return;
+        var t = getTiempo();
+        window.melonCompartirCancion(tr, { desde: t.pos, duracion: t.dur || tr.duration || 0, movil: true });
+    }
     function openVinylMenu(){
         var tr = getCurrentTrack(); if (!tr) return;
         /* Etiqueta de Listen Together según rol actual. */
@@ -4309,7 +4324,7 @@ window.MuShell = (function(){
             if (LT_ROLE === 'guest') ltLabel = 'Ver sesión actual';
         }
         function fila(act, html) { return '<div class="shell-menu-item" data-act="' + act + '"><div class="item-main">' + html + '</div></div>'; }
-        var mas = (window.melonCopyLink && tr.videoId ? fila('link', '🔗 Copiar enlace') : '') + fila('profile', '➕ Añadir a mi perfil');
+        var mas = (window.melonCompartirCancion && tr.videoId ? fila('link', '🔗 Compartir…') : '') + fila('profile', '➕ Añadir a mi perfil');
         var m = shellOpenModal({
             title: 'Opciones',
             body:
@@ -4346,7 +4361,7 @@ window.MuShell = (function(){
                 if (act === 'playlist') openShellPlaylistPicker(tr);
                 if (act === 'fix')      shellReportWrongAlbum(tr);
                 if (act === 'listen-together' && typeof window.ltOpenModal === 'function') window.ltOpenModal();
-                if (act === 'link')     window.melonCopyLink('cancion', tr.videoId);
+                if (act === 'link')     shellCompartir(tr);
                 if (act === 'profile')  addCurrentToProfile(tr);
             });
         });
@@ -4766,13 +4781,14 @@ window.MuShell = (function(){
     })();
 
     /* ── API pública / postMessage bridge ── */
-    function loadQueue(tracks, startIdx, plName) {
+    /* startAt: segundo por el que empezar (enlace con "Empezar en"). */
+    function loadQueue(tracks, startIdx, plName, startAt) {
         if (!tracks || !tracks.length) return;
         QUEUE = tracks.slice();
         CUR_IDX = Math.max(0, Math.min(startIdx|0, QUEUE.length - 1));
         CUR_PL_NAME = plName || '';
         if (TV.on) { tvCargar(true, 0); return; }
-        playCurrent();
+        playCurrent(startAt);
     }
     function getState() {
         var tr = (CUR_IDX >= 0 && QUEUE[CUR_IDX]) ? QUEUE[CUR_IDX] : null;
@@ -4780,6 +4796,11 @@ window.MuShell = (function(){
             queue: QUEUE, idx: CUR_IDX, track: tr, plName: CUR_PL_NAME,
             playing: !!(YT_PLAYER && YT_PLAYER.getPlayerState && YT_PLAYER.getPlayerState() === 1)
         };
+    }
+    /* Segundo y duración de la que suena ("Empezar en" de Compartir). */
+    function getTiempo() {
+        try { return { pos: YT_PLAYER.getCurrentTime() || 0, dur: YT_PLAYER.getDuration() || 0 }; }
+        catch (_) { return { pos: 0, dur: 0 }; }
     }
     window.addEventListener('message', function(ev){
         var d = ev.data || {};
@@ -4899,7 +4920,7 @@ window.MuShell = (function(){
 
     return {
         loadQueue: loadQueue, enqueue: enqueue, next: next, prev: prev, toggle: togglePlay,
-        openFullscreen: openFullscreen, openLock: openLock, getState: getState,
+        openFullscreen: openFullscreen, openLock: openLock, getState: getState, getTiempo: getTiempo,
         tvEmparejar: tvEmparejar,
         getCurrentTime: getCurrentTime, getDuration: getDuration,
     };

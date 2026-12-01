@@ -34,6 +34,12 @@ contextBridge.exposeInMainWorld('melonDesktop', {
     download(info) {
         return ipcRenderer.invoke('melon:download', info);
     },
+    /* Audio original de una canción para el vídeo de "Compartir canción"
+       (assets/js/melon-share.js): { ok, data: Uint8Array, ext } |
+       { ok: false, error }. Desde la 0.3.12. */
+    audioClip(videoId) {
+        return ipcRenderer.invoke('melon:audio-clip', videoId);
+    },
     cancelDownload(id) {
         ipcRenderer.send('melon:download-cancel', id);
     },
@@ -106,5 +112,8 @@ contextBridge.exposeInMainWorld('melonDesktop', {
         /* La ventana se estira por los bordes (0.3.12): la página quita el
            tirador de la esquina. Con apps anteriores no existe y lo deja. */
         bordes: true,
+        /* "🔗 Compartir…" del flotante abre el panel en la ventana
+           principal (orden 'share', 0.3.12). Sin esto copia el enlace. */
+        compartir: true,
     },
 });

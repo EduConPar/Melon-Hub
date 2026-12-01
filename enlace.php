@@ -41,7 +41,15 @@ if (isset($_GET['invitar'])) {
 
 $link = null;
 foreach (['perfil', 'cancion', 'album', 'playlist', 'mix', 'escuchar', 'torneo', 'reto', 'tv'] as $tipo) {
-    if (isset($_GET[$tipo])) { $link = melonParseLink($tipo, (string)$_GET[$tipo]); break; }
+    if (isset($_GET[$tipo])) {
+        $v = (string)$_GET[$tipo];
+        /* Canción desde un segundo (&t=, "Empezar en" de Compartir). */
+        if ($tipo === 'cancion' && isset($_GET['t']) && preg_match('/^[0-9]{1,5}$/', (string)$_GET['t']) && (int)$_GET['t'] > 0) {
+            $v .= '@' . (int)$_GET['t'];
+        }
+        $link = melonParseLink($tipo, $v);
+        break;
+    }
 }
 if ($link === null) {
     header('Location: index.php');
@@ -53,9 +61,16 @@ if (isset($_GET['web'])) {
     exit;
 }
 [$tipo, $valor] = explode(':', $link, 2);
+/* El segundo de inicio va aparte (?t=): las apps de antes de la 0.3.12 /
+   APK 1.11 no lo entienden dentro del valor y así abren igual la canción. */
+$desde = '';
+if ($tipo === 'cancion' && strpos($valor, '@') !== false) {
+    [$valor, $desde] = explode('@', $valor, 2);
+}
 $nonce  = bin2hex(random_bytes(12));
 $appUrl = 'melonhub://' . $tipo . '/' . rawurlencode($valor)
-        . '?n=' . $nonce . '&s=' . rawurlencode($_SERVER['HTTP_HOST'] ?? '');
+        . '?n=' . $nonce . '&s=' . rawurlencode($_SERVER['HTTP_HOST'] ?? '')
+        . ($desde !== '' ? '&t=' . $desde : '');
 require_once __DIR__ . '/assets/php/active-interface.php';
 require_once __DIR__ . '/assets/dev-build.php';   /* MELON_DEV_BUILD: paquete de la app de Android */
 
