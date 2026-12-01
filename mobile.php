@@ -169,6 +169,12 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $userKey);
 $betaSuscrito = melon_betaSuscrito($pdo, $userKey);   /* Ajustes; en dev $esBeta es siempre true */
+/* Modo dev (assets/php/modo-dev.php): la misma casilla que la del menú
+   Inicio del escritorio, en Ajustes. Solo para quien tiene la tag y solo
+   en la build normal (en la de dev ya está todo). */
+require_once __DIR__ . '/assets/php/modo-dev.php';
+[$esDevUsuario, $modoDev] = melon_estadoDev($pdo, $userKey);
+$casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD);
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
@@ -467,6 +473,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         }
         #mh-settings-panel .mh-set-btn.danger { color: var(--error-text, #800000); }
         #mh-settings-panel .mh-set-emoji { font-size: 18px; line-height: 1; }
+        /* Casilla del "Modo dev" (la .menu-casilla de base.css, la del menú Inicio). */
+        #mh-settings-panel .mh-set-emoji .menu-casilla { display: inline-block; vertical-align: middle; }
         #mh-settings-panel .mh-set-text { flex: 1; min-width: 0; }
         #mh-settings-panel .mh-set-text small {
             display: block;
@@ -1518,6 +1526,16 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
                     <small id="mh-set-beta-sub"><?= $betaSuscrito ? 'Suscrito: pruebas las novedades antes que nadie' : 'Prueba las novedades antes que nadie' ?></small>
                 </span>
             </button>
+            <?php if ($casillaModoDev): ?>
+            <!-- Modo dev (solo devs, solo en la Melon Hub normal): como la casilla
+                 del menú Inicio del escritorio, la pone o quita y recarga. -->
+            <button class="mh-set-btn" type="button" id="mh-set-modo-dev">
+                <span class="mh-set-emoji"><span class="menu-casilla<?= $modoDev ? ' on' : '' ?>" aria-hidden="true"></span></span>
+                <span class="mh-set-text">Modo dev
+                    <small id="mh-set-modo-dev-sub"><?= $modoDev ? 'Activado: ves las funciones solo-dev' : 'Ver las funciones solo-dev' ?></small>
+                </span>
+            </button>
+            <?php endif; ?>
             <button class="mh-set-btn" type="button" id="mh-set-change-password">
                 <!-- Icono de llaves con fallback al emoji 🔑 si el PNG
                      no existe en el pack activo. onerror reemplaza el
@@ -5465,6 +5483,31 @@ window.MuShell = (function(){
             }).catch(function(){
                 ok.disabled = false;
                 est.textContent = 'No se ha podido guardar. Inténtalo otra vez.';
+            });
+        });
+    })();
+
+    /* Modo dev (assets/php/modo-dev.php): el botón de Ajustes lo cambia y
+       recarga, porque lo solo-dev lo pinta el servidor (igual que la
+       casilla del menú Inicio del escritorio). */
+    (function(){
+        var btn = document.getElementById('mh-set-modo-dev');
+        if (!btn) return;
+        var ocupado = false;
+        btn.addEventListener('click', function(){
+            if (ocupado) return;
+            ocupado = true;
+            var quiere = !btn.querySelector('.menu-casilla').classList.contains('on');
+            fetch('assets/dev/modo-api.php', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ modo: quiere })
+            }).then(function(r){ return r.json(); }).then(function(d){
+                if (!d || !d.ok) throw new Error(d && d.error || 'error');
+                location.reload();
+            }).catch(function(){
+                ocupado = false;
+                document.getElementById('mh-set-modo-dev-sub').textContent = 'No se ha podido guardar. Inténtalo otra vez.';
             });
         });
     })();
