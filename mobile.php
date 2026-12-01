@@ -620,77 +620,155 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         #mh-notif-window .field-row { margin: 6px 0; }
         #mh-notif-window label { font-size: 11px; }
 
-        /* ── WIDGET FLOTANTE (vinilo) ──
-           Reemplaza el mini-player bar. Es un disco circular sin
-           fondo, flotando sobre el viewport. Se mueve manteniendo
-           pulsado (long-press → drag). Tap rápido abre el fullscreen. */
-        .mu-widget {
-            position: fixed;
-            bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-            right: 16px;
-            width: 84px;
-            height: 84px;
-            z-index: 70;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.25s ease;
-            touch-action: none;
+        /* ── BARRA DE TAREAS DE MÚSICA ──
+           Sustituye al vinilo flotante (1/12), que tapaba la lista y las
+           apps. Con algo en la cola, la barra de estado del menú
+           ("⚙ Ajustes") se vuelve una barra de tareas Win98:
+           [⚙ Ajustes][canción][bandeja]. Dentro de una app, #mu-task se
+           muda a #mu-task-strip (fija abajo; el iframe acaba antes, así
+           que no tapa nada) y, como allí no hay Ajustes, el botón de la
+           canción ocupa toda la barra con el ecualizador y el tiempo
+           dentro. Tocar la canción abre el reproductor grande. Son div
+           (no button) para que 98.css no les pinte encima. */
+        .mu-task {
+            display: none;
+            align-items: stretch;
+            gap: 3px;
+            height: 38px;
+            margin: 0 1px;
+            flex-shrink: 0;
+        }
+        body.mu-has-task .mh-statusbar { display: none; }
+        body.mu-has-task .mu-task { display: flex; }
+        .mu-task-set, .mu-task-song, .mu-task-tray {
+            display: flex;
+            align-items: center;
+            box-sizing: border-box;
+            color: var(--text, #000);
+            font-family: inherit;
+            cursor: pointer;
             -webkit-user-select: none;
             user-select: none;
-            cursor: grab;
-            will-change: transform;
-            filter: drop-shadow(0 6px 14px rgba(0,0,0,0.6));
+            -webkit-tap-highlight-color: transparent;
         }
-        .mu-widget.visible { opacity: 1; pointer-events: auto; }
-        .mu-widget.dragging { transition: none; z-index: 100; cursor: grabbing; }
-        .mu-widget-disc {
-            position: absolute; inset: 0;
-            border-radius: 50%;
-            background:
-                repeating-radial-gradient(circle at center,
-                    rgba(255,255,255,0.04) 0,
-                    rgba(255,255,255,0.04) 1px,
-                    transparent 1px,
-                    transparent 5px),
-                radial-gradient(circle at center, #1f1f1f 0%, #0a0a0a 70%, #050505 100%);
-            animation: mu-spin 6s linear infinite;
-        }
-        .mu-widget-disc.paused { animation-play-state: paused; }
-        .mu-widget-disc::after {
-            content: '';
-            position: absolute; inset: 4px;
-            border-radius: 50%;
+        .mu-task-set {
+            gap: 4px;
+            padding: 0 9px 0 7px;
+            font-size: 12px;
+            font-weight: bold;
+            background: var(--btn-bg, silver);
             box-shadow:
-                inset 8px -14px 22px rgba(255,255,255,0.04),
-                inset -4px 6px 14px rgba(0,0,0,0.6);
+                inset -1px -1px var(--bezel-dark-1, #0a0a0a),
+                inset  1px  1px var(--bezel-light-1, #fff),
+                inset -2px -2px var(--bezel-dark-2, grey),
+                inset  2px  2px var(--bezel-light-2, #dfdfdf);
+        }
+        .mu-task-set:active, .mu-task-song:active {
+            box-shadow:
+                inset -1px -1px var(--bezel-light-1, #fff),
+                inset  1px  1px var(--bezel-dark-1, #0a0a0a),
+                inset -2px -2px var(--bezel-light-2, #dfdfdf),
+                inset  2px  2px var(--bezel-dark-2, grey);
+        }
+        .mu-task-set-ic { font-size: 14px; }
+        /* Botón de "programa abierto": hundido y con el tramado de
+           puntos de los botones activos de la barra de tareas de Win98. */
+        .mu-task-song {
+            flex: 1;
+            min-width: 0;
+            position: relative;
+            gap: 7px;
+            padding: 3px 6px 4px 4px;
+            background: repeating-conic-gradient(var(--btn-bg, silver) 0 25%, var(--bezel-light-1, #fff) 0 50%) 0 0 / 2px 2px;
+            box-shadow:
+                inset -1px -1px var(--bezel-light-1, #fff),
+                inset  1px  1px var(--bezel-dark-1, #0a0a0a),
+                inset -2px -2px var(--bezel-light-2, #dfdfdf),
+                inset  2px  2px var(--bezel-dark-2, grey);
+        }
+        .mu-task-cover {
+            width: 28px; height: 28px;
+            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px;
+            background: var(--accent, #000080) center / cover no-repeat;
+            box-shadow: 0 0 0 1px var(--bezel-dark-1, #0a0a0a);
+        }
+        .mu-task-tx { flex: 1; min-width: 0; line-height: 1.2; }
+        .mu-task-title, .mu-task-artist {
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mu-task-title  { font-size: 12px; font-weight: bold; }
+        .mu-task-artist { font-size: 11px; color: var(--text-muted, #555); }
+        .mu-task-in {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: bold;
+            padding-right: 2px;
+        }
+        /* ⏸/▶ solo indica el estado (⏸ no existe en la fuente pixel). */
+        .mu-task-pp { display: flex; padding-right: 2px; }
+        .mu-task-pp svg { width: 10px; height: 12px; fill: var(--text, #000); }
+        .mu-task-pp .ic-play,
+        .mu-task.paused .mu-task-pp .ic-pause { display: none; }
+        .mu-task.paused .mu-task-pp .ic-play { display: block; }
+        .mu-task-pg {
+            position: absolute;
+            left: 4px; right: 4px; bottom: 3px;
+            height: 2px;
+            background: color-mix(in srgb, var(--text, #000) 15%, transparent);
             pointer-events: none;
         }
-        .mu-widget-label {
-            position: absolute;
-            top: 50%; left: 50%;
-            width: 50%; height: 50%;
-            transform: translate(-50%, -50%);
-            border-radius: 50%;
-            background-color: var(--accent, #000080);
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            overflow: hidden;
-            box-shadow: 0 0 0 1.5px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.1);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 20px;
-            color: rgba(255,255,255,0.85);
+        .mu-task-pg i { display: block; height: 100%; width: 0; background: var(--accent, #000080); }
+        .mu-task-tray {
+            gap: 6px;
+            padding: 0 7px;
+            font-size: 11px;
+            font-weight: bold;
+            box-shadow:
+                inset  1px  1px var(--bezel-dark-2, grey),
+                inset -1px -1px var(--bezel-light-1, #fff);
         }
-        .mu-widget-hole {
-            position: absolute;
-            top: 50%; left: 50%;
-            width: 6%; height: 6%;
-            transform: translate(-50%, -50%);
-            border-radius: 50%;
-            background: #000;
-            z-index: 2;
-            box-shadow: 0 0 0 1px rgba(255,255,255,0.15);
+        .mu-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+        .mu-eq i {
+            width: 3px; height: 100%;
+            background: var(--accent, #000080);
+            transform-origin: bottom;
+            animation: mu-eq 0.9s ease-in-out infinite alternate;
         }
+        .mu-eq i:nth-child(2) { animation-delay: -0.3s; }
+        .mu-eq i:nth-child(3) { animation-delay: -0.6s; }
+        .mu-eq i:nth-child(4) { animation-delay: -0.15s; }
+        .mu-eq i:nth-child(5) { animation-delay: -0.45s; }
+        .mu-task.paused .mu-eq i { animation-play-state: paused; }
+        @keyframes mu-eq {
+            from { transform: scaleY(0.25); }
+            to   { transform: scaleY(1); }
+        }
+        @media (prefers-reduced-motion: reduce) { .mu-eq i { animation: none; } }
+        /* Dentro de una app: tira fija abajo, encima del iframe. */
+        #mu-task-strip {
+            display: none;
+            position: fixed;
+            left: 0; right: 0; bottom: 0;
+            z-index: 61;
+            padding: 3px 3px calc(4px + env(safe-area-inset-bottom, 0px));
+            background: var(--win-bg, silver);
+            box-shadow:
+                inset 0 1px var(--bezel-light-2, #dfdfdf),
+                inset 0 2px var(--bezel-light-1, #fff);
+        }
+        #mu-task-strip .mu-task { margin: 0; }
+        body.mu-has-task.mu-in-app #mu-task-strip { display: block; }
+        body.mu-has-task.mu-in-app #shell-app { bottom: calc(45px + env(safe-area-inset-bottom, 0px)); }
+        #mu-task-strip .mu-task-set,
+        #mu-task-strip .mu-task-tray { display: none; }
+        #mu-task-strip .mu-task-in { display: flex; }
         @keyframes mu-spin {
             from { transform: rotate(0deg); }
             to   { transform: rotate(360deg); }
@@ -1373,6 +1451,26 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         <div class="mh-statusbar">
             <a href="#" id="mh-settings-link">⚙ Ajustes</a>
         </div>
+        <!-- Con música, la barra de estado pasa a ser esta barra de tareas
+             (ver .mu-task en el CSS). Dentro de una app se muda a
+             #mu-task-strip. -->
+        <div class="mu-task paused" id="mu-task">
+            <div class="mu-task-set" id="mu-task-set" role="button" tabindex="0"><span class="mu-task-set-ic">⚙</span>Ajustes</div>
+            <div class="mu-task-song" id="mu-task-song" role="button" tabindex="0" aria-label="Abrir el reproductor">
+                <span class="mu-task-cover" id="mu-task-cover">🎵</span>
+                <span class="mu-task-tx">
+                    <span class="mu-task-title" id="mu-task-title">—</span>
+                    <span class="mu-task-artist" id="mu-task-artist"></span>
+                </span>
+                <span class="mu-task-in"><span class="mu-eq"><i></i><i></i><i></i><i></i><i></i></span><span class="mu-task-time">0:00</span></span>
+                <span class="mu-task-pp" aria-hidden="true">
+                    <svg class="ic-pause" viewBox="0 0 10 12"><rect x="1" y="1" width="3" height="10"/><rect x="6" y="1" width="3" height="10"/></svg>
+                    <svg class="ic-play" viewBox="0 0 10 12"><path d="M1 0.5 L9.5 6 L1 11.5 Z"/></svg>
+                </span>
+                <span class="mu-task-pg"><i id="mu-task-pg"></i></span>
+            </div>
+            <div class="mu-task-tray" id="mu-task-tray"><span class="mu-eq"><i></i><i></i><i></i><i></i><i></i></span><span class="mu-task-time">0:00</span></div>
+        </div>
 
     </div>
 </div>
@@ -1638,14 +1736,9 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <iframe id="app-frame" allow="autoplay; encrypted-media; clipboard-write; web-share"></iframe>
 </div>
 
-<!-- WIDGET FLOTANTE: disco de vinilo arrastrable. Reemplaza el mini-player.
-     Tap rápido → abre fullscreen. Long-press → modo drag. -->
-<div class="mu-widget" id="mu-widget" aria-label="Reproductor flotante">
-    <div class="mu-widget-disc" id="mu-widget-disc">
-        <div class="mu-widget-label" id="mu-widget-label">🎵</div>
-        <div class="mu-widget-hole"></div>
-    </div>
-</div>
+<!-- Tira de abajo con la barra de tareas de música mientras hay una app
+     abierta (#mu-task se mueve aquí en showApp y vuelve en showMenu). -->
+<div id="mu-task-strip"></div>
 
 <!-- Listen-Together: modal de invitar usuarios + toast inferior. -->
 <style>
@@ -1973,9 +2066,22 @@ if ('serviceWorker' in navigator) {
         });
     }
 
+    /* La barra de tareas de música (#mu-task) va en la ventana del menú
+       y, con una app delante, en la tira fija de abajo. */
+    var muTask      = document.getElementById('mu-task');
+    var muTaskStrip = document.getElementById('mu-task-strip');
+    var muTaskHome  = muTask ? muTask.parentNode : null;
+    function moverBarraMusica(enApp) {
+        document.body.classList.toggle('mu-in-app', enApp);
+        if (!muTask || !muTaskStrip || !muTaskHome) return;
+        var destino = enApp ? muTaskStrip : muTaskHome;
+        if (muTask.parentNode !== destino) destino.appendChild(muTask);
+    }
+
     function showApp(url) {
         appShell.hidden = false;
         if (launcherEl) launcherEl.style.visibility = 'hidden';
+        moverBarraMusica(true);
         if (!url) return;
         try { appFrame.contentWindow.location.replace(url); }
         catch (_) { appFrame.src = url; }
@@ -1984,6 +2090,7 @@ if ('serviceWorker' in navigator) {
         if (appShell.hidden) return;
         appShell.hidden = true;
         if (launcherEl) launcherEl.style.visibility = '';
+        moverBarraMusica(false);
     }
 
     /* Abrir una app: empuja un estado al history para que el back del
@@ -2350,6 +2457,21 @@ window.MuShell = (function(){
         return m + ':' + (s < 10 ? '0' + s : s);
     }
 
+    /* Progreso y tiempo de la barra de tareas de música (#mu-task). Lo
+       llaman tickProgress y tvTick, solo con la página a la vista. */
+    var _muTaskPg = null, _muTaskTimes = null;
+    function pintarBarraMusica(cur, tot) {
+        if (!_muTaskPg) {
+            _muTaskPg = document.getElementById('mu-task-pg');
+            _muTaskTimes = document.querySelectorAll('#mu-task .mu-task-time');
+        }
+        if (_muTaskPg) _muTaskPg.style.width = (tot > 0 ? Math.min(100, cur / tot * 100) : 0) + '%';
+        var t = fmt(cur);
+        for (var i = 0; i < _muTaskTimes.length; i++) {
+            if (_muTaskTimes[i].textContent !== t) _muTaskTimes[i].textContent = t;
+        }
+    }
+
     /* ── YT IFrame API ──
        Battery-saver: como en el móvil el iframe está oculto (1×1 px en
        offscreen) y solo necesitamos el AUDIO, sugerimos calidad mínima
@@ -2410,7 +2532,7 @@ window.MuShell = (function(){
         var ftog = document.getElementById('mu-full-toggle');
         if (ftog) ftog.classList.toggle('is-playing', playing);
         var v1 = document.getElementById('mu-vinyl');
-        var v2 = document.getElementById('mu-widget-disc');
+        var v2 = document.getElementById('mu-task');
         var v3 = document.getElementById('mu-lock-vinyl');
         if (v1) v1.classList.toggle('paused', !playing);
         if (v2) v2.classList.toggle('paused', !playing);
@@ -2652,7 +2774,7 @@ window.MuShell = (function(){
                 el.textContent = txt || '🎵';
             }
         }
-        setLabel('mu-widget-label', '🎵');
+        setLabel('mu-task-cover',   '🎵');
         setLabel('mu-vinyl-label',  '🎵');
         setLabel('mu-lock-vinyl-label', '🎵');
         var title  = tr ? (tr.title  || tr.videoId || '—') : '—';
@@ -2661,6 +2783,8 @@ window.MuShell = (function(){
         var a1 = document.getElementById('mu-full-artist'); if (a1) a1.textContent = artist;
         var t2 = document.getElementById('mu-lock-title');  if (t2) t2.textContent = title;
         var a2 = document.getElementById('mu-lock-artist'); if (a2) a2.textContent = artist;
+        var t3 = document.getElementById('mu-task-title');  if (t3) t3.textContent = title;
+        var a3 = document.getElementById('mu-task-artist'); if (a3) a3.textContent = artist;
         /* Title-bar: nombre de la playlist activa. */
         var tbPl = document.getElementById('mu-full-tb-pl');
         if (tbPl) tbPl.textContent = CUR_PL_NAME || 'Reproduciendo';
@@ -3136,7 +3260,7 @@ window.MuShell = (function(){
         _wrappedLastPlaylistId = (typeof CUR_PL_ID !== 'undefined' && CUR_PL_ID) ? CUR_PL_ID : null;
 
         renderTrack(tr);
-        document.getElementById('mu-widget').classList.add('visible');
+        document.body.classList.add('mu-has-task');
         updateMediaSession(tr);
         startProgressTimer();
         restorePos = 0;
@@ -3309,6 +3433,7 @@ window.MuShell = (function(){
            Durante el arrastre (_muScrub) NO repintamos progreso para no
            pisar la previsualización del dedo. */
         if (!hidden && !_muScrub) {
+            pintarBarraMusica(cur, tot);
             var pct = tot > 0 ? Math.min(100, (cur / tot) * 100) : 0;
             var fillEl = document.getElementById('mu-full-progress-fill');
             if (fillEl) fillEl.style.width = pct + '%';
@@ -3747,7 +3872,7 @@ window.MuShell = (function(){
         if (TV.mostrado !== vid) {
             TV.mostrado = vid;
             renderTrack(QUEUE[CUR_IDX] && QUEUE[CUR_IDX].videoId === vid ? QUEUE[CUR_IDX] : st.track);
-            document.getElementById('mu-widget').classList.add('visible');
+            document.body.classList.add('mu-has-task');
         }
         pintarPlay(!!st.playing);
         if (!!st.shuffle !== SHUFFLE_ON) setShuffle(!!st.shuffle, true);
@@ -3756,6 +3881,7 @@ window.MuShell = (function(){
     function tvTick() {
         if (document.visibilityState === 'hidden' || _muScrub) return;
         var cur = tvPos(), tot = tvDur();
+        pintarBarraMusica(cur, tot);
         var fillEl = document.getElementById('mu-full-progress-fill');
         if (fillEl) fillEl.style.width = (tot > 0 ? Math.min(100, cur / tot * 100) : 0) + '%';
         var c1 = document.getElementById('mu-full-time-cur'); if (c1) c1.textContent = fmt(cur);
@@ -3967,88 +4093,23 @@ window.MuShell = (function(){
         });
     })();
 
-    /* ── Widget flotante (drag con long-press) ── */
-    (function attachWidget(){
-        var widget = document.getElementById('mu-widget');
-        var sx, sy, ox, oy;
-        var dragging = false, didMove = false, tapValid = false;
-        var lpTimer = null;
-        var LP_MS = 400, MOVE_TH = 10;
-
-        function pp(e){
-            return e.touches && e.touches[0]
-                ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-                : { x: e.clientX, y: e.clientY };
+    /* ── Barra de tareas de música (sustituye al vinilo flotante) ──
+       Tocar la canción abre el reproductor grande; "⚙ Ajustes" hace lo
+       mismo que el enlace de la barra de estado, que con música está
+       oculto. */
+    (function attachTask(){
+        function tecla(el, fn){
+            if (!el) return;
+            el.addEventListener('click', fn);
+            el.addEventListener('keydown', function(e){
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); }
+            });
         }
-        function start(e){
-            var p = pp(e);
-            sx = p.x; sy = p.y;
-            didMove = false; tapValid = true; dragging = false;
-            lpTimer = setTimeout(function(){
-                lpTimer = null;
-                dragging = true;
-                widget.classList.add('dragging');
-                var r = widget.getBoundingClientRect();
-                ox = r.left; oy = r.top;
-                widget.style.right  = 'auto';
-                widget.style.bottom = 'auto';
-                widget.style.left = ox + 'px';
-                widget.style.top  = oy + 'px';
-                try { navigator.vibrate && navigator.vibrate(30); } catch (_) {}
-            }, LP_MS);
-        }
-        function move(e){
-            if (sx === undefined) return;
-            var p = pp(e);
-            if (!dragging) {
-                if (Math.abs(p.x - sx) > MOVE_TH || Math.abs(p.y - sy) > MOVE_TH) {
-                    if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
-                    tapValid = false;
-                }
-                return;
-            }
-            if (e.cancelable) e.preventDefault();
-            didMove = true;
-            var dx = p.x - sx, dy = p.y - sy;
-            var nx = Math.max(0, Math.min(window.innerWidth  - widget.offsetWidth,  ox + dx));
-            var ny = Math.max(0, Math.min(window.innerHeight - widget.offsetHeight, oy + dy));
-            widget.style.left = nx + 'px';
-            widget.style.top  = ny + 'px';
-        }
-        function end(){
-            if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
-            sx = undefined;
-            widget.classList.remove('dragging');
-            if (dragging) {
-                dragging = false;
-                try {
-                    localStorage.setItem('mu-widget-pos', JSON.stringify({
-                        left: widget.style.left, top: widget.style.top
-                    }));
-                } catch (_) {}
-            } else if (tapValid) {
-                openFullscreen();
-            }
-            tapValid = false; didMove = false;
-        }
-        widget.addEventListener('touchstart', start, { passive: true });
-        widget.addEventListener('touchmove',  move,  { passive: false });
-        widget.addEventListener('touchend',   end);
-        widget.addEventListener('touchcancel', end);
-        widget.addEventListener('mousedown', start);
-        document.addEventListener('mousemove', move);
-        document.addEventListener('mouseup',   end);
-
-        /* Restaura posición guardada. */
-        try {
-            var s = JSON.parse(localStorage.getItem('mu-widget-pos') || 'null');
-            if (s && s.left && s.top) {
-                widget.style.right  = 'auto';
-                widget.style.bottom = 'auto';
-                widget.style.left = s.left;
-                widget.style.top  = s.top;
-            }
-        } catch (_) {}
+        tecla(document.getElementById('mu-task-song'), openFullscreen);
+        tecla(document.getElementById('mu-task-set'), function(){
+            var l = document.getElementById('mh-settings-link');
+            if (l) l.click();
+        });
     })();
 
     /* ── Modales del shell (action menu + playlist picker + alerts) ──
@@ -4716,8 +4777,8 @@ window.MuShell = (function(){
            siguiente vuelve a esta. */
         rememberListened();
         renderTrack(tr);
-        document.getElementById('mu-widget').classList.add('visible');
-        ['mu-vinyl', 'mu-widget-disc', 'mu-lock-vinyl'].forEach(function(id){
+        document.body.classList.add('mu-has-task');
+        ['mu-vinyl', 'mu-task', 'mu-lock-vinyl'].forEach(function(id){
             var el = document.getElementById(id);
             if (el) el.classList.add('paused');
         });
