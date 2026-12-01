@@ -63,10 +63,16 @@
     function aviso(msg) { if (window.melonAviso) window.melonAviso(msg); }
 
     /* Capacitor de la app de Android (también desde las apps en iframe). */
+    /* El de la ventana de arriba (mobile.php): en las apps en iframe
+       (musica-mobile.php) puede haber un window.Capacitor a medias, sin
+       puente, que no ve los plugins. */
     function cap() {
-        var c = window.Capacitor;
-        if (!c) { try { c = window.parent && window.parent.Capacitor; } catch (_) {} }
-        return c && c.nativePromise ? c : null;
+        var cands = [];
+        try { cands.push(window.top.Capacitor); } catch (_) {}
+        try { cands.push(window.parent.Capacitor); } catch (_) {}
+        cands.push(window.Capacitor);
+        for (var i = 0; i < cands.length; i++) if (cands[i] && cands[i].nativePromise) return cands[i];
+        return null;
     }
     function hayPluginShare() {
         var c = cap();
@@ -202,13 +208,14 @@
         yy += 34 * K + 7 * K;
         /* Barra de progreso */
         var pos = d.inicio + t, tot = d.total > pos ? d.total : 0;
-        var frac = tot ? pos / tot : t / DUR;
+        if (!tot) { pos = t; tot = DUR; }
+        var frac = pos / tot;
         ctx.fillStyle = c.input; ctx.fillRect(cx, yy, inW, 12 * K);
         bisel(ctx, cx, yy, inW, 12 * K, c, true);
         ctx.fillStyle = c.accent; ctx.fillRect(cx + 3 * K, yy + 3 * K, Math.max(0, (inW - 6 * K) * Math.min(1, frac)), 6 * K);
         yy += 12 * K + 7 * K;
         texto(ctx, mmss(pos), cx, yy + 9 * K, 10, c.muted, '', 'left', f);
-        if (tot) texto(ctx, mmss(tot), cx + inW, yy + 9 * K, 10, c.muted, '', 'right', f);
+        texto(ctx, mmss(tot), cx + inW, yy + 9 * K, 10, c.muted, '', 'right', f);
         /* Ecualizador */
         var ex = cx + inW / 2 - 12 * K;
         ctx.fillStyle = c.accent;
@@ -223,8 +230,15 @@
             ctx.drawImage(d.logo, cx, yy, 16 * K, 16 * K);
             ctx.imageSmoothingEnabled = true;
         }
-        texto(ctx, 'Melon Hub', cx + (d.logo ? 21 * K : 0), yy + 12 * K, 11, c.text, 'bold', 'left', f);
-        texto(ctx, location.host.replace(/^www\./, ''), cx + inW, yy + 12 * K, 10, c.muted, '', 'right', f);
+        var mx = cx + (d.logo ? 21 * K : 0);
+        texto(ctx, 'Melon Hub', mx, yy + 12 * K, 11, c.text, 'bold', 'left', f);
+        /* La web a la derecha, sin pisar "Melon Hub": si no cabe se achica
+           y, como mucho, se corta. */
+        var fin = mx + ctx.measureText('Melon Hub').width + 10 * K;
+        var hueco = cx + inW - fin, web = location.host.replace(/^www\./, ''), tam = 10;
+        ctx.font = Math.round(tam * K) + 'px ' + f;
+        while (tam > 7 && ctx.measureText(web).width > hueco) { tam -= 0.5; ctx.font = Math.round(tam * K) + 'px ' + f; }
+        if (hueco > 20 * K) texto(ctx, web, cx + inW, yy + 12 * K, tam, c.muted, '', 'right', f, hueco);
     }
 
     /* ── Audio del vídeo ── */
@@ -293,7 +307,8 @@
                 fuente = ac.createBufferSource();
                 fuente.buffer = d.audio.buf;
                 analizador = ac.createAnalyser();
-                analizador.fftSize = 64;
+                analizador.fftSize = 256;
+                analizador.smoothingTimeConstant = 0.55;
                 datos = new Uint8Array(analizador.frequencyBinCount);
                 fuente.connect(analizador);
                 analizador.connect(dest);
@@ -312,13 +327,26 @@
                 ok({ blob: new Blob(partes, { type: tipo }), ext: /mp4/.test(tipo) ? 'mp4' : 'webm', mime: tipo });
             };
             var t0 = 0, reloj = null, fin = false;
+            /* Cinco bandas (graves → agudos), cada una relativa a su propio
+               pico y suelo de los últimos segundos: con música real todas
+               iban siempre al máximo. */
+            var BANDAS = [[1, 3], [3, 7], [7, 16], [16, 36], [36, 80]];
+            var picos = [0, 0, 0, 0, 0], suelos = [255, 255, 255, 255, 255];
             function niveles() {
                 if (!analizador) {
                     var tt = performance.now() / 1000;
                     return [0, 1, 2, 3, 4].map(function (i) { return 0.35 + 0.3 * Math.abs(Math.sin(tt * (3 + i) + i)); });
                 }
                 analizador.getByteFrequencyData(datos);
-                return [1, 3, 6, 10, 15].map(function (b) { return Math.min(1, (datos[b] || 0) / 160); });
+                return BANDAS.map(function (b, i) {
+                    var s = 0;
+                    for (var k = b[0]; k < b[1]; k++) s += datos[k] || 0;
+                    var v = s / (b[1] - b[0]);
+                    picos[i] = Math.max(v, picos[i] * 0.995);
+                    suelos[i] = Math.min(v, suelos[i] + 0.4);
+                    var r = picos[i] - suelos[i];
+                    return r < 4 ? 0.15 : 0.12 + 0.88 * Math.pow((v - suelos[i]) / r, 1.4);
+                });
             }
             function tick() {
                 if (fin) return;
@@ -425,7 +453,16 @@
         var b = [d.artist, d.title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Canción';
         return b + ' (Melon Hub).' + ext;
     }
+    /* En la app de Android, window.open carga la web dentro del propio
+       WebView: wa.me salta a whatsapp://, que el WebView no sabe abrir, y
+       al volver quedaba "Página web no disponible". Navegando el marco
+       principal, Capacitor ve que no es de Melon Hub (allowNavigation) y
+       la abre fuera sin tocar la página. */
     function abrirFuera(url) {
+        if (enApp()) {
+            try { window.top.location.href = url; } catch (_) { location.href = url; }
+            return;
+        }
         var w = null;
         try { w = window.open(url, '_blank', 'noopener'); } catch (_) {}
         if (!w && !window.melonDesktop) { try { location.href = url; } catch (_) {} }
@@ -704,6 +741,7 @@
                 } else if (a === 'mas') {
                     if (hayPluginShare()) nativo({ texto: textoCompleto() }).catch(function () {});
                     else if (navigator.share) navigator.share({ text: frase(), url: url() }).catch(function () {});
+                    else if (enApp()) aviso('Actualiza la app para abrir el menú de compartir');
                     else copiar();
                 }
                 return;
