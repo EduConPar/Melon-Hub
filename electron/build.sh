@@ -5,6 +5,7 @@
 #   dist/MelonHub-Setup.exe   Windows (instalador NSIS) + latest.yml
 #   dist/MelonHub.flatpak     Linux (la descarga por defecto)
 #   dist/MelonHub.AppImage    Linux, alternativa sin instalar + latest-linux.yml
+#   (en dev, MelonHubDev-Setup.exe, MelonHubDev.flatpak y MelonHubDev.AppImage)
 #   .flatpak-repo/            repositorio Flatpak firmado del que se actualiza
 #                             el .flatpak instalado
 #
@@ -15,13 +16,18 @@
 #   ./build.sh --publish-only  publica lo ya construido, sin reconstruir
 #
 # Dos entornos, cada uno con su web, su release y su rama Flatpak (el
-# repositorio Flatpak es el mismo y lleva las dos ramas):
+# repositorio Flatpak es el mismo y lleva las dos apps):
 #   dev  (por defecto)  melonhubdev.melonhub.es  release escritorio-dev  rama dev
 #   --prod              melonhub.es              release escritorio      rama stable
 #   ./build.sh --prod --publish
-# La web y la dirección de las actualizaciones se meten en el package.json
-# durante la build (y se deja como estaba): el package.json del repo es el
-# de dev, el que usa `npm start`.
+# Desde la 0.3.12 la de dev es otra app, "Melon Hub Dev", para poder tenerla
+# instalada junto a la normal sin que se pisen: otro id
+# (es.melonhub.MelonHub.dev, como la de Android), otra carpeta de datos
+# (sesión aparte), otro acceso directo, otros nombres de archivo y su propio
+# protocolo (melonhub-dev://, el que manda enlace.php en melonhubdev).
+# La web, la dirección de las actualizaciones y todo eso se meten en el
+# package.json durante la build (y se deja como estaba): el package.json del
+# repo es el que usa `npm start` (web de dev, nombre de la normal).
 #
 # Los nombres de los archivos no cambian entre versiones: así el enlace de
 # descarga de la web y las URLs de actualización son siempre las mismas.
@@ -37,11 +43,19 @@ if [[ "$ENTORNO" == prod ]]; then
     FLATPAK_BRANCH=stable
     APP_URL=https://melonhub.es/
     GIT_TARGET=main
+    APP_NAME="Melon Hub"
+    APP_ID=es.melonhub.MelonHub
+    SCHEME=melonhub
+    ART=MelonHub
 else
     RELEASE_TAG=escritorio-dev
     FLATPAK_BRANCH=dev
     APP_URL=https://melonhubdev.melonhub.es/
     GIT_TARGET=dev
+    APP_NAME="Melon Hub Dev"
+    APP_ID=es.melonhub.MelonHub.dev
+    SCHEME=melonhub-dev
+    ART=MelonHubDev
 fi
 UPDATE_FEED=https://github.com/EduConPar/Scrapbook-Online/releases/download/$RELEASE_TAG/
 PAGES_REPO=EduConPar/melonhub-flatpak
@@ -66,10 +80,14 @@ rm -rf dist
 mkdir -p -m 700 "$GPG_HOME"
 
 echo "── Melon Hub $VERSION ($ENTORNO → $APP_URL): Windows + AppImage (electron-builder)"
-# melonhub.url (la web que abre), melonhub.updateFeed (updater.js) y
-# build.publish (app-update.yml de electron-updater) según el entorno; al
-# terminar, aunque falle, el package.json vuelve a ser el de antes.
-podman run --rm -v "$PWD":/app:Z -w /app -e APP_URL="$APP_URL" -e UPDATE_FEED="$UPDATE_FEED" "$ELECTRON_IMG" bash -c '
+# melonhub.url (la web que abre), melonhub.updateFeed (updater.js),
+# build.publish (app-update.yml de electron-updater) y el nombre, id y
+# protocolo de la app según el entorno. productName también decide la
+# carpeta de datos (~/.config/<nombre>, %APPDATA%\<nombre>) y con ella la
+# instancia única. Al terminar, aunque falle, el package.json vuelve a ser
+# el de antes.
+podman run --rm -v "$PWD":/app:Z -w /app -e APP_URL="$APP_URL" -e UPDATE_FEED="$UPDATE_FEED" \
+    -e APP_NAME="$APP_NAME" -e APP_ID="$APP_ID" -e SCHEME="$SCHEME" -e ART="$ART" "$ELECTRON_IMG" bash -c '
     set -e
     cp package.json /tmp/package.json.orig
     trap "cp /tmp/package.json.orig package.json" EXIT
@@ -79,6 +97,15 @@ podman run --rm -v "$PWD":/app:Z -w /app -e APP_URL="$APP_URL" -e UPDATE_FEED="$
         p.melonhub.url = process.env.APP_URL;
         p.melonhub.updateFeed = process.env.UPDATE_FEED;
         p.build.publish = [{ provider: \"generic\", url: process.env.UPDATE_FEED }];
+        const e = process.env;
+        p.productName = p.build.productName = e.APP_NAME;
+        p.desktopName = e.APP_ID + \".desktop\";
+        p.build.appId = p.melonhub.appId = e.APP_ID;
+        p.melonhub.scheme = e.SCHEME;
+        p.build.protocols = [{ name: e.APP_NAME, schemes: [e.SCHEME] }];
+        p.build.nsis.shortcutName = e.APP_NAME;
+        p.build.nsis.artifactName = p.build.nsis.artifactName.replace(/^MelonHub/, e.ART);
+        p.build.appImage.artifactName = p.build.appImage.artifactName.replace(/^MelonHub/, e.ART);
         fs.writeFileSync(\"package.json\", JSON.stringify(p, null, 2) + \"\\n\");
     "
     npm ci --omit=optional --no-audit --no-fund
@@ -86,7 +113,23 @@ podman run --rm -v "$PWD":/app:Z -w /app -e APP_URL="$APP_URL" -e UPDATE_FEED="$
     grep -q "\"url\": \"$APP_URL\"" dist/linux-unpacked/resources/app.asar || { echo "La build no lleva $APP_URL" >&2; exit 1; }
 '
 
-echo "── Flatpak"
+echo "── Flatpak ($APP_ID)"
+# El manifiesto y sus archivos llevan el id en el nombre: para dev se
+# copian a .flatpak-gen/ con el id, el nombre y el protocolo de dev.
+MANIFEST=flatpak/es.melonhub.MelonHub.yml
+if [[ "$APP_ID" != es.melonhub.MelonHub ]]; then
+    rm -rf .flatpak-gen
+    mkdir .flatpak-gen
+    cp flatpak/melonhub.sh .flatpak-gen/
+    for f in flatpak/es.melonhub.MelonHub.*; do
+        sed -e "s/es\.melonhub\.MelonHub/$APP_ID/g" \
+            -e "s/^Name=Melon Hub\$/Name=$APP_NAME/" \
+            -e "s#<name>Melon Hub</name>#<name>$APP_NAME</name>#" \
+            -e "s#x-scheme-handler/melonhub;#x-scheme-handler/$SCHEME;#" \
+            "$f" > ".flatpak-gen/$(basename "$f" | sed "s/es\.melonhub\.MelonHub/$APP_ID/")"
+    done
+    MANIFEST=.flatpak-gen/$APP_ID.yml
+fi
 # --privileged: flatpak-builder aísla cada paso con bubblewrap, que necesita
 # crear namespaces dentro del contenedor.
 podman run --rm --privileged -v "$PWD":/app:Z -v "$GPG_HOME":/gpg:Z \
@@ -103,18 +146,18 @@ podman run --rm --privileged -v "$PWD":/app:Z -v "$GPG_HOME":/gpg:Z \
     flatpak remote-add --user --if-not-exists flathub $FLATHUB
     flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
         --default-branch=$FLATPAK_BRANCH --gpg-sign=\"\$KEY\" --gpg-homedir=/gpg \
-        --state-dir=.flatpak-builder --repo=.flatpak-repo .flatpak-build flatpak/es.melonhub.MelonHub.yml
+        --state-dir=.flatpak-builder --repo=.flatpak-repo .flatpak-build $MANIFEST
     flatpak build-update-repo --title='Melon Hub' --default-branch=$FLATPAK_BRANCH \
         --gpg-sign=\"\$KEY\" --gpg-homedir=/gpg --prune --prune-depth=3 .flatpak-repo
     cp /gpg/melonhub.gpg .flatpak-repo/melonhub.gpg
     # --repo-url y --gpg-keys: el Flatpak instalado desde este archivo sabe
     # de dónde actualizarse (flatpak update, o el botón del haro).
     flatpak build-bundle --repo-url=$FLATPAK_REPO_URL --gpg-keys=/gpg/melonhub.gpg --runtime-repo=$FLATHUB \
-        .flatpak-repo dist/MelonHub.flatpak es.melonhub.MelonHub $FLATPAK_BRANCH
+        .flatpak-repo dist/$ART.flatpak $APP_ID $FLATPAK_BRANCH
 "
 fi
 
-ls -lh dist/MelonHub-Setup.exe dist/latest.yml dist/MelonHub.flatpak dist/MelonHub.AppImage dist/latest-linux.yml
+ls -lh dist/$ART-Setup.exe dist/latest.yml dist/$ART.flatpak dist/$ART.AppImage dist/latest-linux.yml
 
 if [[ "$MODE" == "--publish" || "$MODE" == "--publish-only" ]]; then
     # GitHub rechaza archivos de más de 100 MB en git.
@@ -171,8 +214,8 @@ if [[ "$MODE" == "--publish" || "$MODE" == "--publish-only" ]]; then
         fi
     fi
     gh release upload "$RELEASE_TAG" --clobber \
-        dist/MelonHub-Setup.exe dist/MelonHub-Setup.exe.blockmap \
-        dist/MelonHub.AppImage dist/MelonHub.flatpak
+        dist/$ART-Setup.exe dist/$ART-Setup.exe.blockmap \
+        dist/$ART.AppImage dist/$ART.flatpak
     # Los latest*.yml, los últimos y aparte: son los que hacen saltar el
     # aviso, y para entonces los instalables ya tienen que estar subidos.
     gh release upload "$RELEASE_TAG" --clobber dist/latest.yml dist/latest-linux.yml

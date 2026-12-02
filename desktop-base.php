@@ -107,6 +107,12 @@ $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUI
    y window.MELON_BETA; lo marcado solo-beta solo se ve así. */
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $desktopUserKey);
+$betaSuscrito = melon_betaSuscrito($pdo, $desktopUserKey);   /* la casilla; en dev $esBeta es siempre true */
+/* Melon Wrapped: en diciembre sale en el menú Inicio y lo anuncia el haro.
+   Hasta lanzarlo (melon_wrappedParaTodos), solo con las funciones de dev. */
+require_once __DIR__ . '/assets/music/wrapped-fechas.php';
+$wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
+$wrappedAnio = melon_wrappedAnio();
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -135,6 +141,9 @@ require_once __DIR__ . '/assets/desktop/downloads.php';
             }
         }
     }
+    /* Vista previa de la tienda (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'interfaz') $slug = $vp['slug'];
     $currentCookie = $_COOKIE['activeInterface'] ?? '';
     if ($currentCookie !== $slug) {
         setcookie('activeInterface', $slug, [
@@ -158,6 +167,9 @@ require_once __DIR__ . '/assets/desktop/downloads.php';
     $uid = (int)($stmt->fetchColumn() ?: 0);
     $iface = getActiveInterface();
     $slug = melonFuenteActiva($pdo, $uid, $iface);
+    /* Vista previa de una fuente (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'fuente') $slug = $vp['slug'];
     melonFuenteCookie($slug === melonFuenteDefecto($iface) ? '' : $slug);
 })();
 
@@ -365,6 +377,8 @@ $_isTablet = isTabletDevice();
     <script src="assets/js/icon-pack.js"></script>
     <!-- "🔗 Copiar enlace" (melonCopyLink) de los menús y del perfil. -->
     <script src="assets/js/melon-links.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/melon-links.js'); ?>"></script>
+    <!-- "🔗 Compartir…" de una canción (panel, historia en vídeo). -->
+    <script src="assets/js/melon-share.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/melon-share.js'); ?>"></script>
     <?php if ($_isTablet): ?>
     <!-- En tablet, los iconos del escritorio y mascota usan long-press
          para abrir su menú contextual (sustituto del click derecho). -->
@@ -378,6 +392,8 @@ $_isTablet = isTabletDevice();
          marcos.css solo está en su cabecera standalone. Sin esto el marco
          (data-marco, de melon-marcos.js) no se dibuja en el escritorio. -->
     <link rel="stylesheet" href="assets/css/marcos.css?v=<?php echo @filemtime(__DIR__ . '/assets/css/marcos.css'); ?>">
+    <!-- Ventana "Dar premio" (melon-premios.js, cargado por perfil.php): premios de reseñas. -->
+    <link rel="stylesheet" href="assets/css/premios.css?v=<?php echo @filemtime(__DIR__ . '/assets/css/premios.css'); ?>">
     <?php if ($_isTablet): ?>
     <!-- Overrides para tablets (taskbar, ventanas, hit-targets). Va DESPUÉS
          de themes.css para que sus reglas ganen sin !important. -->
@@ -481,6 +497,9 @@ $_isTablet = isTabletDevice();
 ?>"<?php echo $wallpaperStyle ? " style=\"{$wallpaperStyle}\"" : ''; ?>>
 
 <div id="page-enter"></div>
+
+<?php /* Vista previa de una interfaz o fuente de la tienda (active-interface.php). */
+melonVistaPreviaBarra("if (window.melonOpenTienda) window.melonOpenTienda(0, 'interfaces');"); ?>
 
 <?php if ($_isTablet): ?>
 <script>
@@ -854,9 +873,8 @@ window.DesktopState.whenReady = function(cb){
 </div>
 
 <!-- VENTANA "Wrapped" — Spotify Wrapped del usuario.
-     Embed del slide deck en iframe full-screen. Se abre por dos vías:
-       1. Notificación automática cada 22 de diciembre.
-       2. Botón DEV (configurable). -->
+     Embed del slide deck en iframe full-screen. Se abre desde el aviso
+     del haro y "Melon Wrapped AAAA..." del menú Inicio (diciembre). -->
 <div class="window" id="wrapped-window"
      style="display:none; position:fixed; left:5vw; top:4vh; width:90vw; height:88vh; z-index:9500; flex-direction:column;">
     <div class="title-bar" id="wrapped-titlebar">
@@ -1025,11 +1043,19 @@ window.DesktopState.whenReady = function(cb){
     <div id="start-menu-inner">
         <div id="start-sidebar">MelonOS 98</div>
         <div id="start-menu-items">
+            <?php if ($wrappedDisponible): ?>
+            <!-- Melon Wrapped (diciembre, assets/music/wrapped-fechas.php): volver a abrirlo cuando se quiera. -->
+            <a class="menu-item" href="#" id="menu-wrapped">Melon Wrapped <?= $wrappedAnio ?>...</a>
+            <?php endif; ?>
+            <?php if ($funcionesDev): ?>
+            <!-- Solo dev (build de dev o modo dev): vuelve a sacar el aviso del haro del Wrapped para probarlo. -->
+            <a class="menu-item" href="#" id="menu-wrapped-aviso">Reenviar aviso del Wrapped</a>
+            <?php endif; ?>
             <div class="menu-sep"></div>
             <a class="menu-item" href="#" id="menu-changelog">Changelog...</a>
             <a class="menu-item" href="#" id="menu-reports">Reportes...</a>
             <!-- Programa beta: casilla (marcada si estás suscrito) que abre la ventana que lo explica. -->
-            <a class="menu-item" href="#" id="menu-beta"><span class="menu-casilla<?php echo $esBeta ? ' on' : ''; ?>" aria-hidden="true"></span>Beta tester...</a>
+            <a class="menu-item" href="#" id="menu-beta"><span class="menu-casilla<?php echo $betaSuscrito ? ' on' : ''; ?>" aria-hidden="true"></span>Beta tester...</a>
             <?php if ($casillaModoDev): ?>
             <!-- Modo dev (solo devs, solo en la Melon Hub normal): casilla que lo pone o quita y recarga. -->
             <a class="menu-item" href="#" id="menu-modo-dev"><span class="menu-casilla<?php echo $modoDev ? ' on' : ''; ?>" aria-hidden="true"></span>Modo dev</a>
@@ -1422,6 +1448,10 @@ document.addEventListener('click', function() {
    (lo marcado solo-beta aparece o se va ya); lo que se decide en el
    servidor sale al recargar. */
 window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
+/* Build de dev: lo beta se ve siempre, aunque no estés suscrito (la
+   casilla y la ventana siguen siendo de la suscripción). */
+window.MELON_BETA_FORZADA = <?php echo melon_betaForzada() ? 'true' : 'false'; ?>;
+var _betaSuscrito = <?php echo $betaSuscrito ? 'true' : 'false'; ?>;
 /* Modo dev (assets/php/modo-dev.php): la casilla del menú Inicio lo
    cambia y recarga, porque lo solo-dev lo pinta el servidor. */
 (function(){
@@ -1450,9 +1480,11 @@ window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
     var estado = document.getElementById('beta-estado');
     var okBtn  = document.getElementById('beta-ok');
     var casilla = link.querySelector('.menu-casilla');
+    /* beta = suscrito; lo beta se ve si lo está o en la build de dev. */
     function pintar(beta, msg) {
-        window.MELON_BETA = !!beta;
-        document.documentElement.classList.toggle('mh-beta', !!beta);
+        _betaSuscrito = !!beta;
+        window.MELON_BETA = !!beta || window.MELON_BETA_FORZADA;
+        document.documentElement.classList.toggle('mh-beta', window.MELON_BETA);
         casilla.classList.toggle('on', !!beta);
         estado.innerHTML = msg || ('Estado: <b>' + (beta ? 'suscrito' : 'no suscrito') + '</b>');
         okBtn.textContent = beta ? 'Darme de baja' : 'Suscribirme';
@@ -1462,7 +1494,7 @@ window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
         if (e) e.preventDefault();
         var sm = document.getElementById('start-menu');
         if (sm) sm.style.display = 'none';
-        pintar(window.MELON_BETA);
+        pintar(_betaSuscrito);
         modal.style.display = 'flex';
         if (window.centerModal) window.centerModal(modal);
         if (window.windowZ) windowZ.bringToFront('beta-modal');
@@ -1477,7 +1509,7 @@ window.MELON_BETA = <?php echo $esBeta ? 'true' : 'false'; ?>;
     document.getElementById('beta-x').addEventListener('click', close);
     document.getElementById('beta-cerrar').addEventListener('click', close);
     okBtn.addEventListener('click', function(){
-        var quiere = !window.MELON_BETA;
+        var quiere = !_betaSuscrito;
         okBtn.disabled = true;
         fetch('assets/beta/api.php', {
             method: 'POST', credentials: 'same-origin',
@@ -2246,6 +2278,9 @@ window.notifSystem = (function() {
 
         var card = document.createElement('div');
         card.className = 'window notif-card ' + (isAction ? 'notif-card-action' : 'notif-card-info');
+        /* opts.cardClass: aviso con aspecto propio (el del Wrapped:
+           notif-card-especial, reproductor.css). */
+        if (opts.cardClass) card.className += ' ' + opts.cardClass;
 
         var tb = document.createElement('div'); tb.className = 'title-bar';
         var tbText = document.createElement('div'); tbText.className = 'title-bar-text';
@@ -2256,6 +2291,11 @@ window.notifSystem = (function() {
 
         var body = document.createElement('div'); body.className = 'window-body';
         body.style.padding = '5px 8px 6px';
+        /* opts.bannerHtml: bloque de arriba del cuerpo (HTML propio). */
+        if (opts.bannerHtml) {
+            var banner = document.createElement('div'); banner.className = 'notif-banner';
+            banner.innerHTML = opts.bannerHtml; body.appendChild(banner);
+        }
 
         if (isAction && opts.senderImage) {
             var topRow = document.createElement('div');
@@ -2287,6 +2327,8 @@ window.notifSystem = (function() {
             var rejectBtn = document.createElement('button'); rejectBtn.className = 'button'; rejectBtn.textContent = opts.rejectLabel || 'Rechazar';
             rejectBtn.addEventListener('click', function() { if (typeof opts.onReject === 'function') opts.onReject(); removeSlot(slot); });
             var acceptBtn = document.createElement('button'); acceptBtn.className = 'button'; acceptBtn.textContent = opts.acceptLabel || 'Aceptar';
+            /* opts.acceptPrimary: el de aceptar resaltado con el acento. */
+            if (opts.acceptPrimary) acceptBtn.classList.add('notif-btn-principal');
             acceptBtn.addEventListener('click', function() { if (typeof opts.onAccept === 'function') opts.onAccept(); removeSlot(slot); });
             row.appendChild(rejectBtn); row.appendChild(acceptBtn); body.appendChild(row);
         }
@@ -2846,14 +2888,39 @@ window.notifSystem = (function() {
     var galIframe = document.getElementById('galeria-iframe');
     var galLoaded = false;
 
-    document.getElementById('galeria-icon').addEventListener('dblclick', function() {
-        if (!galLoaded) { galIframe.src = appSrc('apps/galeria.php'); galLoaded = true; }
+    /* obraId (opcional): abre esa obra de Explorar. Si la galería aún no
+       está cargada va en la URL (?obra=); si ya lo está, por postMessage
+       (galeria-explorar.js) para no recargarla. Lo usan el aviso del haro
+       y la campana del perfil cuando llega un premio. */
+    function openGaleria(obraId) {
+        if (!galLoaded) {
+            galIframe.src = appSrc('apps/galeria.php' + (obraId ? '?obra=' + encodeURIComponent(obraId) : ''));
+            galLoaded = true;
+        } else if (obraId && galIframe.contentWindow) {
+            galIframe.contentWindow.postMessage({ type: 'galeria-open-obra', id: obraId }, '*');
+        }
         if (taskbarManager.isRegistered('galeria-window')) {
             taskbarManager.restore('galeria-window');
         } else {
             taskbarManager.register('galeria-window', 'Galería', '<img src="assets/img/appIcons/galeriaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;">', 'flex');
         }
-    });
+    }
+    window.melonOpenGaleria = openGaleria;
+    /* Las obras de un usuario en Explorar ("Ver todas en la Galería" del
+       expositor Obras de la Galería del perfil): igual que la obra, por
+       la URL (?autor=) o por postMessage. */
+    window.melonOpenGaleriaAutor = function(key, label) {
+        if (!key) return;
+        if (!galLoaded) {
+            galIframe.src = appSrc('apps/galeria.php?autor=' + encodeURIComponent(key) + '&label=' + encodeURIComponent(label || ''));
+            galLoaded = true;
+        } else if (galIframe.contentWindow) {
+            galIframe.contentWindow.postMessage({ type: 'galeria-autor', key: key, label: label || '' }, '*');
+        }
+        openGaleria();
+    };
+
+    document.getElementById('galeria-icon').addEventListener('dblclick', function() { openGaleria(); });
 
     document.getElementById('galeria-close').addEventListener('click', function() {
         taskbarManager.unregister('galeria-window');
@@ -2958,9 +3025,10 @@ window.notifSystem = (function() {
 
     /* giftId: abre ese regalo (aviso del haro "Abrir"); con la tienda sin
        cargar va en la URL (?regalo=), si ya estaba, por postMessage. */
-    function openTienda(giftId) {
+    /* cat: abre en esa pestaña (Comprar de la barra de vista previa). */
+    function openTienda(giftId, cat) {
         if (!tiendaLoaded) {
-            tiendaIframe.src = appSrc('apps/tienda.php' + (giftId ? '?regalo=' + giftId : ''));
+            tiendaIframe.src = appSrc('apps/tienda.php' + (giftId ? '?regalo=' + giftId : cat ? '?cat=' + encodeURIComponent(cat) : ''));
             tiendaLoaded = true;
         } else {
             /* Iframe ya estaba cargado: pedimos al iframe que refresque su
@@ -2968,6 +3036,7 @@ window.notifSystem = (function() {
                sidebar no se quede congelado tras minutos cerrada. */
             try { tiendaIframe.contentWindow.postMessage({ type: 'tienda-refresh' }, '*'); } catch (e) {}
             if (giftId) { try { tiendaIframe.contentWindow.postMessage({ type: 'tienda-open-gift', id: giftId }, '*'); } catch (e) {} }
+            if (cat) { try { tiendaIframe.contentWindow.postMessage({ type: 'tienda-open-cat', cat: cat }, '*'); } catch (e) {} }
         }
         if (taskbarManager.isRegistered('tienda-window')) {
             taskbarManager.restore('tienda-window');
@@ -3005,6 +3074,42 @@ window.notifSystem = (function() {
     }
     setTimeout(pollGifts, 6000);
     window.melonTimbre.on('regalo', pollGifts, 60000);
+
+    /* Premios recibidos (Galería o reseñas, assets/galeria/api.php): aviso
+       del haro por cada uno sin avisar. El timbre 'premio' lo toca quien
+       lo da; si no responde, cada 2 minutos. "Abrir" lleva a la obra. */
+    function pollPremios() {
+        if (!window.notifSystem) return;
+        fetch('assets/galeria/api.php?action=premio-avisos', { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                ((d && d.avisos) || []).forEach(function(a) {
+                    var ico = (window.MelonPremios && window.MelonPremios.svg(a.tipo)) || '🏆';
+                    var opts = {
+                        id:          'premio-' + a.id,
+                        type:        a.obraId ? 'action' : 'info',
+                        title:       ico.replace('class="mp-svg"', 'class="mp-svg" style="display:inline-block;width:14px;height:14px;vertical-align:-3px;margin-right:4px"') + 'Premio',
+                        message:     '¡' + a.de.label + ' te ha dado «' + a.nombre + '» en tu ' + (a.objetivo === 'obra' ? 'obra' : 'reseña de') + ' «' + a.titulo + '»! +' + a.puntos + ' puntos',
+                        senderImage: (a.de.img || '').replace(/^\.\.\//, ''),
+                        senderKey:   a.de.key,
+                        sentAt:      a.ts
+                    };
+                    if (a.obraId) {
+                        opts.rejectLabel = 'Cerrar';
+                        opts.acceptLabel = 'Abrir';
+                        opts.onAccept = function() { window.melonOpenGaleria(a.obraId); };
+                    }
+                    window.notifSystem.show(opts);
+                });
+            })
+            .catch(function() {});
+    }
+    /* SOLO DEV hasta lanzar la Galería con comunidad (la API de la
+       Galería contesta 403 fuera de dev). */
+    if (<?= $funcionesDev ? 'true' : 'false' ?>) {
+        setTimeout(pollPremios, 6500);
+        window.melonTimbre.on('premio', pollPremios, 120000);
+    }
 
     /* Racha encendida sola (assets/profile/racha.php, racha_auto): al
        escuchar, reseñar, jugar o escribir, el servidor la enciende y toca
@@ -4701,31 +4806,57 @@ window.notifSystem = (function() {
         }
     });
 
-    /* Notificación del 22 de diciembre — solo se muestra una vez por
-       año (flag en localStorage). Click → abre wrapped (NO dev). */
-    (function autoNotifyWrapped() {
-        var now = new Date();
-        var month = now.getMonth(); /* 0-11 */
-        var day   = now.getDate();
-        var year  = now.getFullYear();
-        if (month !== 11 || day !== 22) return; /* Solo 22 de diciembre */
-        var key = 'wrapped-notified-' + year;
-        try { if (localStorage.getItem(key)) return; } catch (_) {}
+    /* Melon Wrapped disponible (diciembre, assets/music/wrapped-fechas.php):
+       aviso ESPECIAL del haro (pedido así: más llamativo y con botones
+       para que se sepa que hay que responder): "Abrir" lo abre y ya no
+       vuelve a salir ese año; "Más tarde" lo cierra y sale otra vez la
+       próxima vez que se abra Melon Hub. Abrirlo desde el menú Inicio
+       ("Melon Wrapped AAAA...") también cuenta como visto. */
+    var wrappedAvisoKey = 'wrapped-avisado-<?= (int)$wrappedAnio ?>-' + <?= json_encode((string)$desktopUserKey) ?>;
+    function wrappedVisto() { try { localStorage.setItem(wrappedAvisoKey, '1'); } catch (_) {} }
+    var menuWrapped = document.getElementById('menu-wrapped');
+    if (menuWrapped) menuWrapped.addEventListener('click', function (e) {
+        e.preventDefault();
+        document.getElementById('start-menu').style.display = 'none';
+        document.getElementById('start-btn').classList.remove('active');
+        wrappedVisto();
+        openWrappedWindow(false);
+    });
+    /* El aviso en sí. `id` aparte porque notifSystem no repite un id ya
+       enseñado: el reenvío de dev lleva uno nuevo en cada pulsación. */
+    function mostrarAvisoWrapped(id) {
+        var year = <?= (int)$wrappedAnio ?>;
         if (!window.notifSystem) return;
-        setTimeout(function () {
-            window.notifSystem.show({
-                id:      'wrapped-' + year,
-                type:    'info',
-                title:   'Tu Wrapped ' + year + ' está aquí',
-                message: 'Repasa tu año en música. Tap para abrir.',
-                autoDismissAfter: 0,
-                onClick: function () {
-                    openWrappedWindow(false);
-                    try { localStorage.setItem(key, '1'); } catch (_) {}
-                },
-            });
-        }, 2000);
+        window.notifSystem.show({
+            id:            id,
+            type:          'action',
+            cardClass:     'notif-card-especial',
+            title:         'Melon Wrapped ' + year,
+            bannerHtml:    '<div class="nb-estrellas" aria-hidden="true">★ ✦ ★ ✦ ★</div>' +
+                           '<div class="nb-titulo">WRAPPED ' + year + '</div>' +
+                           '<div class="nb-sub">Tu año en música ya está aquí</div>',
+            message:       'Tus canciones, tus artistas, tu tribu y mucho más. ¿Lo abrimos?',
+            sentAt:        Math.floor(Date.now() / 1000),
+            rejectLabel:   'Más tarde',
+            acceptLabel:   'Abrir',
+            acceptPrimary: true,
+            onAccept:      function () { wrappedVisto(); openWrappedWindow(false); },
+        });
+    }
+    (function avisoWrapped() {
+        if (!<?= $wrappedDisponible ? 'true' : 'false' ?>) return;
+        try { if (localStorage.getItem(wrappedAvisoKey)) return; } catch (_) {}
+        setTimeout(function () { mostrarAvisoWrapped('wrapped-<?= (int)$wrappedAnio ?>'); }, 4000);
     })();
+    /* Solo dev: "Reenviar aviso del Wrapped" del menú Inicio lo saca ya,
+       aunque se haya visto o no sea diciembre (para probarlo). */
+    var menuWrappedAviso = document.getElementById('menu-wrapped-aviso');
+    if (menuWrappedAviso) menuWrappedAviso.addEventListener('click', function (e) {
+        e.preventDefault();
+        document.getElementById('start-menu').style.display = 'none';
+        document.getElementById('start-btn').classList.remove('active');
+        mostrarAvisoWrapped('wrapped-dev-' + Date.now());
+    });
 
     /* Click sobre cualquier botón de alimento → POST feed con su slug. */
     document.querySelectorAll('.alimentar-btn').forEach(function (btn) {
@@ -5067,6 +5198,9 @@ window.notifSystem = (function() {
                 window.openProfileAtUser(valor);
             }
         } else if (tipo === 'cancion') {
+            /* "<id>@<segundo>": enlace con "Empezar en" (Compartir). */
+            var desdeSeg = 0, at = valor.indexOf('@');
+            if (at > 0) { desdeSeg = parseInt(valor.slice(at + 1), 10) || 0; valor = valor.slice(0, at); }
             /* Título y artista como se ven en Melon Hub (song-info), no
                los de YouTube: con esos find-album sacaba otro álbum. */
             fetch('assets/music/api.php?action=song-info&id=' + encodeURIComponent(valor))
@@ -5075,7 +5209,7 @@ window.notifSystem = (function() {
                 .then(function (d) {
                     d = d || {};
                     whenPlayer(function () {
-                        melonPlaySong({ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0 });
+                        melonPlaySong({ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0, start: desdeSeg });
                         showPlayer();
                     });
                 });
@@ -5083,6 +5217,11 @@ window.notifSystem = (function() {
             if (typeof openAlbumViewer === 'function') openAlbumViewer(valor);
         } else if (tipo === 'playlist') {
             if (typeof openSharedPlaylistViewer === 'function') openSharedPlaylistViewer(valor);
+        } else if (tipo === 'mix') {
+            /* Copia del mix que guardó quien lo compartió (reproductor.php). */
+            if (typeof window.melonAbrirMixEnlace === 'function') {
+                window.melonAbrirMixEnlace(valor).then(function (mix) { if (mix) openMixViewer(mix); });
+            }
         } else if (tipo === 'escuchar') {
             if (typeof window.melonJoinListen === 'function') window.melonJoinListen(valor);
         } else if (tipo === 'torneo' || tipo === 'reto') {

@@ -17,12 +17,14 @@ html, body {
     color: var(--text);
 }
 
-/* ─── Vista DESCONECTADA (pantalla de "conectar") ─── */
+/* ─── "Mi galería" sin Drive conectado (pantalla de "conectar") ───
+   Va dentro del área principal: Explorar y OCs no necesitan el Drive. */
 #gal-connect-view {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 100vh;
+    flex: 1;
+    min-height: 0;
     padding: 20px;
     box-sizing: border-box;
 }

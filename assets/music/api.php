@@ -13,6 +13,8 @@
    GET   ?action=find-album&title=...&artist=...
    GET   ?action=album-tracks&id=SPOTIFY_ALBUM_ID
    GET   ?action=tidal-track&url=...
+   GET   ?action=share-preview&id=&title=&artist=  (audio de prueba para el vídeo de Compartir)
+   GET   ?action=share-img&url=…                   (portada para el vídeo de Compartir)
 
    POST  ?action=tidal-playlist        { url }
    POST  ?action=save-playlist-item   { id, name, tracks[], sharedFrom? }
@@ -23,7 +25,7 @@
    POST  ?action=respond-invite       { inviteId, action: 'accept'|'reject'|'dismiss' }
    POST  ?action=add-track            { videoId, title, artist? }
    POST  ?action=yt-search-batch      { tracks[] }
-   POST  ?action=import-playlist      { url }
+   POST  ?action=import-playlist      { url }  → { name, tracks }
    POST  ?action=save-now-playing     { videoId, title, artist, plName, position, duration, isPlaying }
    (La TV: assets/music/tv-api.php)
    GET   ?action=search-albums&q=...&artist=...  (autocompletado de álbumes)
@@ -111,6 +113,18 @@ function _ensureRecentTable(PDO $pdo): void {
         played_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (user_id, item_type, item_key),
         INDEX idx_user_time (user_id, played_at)
+    ) DEFAULT CHARSET=utf8mb4");
+    }, true);
+}
+
+/* Mixes compartidos por enlace (share-mix / shared-mix). */
+function _ensureSharedMixTable(PDO $pdo): void {
+    melon_esquema($pdo, 'musica-mixes-compartidos', __FILE__, function (PDO $pdo) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS music_shared_mixes (
+        code       CHAR(10) NOT NULL PRIMARY KEY,
+        user_id    INT NOT NULL,
+        data       MEDIUMTEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) DEFAULT CHARSET=utf8mb4");
     }, true);
 }
@@ -233,12 +247,14 @@ function loadPlaylistsForUser(PDO $pdo, int $uid, string $userKey): array {
         }
     }
 
-    /* Colaboradores por playlist (solo para las propias; las shared el
-       cliente las trata como "no editables masivamente" por sharedFrom). */
+    /* Colaboradores por playlist, de las propias y de las compartidas (la
+       cabecera de la playlist enseña sus fotos; en las compartidas el
+       cliente sigue sin dejar gestionarlos, por sharedFrom). */
     $collabsByPl = [];
-    if (!empty($ownRows)) {
-        $place = implode(',', array_fill(0, count($ownRows), '?'));
-        $params = array_column($ownRows, 'id');
+    $conColabs = array_merge($ownRows, $sharedRows);
+    if (!empty($conColabs)) {
+        $place = implode(',', array_fill(0, count($conColabs), '?'));
+        $params = array_column($conColabs, 'id');
         $stmt = $pdo->prepare("SELECT c.playlist_id, u.user_key
                                FROM playlist_collaborators c
                                JOIN usuarios u ON c.user_id = u.id
@@ -270,6 +286,7 @@ function loadPlaylistsForUser(PDO $pdo, int $uid, string $userKey): array {
             'owner'        => $r['owner'],
             'sharedFrom'   => $r['owner'],
             'sharedLabel'  => $r['sharedLabel'],
+            'collaborators' => $collabsByPl[$pid] ?? [],
             'tracks'       => $tracksByPl[$pid] ?? [],
         ];
     }
@@ -474,6 +491,69 @@ case 'shared-playlist': {
         'mine'       => $mine,
         'tracks'     => _applySongOverrides($pdo, $tracks),
     ]);
+}
+
+/* ─── Mixes compartidos ("🔗 Copiar enlace" de un mix) ──────
+   Los mixes de Para ti (para-ti.php) son de cada uno y cambian cada día:
+   el enlace guarda una copia del mix tal como lo ve quien lo comparte y
+   quien lo abre ve esa copia (enlace.php?mix=<código>). El código lo pone
+   el navegador (10 hex al azar) para copiar el enlace en el mismo toque
+   (el portapapeles del móvil no deja copiar después de esperar a la red);
+   aquí se guarda. Las canciones nuevas pueden ir sin videoId: las busca
+   quien lo abre, como en su propio mix. Aquí y no en para-ti.php porque
+   esa API solo responde a los beta testers y el enlace lo puede abrir
+   cualquiera con sesión. */
+case 'share-mix': {
+    $uid = uidByKey($pdo, $userKey);
+    if (!$uid) jsonError('Usuario no encontrado', 500);
+    $b = jsonBody();
+    $code = (string)($b['code'] ?? '');
+    if (!preg_match('/^[a-f0-9]{10}$/', $code)) jsonError('Código inválido');
+    $tracks = [];
+    foreach (array_slice(is_array($b['tracks'] ?? null) ? $b['tracks'] : [], 0, 100) as $t) {
+        $title = mb_substr(trim((string)($t['title'] ?? '')), 0, 255);
+        if ($title === '') continue;
+        $v = (string)($t['videoId'] ?? '');
+        $tracks[] = ['videoId'  => preg_match('/^[A-Za-z0-9_-]{11}$/', $v) ? $v : null,
+                     'title'    => $title,
+                     'artist'   => mb_substr(trim((string)($t['artist'] ?? '')), 0, 255),
+                     'duration' => max(0, (int)($t['duration'] ?? 0))];
+    }
+    $nombre = mb_substr(trim((string)($b['nombre'] ?? '')), 0, 120);
+    if ($nombre === '' || !$tracks) jsonError('Este mix no tiene canciones');
+    $imagen = mb_substr(trim((string)($b['imagen'] ?? '')), 0, 500);
+    if ($imagen !== '' && !preg_match('#^https?://#i', $imagen)) $imagen = '';
+    $mix = ['nombre' => $nombre, 'sub' => mb_substr(trim((string)($b['sub'] ?? '')), 0, 255),
+            'imagen' => $imagen, 'tipo' => mb_substr((string)($b['tipo'] ?? ''), 0, 20), 'tracks' => $tracks];
+    _ensureSharedMixTable($pdo);
+    /* IGNORE: un código ya usado (por otro) no se pisa. */
+    $st = $pdo->prepare("INSERT IGNORE INTO music_shared_mixes (code, user_id, data) VALUES (?, ?, ?)");
+    $st->execute([$code, $uid, json_encode($mix, JSON_UNESCAPED_UNICODE)]);
+    if (!$st->rowCount()) {
+        $own = $pdo->prepare("SELECT 1 FROM music_shared_mixes WHERE code = ? AND user_id = ?");
+        $own->execute([$code, $uid]);
+        if (!$own->fetch()) jsonError('Código en uso', 409);
+    }
+    jsonResponse(['ok' => true, 'code' => $code]);
+}
+
+case 'shared-mix': {
+    $code = (string)($_GET['id'] ?? '');
+    if (!preg_match('/^[a-f0-9]{10}$/', $code)) jsonError('Enlace inválido');
+    _ensureSharedMixTable($pdo);
+    $st = $pdo->prepare("SELECT m.data, u.user_key, COALESCE(NULLIF(u.label,''), u.username) AS label
+                         FROM music_shared_mixes m JOIN usuarios u ON u.id = m.user_id WHERE m.code = ?");
+    $st->execute([$code]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) jsonError('Este mix ya no existe', 404);
+    $mix = json_decode($r['data'], true) ?: [];
+    /* id = "link:<código>": distinto de los mixes propios (para-ti.php)
+       para los recientes y para no tocar los mixes del que lo abre. */
+    $mix['id'] = 'link:' . $code;
+    $mix['de'] = $r['user_key'] === $userKey ? '' : (string)$r['label'];
+    /* (las que van sin videoId se las salta: las busca quien lo abre) */
+    $mix['tracks'] = _applySongOverrides($pdo, $mix['tracks'] ?? []);
+    jsonResponse(['ok' => true, 'mix' => $mix]);
 }
 
 case 'delete-playlist': {
@@ -713,6 +793,71 @@ case 'add-track': {
 
 /* Datos de una canción para abrirla desde un enlace (enlace.php?cancion=…),
    como se ve en Melon Hub: ver assets/music/song-info.php. */
+/* ─── Compartir canción (assets/js/melon-share.js) ──────────────
+   El vídeo de la historia se graba en el navegador (canvas + audio), y
+   eso solo se puede con archivos que no sean de otra web (CORS): estas
+   dos acciones los sirven desde aquí. Solo cuando alguien pulsa un
+   destino del panel, nunca en bucle.
+   share-preview: el fragmento de prueba de la canción (Deezer, si no
+   iTunes), con su título y artista como se ven en Melon Hub. En la app
+   de escritorio se usa el audio de verdad (melonDesktop.audioClip) y
+   esto solo si falla o si no se marca "Empezar en".
+   share-img: la portada (solo de los sitios de donde salen las portadas). */
+case 'share-preview': {
+    $videoId = preg_replace('/[^A-Za-z0-9_-]/', '', $_GET['id'] ?? '');
+    $title  = trim(mb_substr((string)($_GET['title'] ?? ''), 0, 200));
+    $artist = trim(mb_substr((string)($_GET['artist'] ?? ''), 0, 200));
+    if ($title === '' && strlen($videoId) === 11) {
+        require_once __DIR__ . '/song-info.php';
+        $si = melonSongInfo($pdo, $videoId);
+        $title = (string)$si['title']; $artist = (string)$si['artist'];
+    }
+    if ($title === '') { http_response_code(404); exit; }
+    $ctx = stream_context_create(['http' => [
+        'timeout' => 8, 'ignore_errors' => true, 'header' => "User-Agent: MelonHub/1.0\r\n",
+    ]]);
+    $url = '';
+    /* Deezer: primero artista + título exactos, luego la búsqueda suelta. */
+    $qs = [];
+    if ($artist !== '') $qs[] = 'artist:"' . $artist . '" track:"' . $title . '"';
+    $qs[] = trim($title . ' ' . $artist);
+    foreach ($qs as $q) {
+        $raw = @file_get_contents('https://api.deezer.com/search/track?q=' . rawurlencode($q) . '&limit=1', false, $ctx);
+        $d = $raw ? json_decode($raw, true) : null;
+        if (is_array($d) && !empty($d['data'][0]['preview'])) { $url = (string)$d['data'][0]['preview']; break; }
+    }
+    if ($url === '') {
+        $raw = @file_get_contents('https://itunes.apple.com/search?term=' . rawurlencode(trim($title . ' ' . $artist)) . '&entity=song&limit=1', false, $ctx);
+        $d = $raw ? json_decode($raw, true) : null;
+        if (is_array($d) && !empty($d['results'][0]['previewUrl'])) $url = (string)$d['results'][0]['previewUrl'];
+    }
+    $host = (string)parse_url($url, PHP_URL_HOST);
+    if ($url === '' || !preg_match('/(^|\.)(dzcdn\.net|mzstatic\.com|itunes\.apple\.com)$/', $host)) { http_response_code(404); exit; }
+    $audio = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 15]]), 0, 4 * 1024 * 1024);
+    if (!$audio) { http_response_code(502); exit; }
+    header('Content-Type: ' . (preg_match('/\.m4a(\?|$)/', $url) ? 'audio/mp4' : 'audio/mpeg'));
+    header('Cache-Control: private, max-age=3600');
+    echo $audio;
+    exit;
+}
+
+case 'share-img': {
+    $url = (string)($_GET['url'] ?? '');
+    $host = (string)parse_url($url, PHP_URL_HOST);
+    if (!preg_match('#^https://#', $url)
+        || !preg_match('/(^|\.)(ytimg\.com|mzstatic\.com|dzcdn\.net|scdn\.co|tidal\.com|lastfm\.freetls\.fastly\.net)$/', $host)) {
+        http_response_code(400); exit;
+    }
+    $img = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 10]]), 0, 4 * 1024 * 1024);
+    if (!$img) { http_response_code(502); exit; }
+    $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($img);
+    if (strpos((string)$type, 'image/') !== 0) { http_response_code(415); exit; }
+    header('Content-Type: ' . $type);
+    header('Cache-Control: private, max-age=86400');
+    echo $img;
+    exit;
+}
+
 case 'song-info': {
     $videoId = preg_replace('/[^A-Za-z0-9_-]/', '', $_GET['id'] ?? '');
     if (strlen($videoId) !== 11) jsonError('ID inválido');
@@ -771,6 +916,36 @@ case 'yt-search-batch': {
     }
     if (empty($items)) jsonResponse(['tracks' => []]);
 
+    /* ── Caché por canción (30/11): título + artista → vídeo y duración,
+       30 días en app_cache ('ytsb_<md5>'). Antes cada álbum o mix que se
+       ponía volvía a buscar TODAS sus canciones en YouTube (una página por
+       canción y otra para la duración): era lo que hacía lenta la carga de
+       álbumes y mixes en el móvil y en el PC. Una sola consulta para
+       todas; solo se busca lo que no está. */
+    require_once dirname(__DIR__) . '/cache-helpers.php';   /* cachePdo */
+    $ytsbKey = fn(array $it) => 'ytsb_' . md5(mb_strtolower(trim($it['title'])) . '|' . mb_strtolower(trim($it['artist'])));
+    $enCache = [];
+    try {
+        $cpdo = cachePdo();
+        cacheEnsureTable($cpdo);
+        $claves = array_values(array_unique(array_map($ytsbKey, $items)));
+        foreach (array_chunk($claves, 200) as $trozo) {
+            $st = $cpdo->prepare("SELECT cache_key, cache_value FROM app_cache
+                                  WHERE cache_key IN (" . implode(',', array_fill(0, count($trozo), '?')) . ")
+                                    AND (expires_at IS NULL OR expires_at > ?)");
+            $st->execute(array_merge($trozo, [time()]));
+            foreach ($st->fetchAll(PDO::FETCH_KEY_PAIR) as $k => $v) $enCache[$k] = json_decode((string)$v, true);
+        }
+    } catch (Throwable $e) { /* sin caché: se busca todo, como antes */ }
+    foreach ($items as $i => $it) {
+        $c = $enCache[$ytsbKey($it)] ?? null;
+        if (is_array($c) && !empty($c['v'])) {
+            $items[$i]['videoId'] = (string)$c['v'];
+            $items[$i]['duration'] = $items[$i]['duration'] ?: (int)($c['d'] ?? 0);
+            $items[$i]['_cache'] = true;
+        }
+    }
+
     /* ── Helper genérico de fetch paralelo con concurrencia limitada.
        Aceptamos gzip (ENCODING) para reducir tamaño de transferencia. */
     $multiFetch = function(array $urls, int $concurrent = 10) {
@@ -825,9 +1000,10 @@ case 'yt-search-batch': {
        falsos positivos típicos en imports de CSV de Spotify. */
     $searchUrls = [];
     foreach ($items as $i => $it) {
+        if (!empty($it['_cache'])) continue;   /* ya sabida (caché) */
         $searchUrls[$i] = 'https://www.youtube.com/results?search_query=' . urlencode($it['query']);
     }
-    foreach ($multiFetch($searchUrls, 10) as $i => $html) {
+    foreach (($searchUrls ? $multiFetch($searchUrls, 10) : []) as $i => $html) {
         $best = ytPickBestCandidate(ytExtractCandidates($html, 7), $items[$i]);
         if (!$best) continue;
         $items[$i]['videoId'] = $best['videoId'];
@@ -853,6 +1029,22 @@ case 'yt-search-batch': {
                 $items[$i]['duration'] = (int)$d[1];
             }
         }
+    }
+
+    /* Guarda en la caché las nuevas (de una vez). */
+    $nuevas = [];
+    foreach ($items as $it) {
+        if (empty($it['_cache']) && $it['videoId']) $nuevas[$ytsbKey($it)] = json_encode(['v' => $it['videoId'], 'd' => (int)$it['duration']]);
+    }
+    if ($nuevas) {
+        try {
+            $exp = time() + 30 * 86400;
+            $vals = []; $args = [];
+            foreach ($nuevas as $k => $v) { $vals[] = '(?, ?, ?)'; array_push($args, $k, $v, $exp); }
+            cachePdo()->prepare("INSERT INTO app_cache (cache_key, cache_value, expires_at) VALUES " . implode(',', $vals) . "
+                                 ON DUPLICATE KEY UPDATE cache_value = VALUES(cache_value), expires_at = VALUES(expires_at)")
+                ->execute($args);
+        } catch (Throwable $e) { /* best-effort */ }
     }
 
     /* Construye respuesta final solo con los que tienen videoId resuelto. */
@@ -1510,7 +1702,22 @@ case 'import-playlist': {
     /* ── A: InnerTube browse — La browseId de una playlist es "VL"+id. */
     $browseRes = $innerTubeBrowse('VL' . $playlistId);
     $diag[]    = 'innertube:' . ($browseRes['code'] ?: '?');
+    /* Nombre de la playlist (el menú "Importar" crea una playlist nueva
+       que se llama igual). Sitios donde lo pone YouTube, según versión. */
+    $plName = '';
+    $nameOf = function($d) {
+        if (!is_array($d)) return '';
+        $c = [
+            $d['metadata']['playlistMetadataRenderer']['title'] ?? null,
+            $d['microformat']['microformatDataRenderer']['title'] ?? null,
+            $d['header']['playlistHeaderRenderer']['title']['simpleText'] ?? null,
+            $d['header']['pageHeaderRenderer']['pageTitle'] ?? null,
+        ];
+        foreach ($c as $v) if (is_string($v) && trim($v) !== '') return trim($v);
+        return '';
+    };
     if (is_array($browseRes['data'])) {
+        $plName = $nameOf($browseRes['data']);
         $col = $collectVideos($browseRes['data']);
         $videos = $col['videos'];
         $cont = $col['continuation'];
@@ -1556,6 +1763,7 @@ case 'import-playlist': {
                 if ($endPos === false) continue;
                 $data = json_decode(substr($html, $pos, $endPos - $pos), true);
                 if (!$data) continue;
+                if ($plName === '') $plName = $nameOf($data);
                 $col = $collectVideos($data);
                 if (!empty($col['videos'])) {
                     $videos = $col['videos'];
@@ -1578,6 +1786,10 @@ case 'import-playlist': {
             ['User-Agent: Mozilla/5.0', 'Accept: application/atom+xml,application/xml']
         );
         $diag[] = 'rss:' . ($r['code'] ?: '?');
+        /* El primer <title> del feed es el de la playlist. */
+        if ($plName === '' && !empty($r['body']) && preg_match('#<title>([^<]+)</title>#', $r['body'], $tm)) {
+            $plName = html_entity_decode($tm[1], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        }
         if (!empty($r['body']) && preg_match_all('#<yt:videoId>([A-Za-z0-9_-]{11})</yt:videoId>.*?<title>([^<]+)</title>.*?<name>([^<]+)</name>#s', $r['body'], $mm, PREG_SET_ORDER)) {
             foreach ($mm as $row) {
                 $videos[] = [
@@ -1661,7 +1873,7 @@ case 'import-playlist': {
     /* Correcciones manuales: la playlist de YouTube importada entra con los
        títulos/artistas/links corregidos por la comunidad. */
     $tracks = _applySongOverrides($pdo, $tracks);
-    jsonResponse(['tracks' => $tracks]);
+    jsonResponse(['tracks' => $tracks, 'name' => mb_substr($plName, 0, 100)]);
 }
 
 /* ─── NOW PLAYING ──────────────────────────────────────────

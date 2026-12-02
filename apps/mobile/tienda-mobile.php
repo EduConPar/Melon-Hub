@@ -910,6 +910,7 @@ function tiendaPrevSlug(slug) {
     if ((m = /^expositor-hueco-(\d)$/.exec(slug)) && +m[1] > 3) return 'expositor-hueco-' + (m[1] - 1);
     if ((m = /^(media-[a-z]+)-(\d)$/.exec(slug)) && +m[2] > 4) return m[1] + '-' + (m[2] - 1);
     if ((m = /^(steam-(?:rare|ach)-fila)-(\d)$/.exec(slug)) && +m[2] > 2) return m[1] + '-' + (m[2] - 1);
+    if ((m = /^gal-obras-(\d)$/.exec(slug)) && +m[1] > 4) return 'gal-obras-' + (m[1] - 1);
     return null;
 }
 
@@ -961,7 +962,11 @@ var CADENAS_PERFIL = [
 })).concat([['rare', 'Logros raros de Steam'], ['ach', 'Logros de Steam']].map(function(m){
     return { slugs: ['steam-' + m[0] + '-fila-2', 'steam-' + m[0] + '-fila-3'], icono: 'steamIcon', base: 1,
              cosa: 'filas', nombre: m[1], fin: function(n){ return 'Ya tiene' + (_gift ? '' : 's') + ' las ' + n + ' filas: ' + (n * 7) + ' logros en el expositor.'; } };
-}));
+})).concat([
+    /* Obras de la Galería (expositor gratis): de 3 a 5 obras. */
+    { slugs: ['gal-obras-4', 'gal-obras-5'], icono: 'galeriaIcon', base: 3, cosa: 'obras', nombre: 'Obras de la Galería',
+      fin: function(n){ return 'Ya tiene' + (_gift ? '' : 's') + ' todos los huecos: ' + n + ' obras en ' + (_gift ? 'su' : 'tu') + ' expositor Obras de la Galería.'; } }
+]);
 function perfilPrecio(p) {
     return p + ' <img src="../../assets/img/appIcons/puntosAutismo.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;">';
 }
@@ -990,7 +995,11 @@ function perfilTarjeta(it, iconHtml) {
         '<button type="button" class="button" data-buy-id="' + it.id + '" data-price="' + it.precio + '">' + (owned ? lblOwned() : lblBuy()) + '</button>' +
     '</div>';
 }
+/* Solo dev de momento (tiendaSoloDev en catalogo.php): las mejoras de
+   Obras de la Galería. */
+var TIENDA_DEV = <?= melon_funcionesDev() ? 'true' : 'false' ?>;
 function renderPerfil(view, items) {
+    if (!TIENDA_DEV) items = items.filter(function(it){ return !/^gal-obras-\d$/.test(it.slug || ''); });
     var marcos = items.filter(function(it){ return !!it.marco; });
     var enCadena = {};
     CADENAS_PERFIL.forEach(function(c){ c.slugs.forEach(function(sl){ enCadena[sl] = true; }); });
@@ -1028,7 +1037,7 @@ function renderPerfil(view, items) {
             '</div></div>';
     }).join('');
     if (anchas) {
-        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo) y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
+        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo)' + (TIENDA_DEV ? ', más obras en Obras de la Galería (de 3 a 5)' : '') + ' y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
     }
     if (adicionales.length) {
         var iconos = { 'expositor-resena': 'bestOfTheYearIcon', 'expositor-juego-destacado': 'juegosIcon', 'expositor-playlist': 'songIcon' };
@@ -1052,6 +1061,20 @@ function renderPerfil(view, items) {
         btn.addEventListener('click', function(){ buy(parseInt(btn.dataset.buyId, 10), btn); });
     });
     renderBalance();
+}
+
+/* VISTA PREVIA (assets/php/active-interface.php; decidido así): las
+   interfaces y fuentes que no tienes llevan "Vista previa" encima de
+   Comprar. Pone la cookie melonVistaPrevia y recarga toda la carcasa,
+   que se pone esa interfaz o fuente (sin tocar la BD) y enseña la barra
+   con Comprar y Salir. Va con lo TUYO (_owned), también en modo regalo. */
+function vistaPreviaBtn(it) {
+    if (it.categoria !== 'interfaces' || !it.slug || !((it.precio|0) > 0) || _owned[it.id|0]) return '';
+    return '<button type="button" class="button" data-vista="' + (it.fuente ? 'fuente' : 'interfaz') + '.' + esc(it.slug) + '">Vista previa</button>';
+}
+function vistaPrevia(valor) {
+    document.cookie = 'melonVistaPrevia=' + encodeURIComponent(valor) + '; path=/; max-age=' + (60 * 60 * 24 * 365) + '; SameSite=Lax';
+    try { window.top.location.reload(); } catch (_) { location.reload(); }
 }
 
 function renderItems(){
@@ -1139,6 +1162,7 @@ function renderItems(){
             '</div>' +
             '<div class="tienda-card-name' + (it.fuente ? ' mh-fuente-muestra' : '') + '"' + nameStyle + '>' + esc(displayName) + '</div>' +
             '<div class="tienda-card-desc">' + esc(desc) + '</div>' +
+            vistaPreviaBtn(it) +
             '<button type="button" class="button" data-buy-id="' + it.id + '" data-price="' + it.precio + '"' + btnAttrs + '>' + btnLabel + '</button>' +
         '</div>';
     });
@@ -1151,6 +1175,9 @@ function renderItems(){
         view.innerHTML = (ifc.length ? perfilSeccion(sec[0], sec[1], ifc.join(''), 'tienda-sec-grid') : '') +
             (fts.length ? perfilSeccion('FUENTES', 'Cambian la letra de todo Melon Hub. Cada interfaz guarda la suya. Se elige en Temas, en Personalización.', fts.join(''), 'tienda-sec-grid') : '');
         cargaFuentes(items);
+        view.querySelectorAll('[data-vista]').forEach(function(btn){
+            btn.addEventListener('click', function(){ btn.disabled = true; vistaPrevia(btn.dataset.vista); });
+        });
     } else {
         cards = cards.join('');
         view.innerHTML = sec ? perfilSeccion(sec[0], sec[1], cards, 'tienda-sec-grid') : cards;
@@ -1416,6 +1443,13 @@ document.querySelectorAll('[data-view]').forEach(function(el){
         }
     });
 });
+
+/* ?cat=X (Comprar de la barra de vista previa): abre en esa pestaña. */
+function abrirPestana(cat) {
+    var t = cat && document.querySelector('.tienda-tab[data-cat="' + String(cat).replace(/[^a-z0-9_-]/gi, '') + '"]');
+    if (t) t.click();
+}
+abrirPestana((/[?&]cat=([a-z0-9_-]+)/i.exec(location.search) || [])[1]);
 
 /* ═══ DONACIONES ═══ */
 (function(){

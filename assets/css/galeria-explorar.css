@@ -1,0 +1,309 @@
+/* ──────────────────────────────────────────────
+   GALERÍA · pestaña «Explorar» (assets/js/galeria-explorar.js): muro de
+   obras publicadas, ventana de una obra y diálogo de publicar.
+   Todo con las variables del tema. 98.css pinta fijo (texto de botón
+   transparente, select blanco con flecha plateada, select:focus navy…),
+   así que donde hace falta se sobrescribe con un selector más fuerte.
+   ────────────────────────────────────────────── */
+
+/* Bisel Win98 con los colores del tema (hundido / pulsado). */
+.gx-sunken,
+#gx-grid-wrap,
+#gx-status > div,
+.gx-box,
+#gx-pub-pick {
+    box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2),
+                inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1);
+}
+
+.gx-nuevo {
+    background: var(--accent); color: var(--accent-text);
+    font-size: 9px; padding: 0 4px; margin-left: 4px; font-weight: bold;
+    text-shadow: none;
+}
+.gx-ic13 { width: 13px; height: 13px; image-rendering: pixelated; vertical-align: -2px; }
+.gx-ic14 { width: 14px; height: 14px; object-fit: contain; image-rendering: pixelated; vertical-align: middle; margin-right: 4px; }
+.gx-muted { color: var(--text-muted); }
+.gx-flex { flex: 1; }
+.gx-err { color: var(--error-text, #c00) !important; }
+
+/* ─── Sidebar ─── */
+.gx-side-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.gx-it {
+    display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+    font-size: 11px; color: var(--text); cursor: pointer;
+}
+.gx-it:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.gx-it.on { background: var(--accent); color: var(--accent-text); }
+.gx-n { margin-left: auto; color: var(--text-faint); font-size: 10px; }
+.gx-it.on .gx-n { color: var(--accent-text); }
+#gx-cats, .gx-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+#gx-cats { padding: 6px; }
+.gx-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px;
+    background: var(--btn-bg); color: var(--btn-text, var(--text)); font-size: 10px; cursor: pointer;
+    box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1),
+                inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2);
+}
+.gx-chip.on { background: var(--accent); color: var(--accent-text); }
+#gx-top { padding: 2px 0 4px; }
+.gx-top { display: flex; align-items: center; gap: 8px; padding: 3px 6px; cursor: pointer; font-size: 11px; color: var(--text); }
+.gx-top:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.gx-top b { display: block; }
+.gx-top small { color: var(--text-muted); }
+.gx-top > div { min-width: 0; }
+.gx-top b, .gx-top small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-rk { width: 12px; flex-shrink: 0; font-weight: bold; color: var(--gold, #b8860b); }
+
+/* Fotos de usuario: CUADRADAS, con su marco (marcos.css pinta el marco en
+   ::before y pone --mk-t/r/b/l, lo que sobresale en fracción del lado).
+   El margen deja ese hueco para que el marco no pise lo de al lado. */
+.gx-av {
+    --s: 20px;
+    position: relative; display: inline-block; flex-shrink: 0;
+    width: var(--s); height: var(--s); vertical-align: middle;
+    background: var(--inset-bg);
+    margin: calc(var(--mk-t, 0) * var(--s)) calc(var(--mk-r, 0) * var(--s))
+            calc(var(--mk-b, 0) * var(--s)) calc(var(--mk-l, 0) * var(--s));
+}
+.gx-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gx-av-ini {
+    width: 100%; height: 100%; display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-text);
+    font-weight: bold; font-size: calc(var(--s) * .45); text-transform: none;
+}
+
+/* ─── Panel principal ─── */
+#gx-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+#gx-toolbar { display: flex; align-items: center; gap: 4px; padding: 2px; flex-wrap: wrap; }
+#gx-seg { display: flex; margin-left: 8px; }
+#gx-seg .button { min-width: 84px; }
+#gx-toolbar .gx-muted { font-size: 11px; }
+
+/* Botón pulsado (modo elegido, favorita) con el bisel hundido del tema. */
+.button.gx-press,
+button.button.gx-press {
+    box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-1),
+                inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-2);
+    font-weight: bold;
+}
+/* Botón de acento (Publicar, Dar premio). 98.css pinta el texto con
+   text-shadow, por eso se cambia también la sombra y no solo el color. */
+button.button.gx-acc,
+.button.gx-acc {
+    background: var(--accent); color: var(--accent-text);
+    text-shadow: 0 0 var(--accent-text);
+}
+button.button.gx-acc:disabled { opacity: .55; }
+.button.gx-ic { min-width: 26px; padding: 0 6px; }
+
+/* select con los colores del tema: 98.css le pone fondo blanco, flecha
+   plateada en imagen y fondo navy al enfocar. */
+.gx-sel { position: relative; display: inline-block; }
+.gx-sel select,
+.gx-sel select:focus,
+.gx-sel select:hover {
+    -webkit-appearance: none; appearance: none;
+    height: 23px; min-width: 150px; padding: 2px 24px 2px 6px;
+    background: var(--input-bg); color: var(--input-text, var(--text));
+    border: none; border-radius: 0; font: inherit; font-size: 11px;
+    box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2),
+                inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1);
+    outline: none;
+}
+.gx-sel select option { background: var(--input-bg); color: var(--input-text, var(--text)); }
+.gx-sel::after {
+    content: "▼"; position: absolute; right: 2px; top: 2px; bottom: 2px; width: 17px;
+    display: grid; place-items: center; pointer-events: none;
+    font-size: 8px; background: var(--btn-bg); color: var(--btn-text, var(--text));
+    box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1),
+                inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2);
+}
+.gx-sel-w { display: block; }
+.gx-sel-w select, .gx-sel-w select:focus, .gx-sel-w select:hover { width: 100%; min-width: 0; }
+
+#gx-filtro { display: flex; align-items: center; gap: 8px; padding: 2px 4px; font-size: 11px; color: var(--text); }
+
+/* ─── Muro (mosaico con columnas CSS) ─── */
+#gx-grid-wrap { flex: 1; min-height: 0; overflow-y: auto; background: var(--input-bg); padding: 2px; }
+#gx-grid { columns: 230px; column-gap: 10px; padding: 8px; }
+.gx-span { column-span: all; }
+.gx-mas { display: flex; justify-content: center; padding: 6px 0 2px; }
+.gx-card {
+    break-inside: avoid; margin-bottom: 10px; padding: 3px; cursor: pointer;
+    background: var(--win-bg); color: var(--text); font-size: 11px;
+    box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1),
+                inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2);
+}
+.gx-card:hover { outline: 2px solid var(--accent); outline-offset: -1px; }
+.gx-card-img { position: relative; overflow: hidden; background: var(--inset-bg); }
+.gx-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gx-cat {
+    position: absolute; top: 6px; right: 6px; padding: 1px 5px; font-size: 9px;
+    background: rgba(0, 0, 0, .55); color: #fff; /* sobre la imagen: siempre oscuro */
+}
+.gx-card-info { padding: 6px 5px 4px; }
+.gx-t { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-by { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--text-muted); min-width: 0; }
+.gx-by > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-row {
+    display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-top: 5px;
+    border-top: 1px dotted color-mix(in srgb, var(--text) 25%, transparent);
+}
+.gx-row:has(.mp-fila:empty) .gx-tot:empty { display: none; }
+.gx-tot { margin-left: auto; color: var(--text-faint); font-size: 10px; white-space: nowrap; }
+
+#gx-status { display: flex; gap: 2px; font-size: 10px; color: var(--text); }
+#gx-status > div { padding: 3px 8px; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#gx-status > div:first-child { flex: 1; }
+#gx-status > div:empty { display: none; }
+
+/* Insignia «Publicada» en las fotos de Mi galería (Drive). */
+.gal-pub-badge {
+    position: absolute; left: 4px; bottom: 4px; z-index: 2; padding: 0 4px;
+    font-size: 9px; background: var(--accent); color: var(--accent-text);
+}
+
+/* ─── Ventana de una obra ─── */
+.window#gx-obra {
+    position: fixed; inset: 8px; z-index: 3000;
+    display: flex; flex-direction: column; margin: 0;
+    background: var(--win-bg); color: var(--text);
+}
+#gx-obra .title-bar-text { display: flex; align-items: center; min-width: 0; }
+#gx-obra .title-bar-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-obra-body { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
+#gx-obra-view {
+    flex: 1; min-width: 0; position: relative; overflow: hidden;
+    background: var(--inset-bg);
+    box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2),
+                inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1);
+}
+#gx-obra-pic { position: absolute; inset: 2px; overflow: auto; display: flex; }
+#gx-obra-pic img { margin: auto; display: block; box-shadow: 0 20px 50px rgba(0, 0, 0, .6); }
+#gx-obra-pic.gx-ajustar { overflow: hidden; padding: 16px 52px 44px; }
+#gx-obra-pic.gx-ajustar img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.button.gx-nav {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 30px; min-width: 30px; height: 44px; padding: 0; font-weight: bold; font-size: 14px;
+}
+.gx-nav-l { left: 12px; }
+.gx-nav-r { right: 12px; }
+.gx-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 2px; }
+.gx-zoom .button { min-width: 26px; padding: 0 6px; }
+#gx-obra-idx { position: absolute; right: 12px; bottom: 14px; color: var(--text-faint); font-size: 10px; }
+
+#gx-obra-panel {
+    width: 440px; flex-shrink: 0; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--text);
+}
+#gx-obra-panel .muted { color: var(--text-muted); display: block; }
+#gx-obra-panel .faint { color: var(--text-faint); }
+.gx-box { background: var(--input-bg); color: var(--text); padding: 10px; }
+.gx-box h4 { margin: 0 0 8px; font-size: 11px; display: flex; justify-content: space-between; }
+.gx-autor { display: flex; align-items: center; gap: 12px; }
+.gx-autor > div { min-width: 0; }
+.gx-autor b { font-size: 13px; display: block; }
+.gx-autor #gx-ver-perfil { margin-left: auto; }
+.gx-oro { display: block; color: var(--gold, #b8860b); }
+.gx-ttl { font-size: 17px; line-height: 1.2; margin: 0 0 4px; color: var(--text); }
+.gx-desc { margin: 6px 0 8px; color: var(--text-muted); line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; }
+.gx-tags { margin-top: 8px; }
+.gx-oc {
+    display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px; background: var(--win-bg);
+    box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1),
+                inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2);
+}
+.gx-oc img, .gx-oc-ph { width: 30px; height: 30px; object-fit: cover; flex-shrink: 0; display: grid; place-items: center; font-size: 18px; }
+.gx-oc-link { cursor: pointer; }
+.gx-oc-link:hover { outline: 1px dotted var(--text); outline-offset: -3px; }
+.gx-acts { display: flex; gap: 4px; }
+.gx-acts .button { min-height: 28px; }
+.gx-acts #gx-dar { flex: 1; }
+.gx-acts .gx-ic { min-width: 36px; }
+.gx-prem-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.gx-prem-p {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px;
+    background: var(--win-bg); font-size: 9px; text-align: center; line-height: 1.15;
+    box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1),
+                inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2);
+}
+.gx-prem-p .mp-svg { width: 28px; height: 28px; }
+.gx-prem-p b { font-size: 12px; }
+.gx-prem-p.gx-zero { opacity: .4; }
+.gx-quienes { margin-top: 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-muted); font-size: 10px; }
+.gx-com { display: flex; flex-direction: column; gap: 10px; }
+.gx-com h4 { margin: 0; }
+.gx-com-lista { display: flex; flex-direction: column; gap: 10px; }
+.gx-c { display: flex; gap: 9px; align-items: flex-start; }
+.gx-c > div { min-width: 0; flex: 1; }
+.gx-c b { margin-right: 4px; }
+.gx-c small { color: var(--text-faint); }
+.gx-c p { margin: 2px 0 0; line-height: 1.4; word-wrap: break-word; }
+.gx-c-x { float: right; cursor: pointer; color: var(--text-faint); padding: 0 2px; }
+.gx-c-x:hover { color: var(--error-text, #c00); }
+.gx-awg {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; padding: 1px 6px 1px 3px;
+    font-size: 10px; color: var(--gold, #b8860b);
+    background: color-mix(in srgb, var(--gold, #b8860b) 20%, transparent);
+}
+.gx-awg .mp-svg { width: 14px; height: 14px; }
+.gx-cin { display: flex; gap: 4px; }
+.gx-cin input { flex: 1; min-width: 0; }
+
+/* Menú ⋯ de la obra: mismo aspecto que el menú contextual de Mi galería. */
+#gx-menu {
+    position: fixed; z-index: 6000; min-width: 180px; padding: 2px 0;
+    background: var(--btn-bg); color: var(--text); font-size: 11px;
+    border-top: 2px solid var(--bezel-light-1); border-left: 2px solid var(--bezel-light-1);
+    border-right: 2px solid var(--bezel-dark-2); border-bottom: 2px solid var(--bezel-dark-2);
+    box-shadow: 2px 2px 5px rgba(0, 0, 0, .35);
+}
+
+/* ─── Diálogos (Publicar, Confirmar) ─── */
+.window.gx-dlg {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 4000; flex-direction: column; margin: 0;
+    max-width: calc(100vw - 20px); max-height: calc(100vh - 20px);
+    background: var(--win-bg); color: var(--text);
+}
+.gx-dlg .window-body { padding: 12px; overflow-y: auto; font-size: 11px; color: var(--text); margin: 0; }
+.window#gx-pub { width: 520px; }
+.window#gx-confirmar { width: 340px; }
+.gx-dlg input[type="text"], .gx-dlg textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 11px; }
+.gx-dlg textarea { resize: vertical; min-height: 46px; }
+.gx-dlg .field-row { margin-top: 6px; color: var(--text); }
+.gx-lbl { display: block; margin: 10px 0 4px; font-weight: bold; color: var(--text); }
+.gx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gx-rad { gap: 16px; }
+.gx-footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+#gx-pub-st { min-height: 14px; margin: 8px 0 0; color: var(--text-muted); }
+
+#gx-pub-pick { display: flex; gap: 6px; padding: 6px; background: var(--input-bg); overflow-x: auto; min-height: 80px; }
+.gx-th { width: 66px; height: 66px; flex-shrink: 0; position: relative; cursor: pointer; background: var(--inset-bg); }
+.gx-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gx-th.gx-elegida { outline: 3px solid var(--accent); outline-offset: -1px; }
+.gx-th.gx-elegida::after {
+    content: "✓"; position: absolute; right: -5px; top: -6px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-size: 10px;
+}
+.gx-th-pub { cursor: default; opacity: .55; }
+.gx-pub { position: absolute; left: 2px; bottom: 2px; padding: 0 3px; font-size: 8px; background: rgba(0, 0, 0, .6); color: #fff; }
+.gx-pick-msg { margin: auto; text-align: center; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+/* Kawaii pinta todos los botones planos con !important (fondo, color y
+   sin bisel), y así no se veía el modo elegido ni los botones de acento.
+   --button-blue solo existe en Kawaii: en el resto de temas queda el
+   fondo normal del botón y el bisel hundido de arriba. */
+#gx-panel .button.gx-press,
+#gx-obra .button.gx-press { background-color: var(--button-blue, var(--btn-bg)) !important; }
+#gx-panel .button.gx-acc,
+#gx-obra .button.gx-acc,
+#gx-pub .button.gx-acc {
+    background: var(--accent) !important; color: var(--accent-text) !important;
+    text-shadow: 0 0 var(--accent-text);
+}
+
+/* Usuarios que abren su perfil al pulsarlos (galeria-explorar.js, verPerfil). */
+#gx-panel [data-perfil], #gx-obra [data-perfil], #gal-sidebar .gx-top { cursor: pointer; }
+.gx-by[data-perfil]:hover > span:last-child, #gx-obra b[data-perfil]:hover { text-decoration: underline; }

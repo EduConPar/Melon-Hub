@@ -4,7 +4,8 @@
    ──────────────────────────────────────────────────────────────────────
    Intenta abrir la app y, si no está instalada, sigue en la web sin
    preguntar:
-     - PC: melonhub://<tipo>/<valor>?n=<código>&s=<web>. La app avisa a
+     - PC: melonhub://<tipo>/<valor>?n=<código>&s=<web> (melonhub-dev://
+       desde melonhubdev: es el de la app Melon Hub Dev). La app avisa a
        assets/link-ack.php con el código nada más recibirlo; con ese aviso
        la página se queda en "Se ha abierto en la app". Sin aviso: si la
        ventana ni se ha movido en 6 s no hay app; si salió el "¿Abrir
@@ -40,8 +41,16 @@ if (isset($_GET['invitar'])) {
 }
 
 $link = null;
-foreach (['perfil', 'cancion', 'album', 'playlist', 'escuchar', 'torneo', 'reto', 'tv'] as $tipo) {
-    if (isset($_GET[$tipo])) { $link = melonParseLink($tipo, (string)$_GET[$tipo]); break; }
+foreach (['perfil', 'cancion', 'album', 'playlist', 'mix', 'escuchar', 'torneo', 'reto', 'tv'] as $tipo) {
+    if (isset($_GET[$tipo])) {
+        $v = (string)$_GET[$tipo];
+        /* Canción desde un segundo (&t=, "Empezar en" de Compartir). */
+        if ($tipo === 'cancion' && isset($_GET['t']) && preg_match('/^[0-9]{1,5}$/', (string)$_GET['t']) && (int)$_GET['t'] > 0) {
+            $v .= '@' . (int)$_GET['t'];
+        }
+        $link = melonParseLink($tipo, $v);
+        break;
+    }
 }
 if ($link === null) {
     header('Location: index.php');
@@ -53,9 +62,17 @@ if (isset($_GET['web'])) {
     exit;
 }
 [$tipo, $valor] = explode(':', $link, 2);
+/* El segundo de inicio va aparte (?t=): las apps de antes de la 0.3.12 /
+   APK 1.11 no lo entienden dentro del valor y así abren igual la canción. */
+$desde = '';
+if ($tipo === 'cancion' && strpos($valor, '@') !== false) {
+    [$valor, $desde] = explode('@', $valor, 2);
+}
+require_once __DIR__ . '/assets/dev-build.php';   /* MELON_DEV_BUILD: la app de dev (Android y PC) */
 $nonce  = bin2hex(random_bytes(12));
-$appUrl = 'melonhub://' . $tipo . '/' . rawurlencode($valor)
-        . '?n=' . $nonce . '&s=' . rawurlencode($_SERVER['HTTP_HOST'] ?? '');
+$appUrl = ((defined('MELON_DEV_BUILD') && MELON_DEV_BUILD) ? 'melonhub-dev' : 'melonhub') . '://' . $tipo . '/' . rawurlencode($valor)
+        . '?n=' . $nonce . '&s=' . rawurlencode($_SERVER['HTTP_HOST'] ?? '')
+        . ($desde !== '' ? '&t=' . $desde : '');
 require_once __DIR__ . '/assets/php/active-interface.php';
 
 /* Vista previa (Open Graph). */
@@ -123,11 +140,12 @@ $og = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); 
     if (window.melonDesktop || /Electron\//.test(ua) || /iPhone|iPad|iPod/.test(ua)) return web();
 
     if (/Android/i.test(ua)) {
-        /* torneo y reto: las apps de Android de antes no los conocen (se
-           abrirían sin hacer nada). Mientras, a la web del móvil. */
-        if (<?= json_encode(in_array($tipo, ['torneo', 'reto'], true)) ?>) return web();
-        var p = appUrl.slice('melonhub://'.length);
-        location.href = 'intent://' + p + '#Intent;scheme=melonhub;package=es.melonhub.MelonHub;' +
+        /* torneo, reto y mix: las apps de Android de antes no los conocen
+           (se abrirían sin hacer nada). Mientras, a la web del móvil. */
+        if (<?= json_encode(in_array($tipo, ['torneo', 'reto', 'mix'], true)) ?>) return web();
+        var p = appUrl.slice(appUrl.indexOf('://') + 3);
+        /* Desde melonhubdev, la app de dev (otro paquete desde el 30/11). */
+        location.href = 'intent://' + p + '#Intent;scheme=melonhub;package=<?= (defined('MELON_DEV_BUILD') && MELON_DEV_BUILD) ? 'es.melonhub.MelonHub.dev' : 'es.melonhub.MelonHub' ?>;' +
             'S.browser_fallback_url=' + encodeURIComponent(webAbs) + ';end';
         /* Si Chrome no deja abrir la app sin tocar nada, a la web igual. */
         setTimeout(function () { if (!document.hidden) web(); }, 2500);

@@ -23,6 +23,7 @@
    POST  ?action=save-showcases        { showcases: [{type, config}] }
    GET   ?action=game-catalog&q=…[&cat=movies|series|books]
    GET   ?action=my-playlists          (Playlist destacada)
+   GET   ?action=my-gallery-works      (expositores de la Galería)
    GET   ?action=steam-game-match&title=…   (Juego destacado)
    GET   ?action=my-screenshots
    POST  ?action=gallery-screenshots   { items: [{ driveId, caption, game }] }
@@ -2512,6 +2513,12 @@ case 'my-playlists': {
     jsonResponse(['ok' => true, 'playlists' => pf2_myPlaylists($pdo, pf_uid($pdo, $userKey))]);
 }
 
+/* Mis obras publicadas en la Galería (Obras de la Galería y Obra destacada). */
+case 'my-gallery-works': {
+    require_once __DIR__ . '/perfil2.php';
+    jsonResponse(['ok' => true, 'obras' => pf2_myGalleryWorks($pdo, pf_uid($pdo, $userKey))]);
+}
+
 /* Juego destacado: el juego de mi Steam que corresponde a un título del
    catálogo (para elegir sus logros). */
 case 'steam-game-match': {
@@ -2898,7 +2905,7 @@ case 'melon-reviews': {
                    i.spotify_album_id AS spotifyAlbumId,
                    r.stars AS stars, r.comment AS comment, i.runtime AS runtime,
                    UNIX_TIMESTAMP(COALESCE(r.reviewed_at, i.created_at)) AS reviewedAt,
-                   u.user_key AS userKey, u.label AS userLabel
+                   u.user_key AS userKey, u.label AS userLabel, r.user_id AS reviewerId
             FROM list_item_reviews r
             JOIN list_items i ON r.item_id = i.id
             JOIN usuarios u ON r.user_id = u.id
@@ -2946,8 +2953,36 @@ case 'melon-reviews': {
             'stars'      => $stars,
             'comment'    => (string)($r['comment'] ?? ''),
             'reviewedAt' => $rAt,
+            /* Premios de la reseña (reseña = item + autor): itemId + user
+               bastan para darle uno (assets/galeria/api.php premiar). */
+            'itemId'     => (int)$r['itemId'],
+            '_clave'     => (int)$r['itemId'] . ':' . (int)$r['reviewerId'],
         ];
     }
+
+    /* Premios de todas las reseñas de la lista, en dos consultas
+       (assets/galeria/premios.php). */
+    /* SOLO DEV hasta lanzar la Galería con comunidad: fuera, sin premios
+       (y sin crear sus tablas en main). */
+    require_once dirname(__DIR__) . '/php/modo-dev.php';
+    $premiosRes = $misPremios = [];
+    if (melon_funcionesDev($pdo, $userKey)) {
+        require_once dirname(__DIR__) . '/galeria/premios.php';
+        premios_esquema($pdo);
+        $claves = [];
+        foreach ($groups as $g) foreach ($g['reviews'] as $rv) $claves[] = $rv['_clave'];
+        $premiosRes = premios_resumen($pdo, 'resena', $claves);
+        $misPremios = premios_mios($pdo, (int)pf_uid($pdo, $userKey), 'resena', $claves);
+    }
+    foreach ($groups as &$g) {
+        foreach ($g['reviews'] as &$rv) {
+            $rv['premios']    = (object)($premiosRes[$rv['_clave']] ?? []);
+            $rv['misPremios'] = $misPremios[$rv['_clave']] ?? [];
+            unset($rv['_clave']);
+        }
+        unset($rv);
+    }
+    unset($g);
 
     /* Series: nº de capítulos + nº de temporadas + duración total
        (compartidos) por título. */

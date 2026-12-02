@@ -9,6 +9,7 @@
      - álbum: nombre, artista y nº de canciones, portada;
      - perfil: nombre, bio, foto de perfil;
      - playlist: nombre, de quién y nº de canciones, su imagen;
+     - mix: nombre, de quién y nº de canciones, su imagen;
      - escuchar: "Escucha con <nombre>", foto de perfil;
      - torneo / reto de ajedrez: nombre, ritmo, plazas / apuesta.
    Todo con try/catch: si algo falla, sale la tarjeta genérica.
@@ -132,6 +133,24 @@ function melonLinkPreview(PDO $pdo, string $tipo, string $valor, string $base): 
                 $s = melonSongInfo($pdo, (string)$vids[0], false);
                 $p['image'] = $s['cover'] ?: 'https://i.ytimg.com/vi/' . $s['videoId'] . '/hqdefault.jpg';
             }
+            $p['type'] = 'music.playlist';
+            break;
+        }
+        case 'mix': {
+            /* Copia guardada al compartirlo (api.php share-mix). */
+            $st = $pdo->prepare("SELECT m.data, COALESCE(NULLIF(u.label,''), u.username) AS label
+                                 FROM music_shared_mixes m JOIN usuarios u ON u.id = m.user_id WHERE m.code = ?");
+            $st->execute([$valor]);
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+            $mix = $r ? json_decode($r['data'], true) : null;
+            if (!$mix || empty($mix['nombre'])) break;
+            $n = count($mix['tracks'] ?? []);
+            $p['title'] = $mix['nombre'];
+            $p['description'] = 'Mix de ' . $r['label'] . ' · ' . $n . ($n === 1 ? ' canción' : ' canciones');
+            $vid = '';
+            foreach ($mix['tracks'] ?? [] as $t) if (!empty($t['videoId'])) { $vid = $t['videoId']; break; }
+            if (!empty($mix['imagen'])) $p['image'] = $mix['imagen'];
+            elseif ($vid !== '') $p['image'] = 'https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg';
             $p['type'] = 'music.playlist';
             break;
         }

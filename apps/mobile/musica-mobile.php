@@ -6,8 +6,8 @@
    - GET /assets/music/api.php?action=get-playlists → playlists con tracks
    - YouTube IFrame API para reproducir por videoId
    - Mini-player sticky abajo (track actual + play/pause + prev/next)
-   Sin editor de playlists, sin import Spotify/Tidal — esas son features
-   complejas que viven en el reproductor de escritorio.
+   Importar (Spotify con exportify, YouTube, Tidal) como en el PC: ver
+   "IMPORTAR PLAYLIST" más abajo.
    ────────────────────────────────────────────────────────────────────── */
 require_once dirname(__DIR__, 2) . '/assets/mobile-detect.php';
 setLongSessionCookie();
@@ -44,6 +44,31 @@ $resolveAvatar = function($label) {
     return '';
 };
 $userImg = $resolveAvatar($userLabel);
+/* Programa beta (notas/beta.md): la portada nueva de Playlists (mixes,
+   tendencias…) y el visor de álbum nuevo solo para los suscritos. Esta
+   página va en un iframe: lee la suscripción ella misma. Sin BD, no beta. */
+require_once dirname(__DIR__, 2) . '/assets/php/beta.php';
+$esBeta = melon_esBeta(null, $userKey);
+/* Horas escuchadas (bajo "N playlists" en la cabecera), contadas como la
+   medalla del perfil (pf2_stats): lo escuchado de verdad y 3 min si una
+   escucha no trae duración. null si no hay BD: sale "playlists".
+   SOLO BETA de momento (revamp de playlists): sin beta, "playlists". */
+$horasEscuchadas = null;
+if ($esBeta) try {
+    $_pdoMu = melon_pdo();
+    if ($_pdoMu) {
+        $_st = $_pdoMu->prepare("SELECT id FROM usuarios WHERE user_key = ? OR CONCAT('user', id) = ? LIMIT 1");
+        $_st->execute([$userKey, $userKey]);
+        $_uid = (int)$_st->fetchColumn();
+        if ($_uid) {
+            $_st = $_pdoMu->prepare("SELECT COALESCE(SUM(IF(duration_s > 0, duration_s, 180)), 0) FROM music_plays WHERE user_id = ?");
+            $_st->execute([$_uid]);
+            $horasEscuchadas = intdiv((int)$_st->fetchColumn(), 3600);
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[musica-mobile] horas: ' . $e->getMessage());
+}
 
 /* Lista de TODOS los usuarios con sus avatares resueltos — la usa el
    frontend para pintar avatares de colaboradores y de "added by".
@@ -87,7 +112,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
 }
 ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="<?= $esBeta ? 'mh-beta' : '' ?>">
 <head>
     <meta charset="UTF-8">
     <!-- PWA GUARD: fuera de standalone → fuera de la app. -->
@@ -125,6 +150,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <script>try{if(localStorage.getItem('lcd-filter')!=='0'){var c=document.documentElement.classList;c.add('lcd-filter-on');if(window.top===window)c.add('lcd-filter-top');}}catch(e){}</script>
     <script src="../../assets/js/icon-pack.js"></script>
     <script src="../../assets/js/melon-links.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-links.js') ?>"></script>
+    <script src="../../assets/js/melon-share.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-share.js') ?>"></script>
     <?php require_once dirname(__DIR__, 2) . "/assets/php/active-interface.php"; emitInterfaceCss("../../"); ?>
     <script src="../../assets/js/interface-loader.js?v=fs1"></script>
     <link rel="stylesheet" href="../../assets/css/themes.css">
@@ -249,6 +275,11 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             display: flex;
             align-items: center;
         }
+        /* Con marco de perfil, el margen va en el contenedor del marco
+           (.mh-marco-av): si lo lleva la foto, el contenedor queda 4 px
+           más ancho que ella y el marco no se ajusta (hueco a los lados). */
+        .mu-track-addedby .mh-marco-av { margin: 0 2px; }
+        .mu-track-addedby .mh-marco-av > .mu-track-addedby-av { margin: 0; }
         .mu-track-addedby-av {
             width: 22px; height: 22px;
             object-fit: cover;
@@ -1479,6 +1510,23 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             max-height: 40vh;
             overflow-y: auto;
         }
+        /* Importar de Spotify (como el diálogo del PC, reproductor.css .sp-*) */
+        .mu-sp-paso { display: flex; gap: 8px; margin: 0 0 10px; color: var(--text); line-height: 1.4; font-size: 12px; }
+        .mu-sp-paso > div { flex: 1; min-width: 0; }
+        .mu-sp-n { flex-shrink: 0; width: 18px; height: 18px; line-height: 18px; text-align: center; font-weight: bold;
+                   background: var(--accent); color: var(--accent-text); }
+        .mu-sp-file { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+        .mu-sp-file input[type="text"] { flex: 1; min-width: 0; }
+        .mu-sp-sub { flex-shrink: 0; font-size: 10px; color: var(--text-muted); }
+        .mu-sp-file .button { min-width: 0; padding: 0 8px; min-height: 26px; }
+        .mu-sp-warn { background: color-mix(in srgb, var(--accent) 14%, var(--win-bg)); color: var(--text);
+                      border: 1px solid var(--accent); padding: 6px 8px; margin: 0 0 8px; font-size: 11px; line-height: 1.5;
+                      box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-1),
+                                  inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-2); }
+        .mu-imp-barra { height: 16px; padding: 3px; box-sizing: border-box; background: var(--input-bg);
+                        box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2),
+                                    inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1); }
+        .mu-imp-fill { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
         .mu-modal-list-item {
             display: flex;
             align-items: center;
@@ -1579,6 +1627,143 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             height: 1px;
             opacity: 0;
         }
+        /* ════ BETA (MU_BETA) — visor de álbum "ficha Win98" (opción B de
+           electron/.e2e/album-movil/) ════
+           Portada de 120 px a la izquierda con tipo, nombre, artista,
+           año · canciones · duración y nota; barra con ▶ Reproducir y las
+           acciones; lista hundida con cabecera de columnas, filas de dos
+           líneas alternas y la que suena entera con el acento. Sin
+           "‹ Volver": se cierra con la X como las demás ventanas. */
+        #mu-album-fullview:not(.mu-av2) .mu-av2-solo { display: none !important; }
+        #mu-album-fullview:not(.mu-av2) .mu-album-listwrap { display: contents; }
+        .mu-av2 .mu-album-header {
+            gap: 10px; padding: 8px; align-items: stretch;
+            background: var(--surface-deep, var(--win-bg));
+            box-shadow: inset 1px 1px var(--bezel-dark-2, grey), inset -1px -1px var(--bezel-light-1, #fff);
+        }
+        .mu-av2 .mu-album-cover {
+            width: 120px; height: 120px; border: none;
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff);
+        }
+        .mu-av2 .mu-album-info { gap: 3px; }
+        .mu-album-tipo { font-size: 10px; letter-spacing: 1px; font-weight: bold; color: var(--text-faint, #888); }
+        .mu-av2 .mu-album-name { font-size: 22px; line-height: 1.1; white-space: normal;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .mu-av2 .mu-album-artist { font-size: 13px; font-weight: bold; color: var(--accent-deep, var(--accent)); }
+        .mu-album-meta { font-size: 11px; color: var(--text-faint, #888); }
+        .mu-album-nota:empty { display: none; }
+        .mu-av2 .mu-album-nota .mu-sr-rating { margin: 0; }
+        .mu-av2 .mu-album-actions { gap: 4px; }
+        .mu-av2 .mu-album-actions .button { flex: 0 0 auto; min-height: 32px; padding: 0 8px; }
+        .mu-av2 .mu-album-actions .play-album { flex: 1 1 auto; font-weight: bold; font-size: 12px; }
+        .mu-av2 .mu-album-footer { display: none; }
+        .mu-album-pie2 { flex-shrink: 0; }
+        /* Visor beta = ventana como la de Música (mh-window): el fondo de
+           alrededor, el del escritorio (como Buscar y Artista). */
+        #mu-album-fullview.mu-av2 { background: var(--desktop-bg, var(--win-bg, silver)); }
+        #mu-album-fullview.mu-av2 > .mh-window { flex: 1; min-height: 0; height: auto; }
+        .mu-av2 .mu-album-body { padding: 0; }
+        .mu-av2 .title-bar-text img { width: 16px !important; height: 16px !important; }
+        .mu-av2 .mu-album-listwrap {
+            flex: 1; min-height: 0; display: flex; flex-direction: column;
+            background: var(--input-bg, #fff); padding: 2px;
+            box-shadow: inset -1px -1px var(--bezel-light-1, #fff), inset 1px 1px var(--bezel-dark-2, grey),
+                        inset -2px -2px var(--bezel-light-2, #dfdfdf), inset 2px 2px var(--bezel-dark-1, #0a0a0a);
+        }
+        .mu-av2 .mu-album-tracks { border: none; box-shadow: none; background: transparent; }
+        .mu-album-cab {
+            flex-shrink: 0; display: flex; gap: 10px; padding: 3px 10px; font-size: 11px;
+            color: var(--btn-text, var(--text)); background: var(--btn-bg, var(--win-bg));
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff);
+        }
+        .mu-album-cab span:nth-child(1) { width: 26px; text-align: right; }
+        .mu-album-cab span:nth-child(2) { flex: 1; }
+        .mu-av2 .mu-album-track { padding: 7px 10px; min-height: 48px; border-bottom: none; color: var(--input-text, var(--text)); }
+        .mu-av2 .mu-album-track:nth-child(odd) { background: color-mix(in srgb, var(--text-faint, #888) 9%, transparent); }
+        .mu-av2 .mu-album-track:active,
+        .mu-av2 .mu-album-track.long-pressing { background: color-mix(in srgb, var(--accent, #1db954) 30%, transparent); }
+        .mu-av2 .mu-album-track.is-playing { background: var(--accent); }
+        .mu-av2 .mu-album-track.is-playing .mu-album-track-title,
+        .mu-av2 .mu-album-track.is-playing .mu-av2-a,
+        .mu-av2 .mu-album-track.is-playing .mu-album-track-dur { color: var(--accent-text); }
+        .mu-av2 .mu-album-track.is-pending { opacity: .55; }
+        .mu-av2-thumb { width: 40px; height: 40px; flex: 0 0 40px; object-fit: cover; background: var(--surface-deep, var(--win-bg));
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff); }
+        .mu-av2-thumb-ph { display: flex; align-items: center; justify-content: center; color: var(--text-faint, #888); font-size: 16px; }
+        .mu-av2 .mu-album-track { gap: 8px; }
+        .mu-av2-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mu-av2-a { font-size: 11px; color: var(--text-faint, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mu-av2 .mu-album-track-dur { width: auto; }
+        /* Ecualizador en lugar del número en la que suena. */
+        .mu-eq { display: none; align-items: flex-end; gap: 2px; height: 12px; }
+        .mu-eq i { width: 3px; background: var(--accent-text); height: 40%; animation: mu-eq .9s ease-in-out infinite alternate; }
+        .mu-eq i:nth-child(2) { height: 100%; animation-delay: -.3s; }
+        .mu-eq i:nth-child(3) { height: 65%; animation-delay: -.6s; }
+        @keyframes mu-eq { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+        .mu-eq i { transform-origin: bottom; }
+        .mu-av2 .mu-album-track.is-playing .mu-eq { display: inline-flex; }
+        .mu-av2 .mu-album-track.is-playing .mu-num-n { display: none; }
+
+        /* ════ BETA — portada de Playlists (maqueta movil-completo de
+           electron/.e2e/playlists-revamp/, mismo orden que el escritorio) ════ */
+        html.mh-beta .mu-filter-bar.mpt-oculto { display: none; }
+        .mpt-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 2px 0 8px; }
+        .mpt-quick {
+            position: relative; display: flex; align-items: center; gap: 6px; height: 44px; overflow: hidden;
+            background: var(--btn-bg, var(--win-bg)); color: var(--btn-text, var(--text)); font-size: 11px; cursor: pointer;
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff),
+                        inset -2px -2px var(--bezel-dark-2, grey), inset 2px 2px var(--bezel-light-2, #dfdfdf);
+        }
+        .mpt-quick img, .mpt-quick .mpt-vacia { width: 44px; height: 44px; flex: 0 0 44px; object-fit: cover; }
+        .mpt-quick b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mpt-qplay {
+            flex: 0 0 24px; height: 24px; margin-right: 6px; border-radius: 50%;
+            background: var(--accent); color: var(--accent-text);
+            display: flex; align-items: center; justify-content: center; font-size: 10px;
+        }
+        .mpt-vacia { display: flex; align-items: center; justify-content: center; background: var(--surface-deep, var(--win-bg)); color: var(--text-faint); font-size: 18px; }
+        .mpt-sec { margin-bottom: 8px; }
+        .mpt-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 0 4px; }
+        .mpt-titulo { font-size: 14px; font-weight: bold; color: var(--text); }
+        .mpt-titulo .beta-tag { margin-left: 6px; }
+        .mpt-more { font-size: 11px; color: var(--text-faint); text-decoration: underline; cursor: pointer; padding: 4px 2px; }
+        .mpt-msg { font-size: 12px; color: var(--text-faint); padding: 6px 2px; }
+        .mpt-row { display: grid; grid-auto-flow: column; grid-auto-columns: 128px; gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+        .mpt-row::-webkit-scrollbar { display: none; }
+        .mpt-row.mpt-row--art { grid-auto-columns: 92px; }
+        .mpt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+        .mpt-card { display: flex; flex-direction: column; min-width: 0; cursor: pointer; }
+        .mpt-cover {
+            position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: var(--surface-deep, var(--win-bg));
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff);
+        }
+        .mpt-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .mpt-cover.mpt-redonda, .mpt-cover.mpt-redonda img { border-radius: 50%; }
+        .mpt-cover .mpt-vacia { width: 100%; height: 100%; font-size: 26px; }
+        .mpt-band { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 5px 4px; font-size: 11px; line-height: 1.15;
+            background: var(--accent); color: var(--accent-text); }
+        .mpt-band b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mpt-name { font-size: 11px; font-weight: bold; color: var(--text); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mpt-sub { font-size: 10px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mpt-card--art .mpt-name { text-align: center; }
+        .mpt-trend { margin: 4px 0 10px; padding: 6px; background: var(--surface-deep, var(--win-bg));
+            box-shadow: inset 1px 1px var(--bezel-dark-2, grey), inset -1px -1px var(--bezel-light-1, #fff); }
+        .mpt-trend-head { font-size: 15px; font-weight: bold; color: var(--text); margin: 0 2px 4px; }
+        .mpt-songs { background: var(--input-bg, #fff); color: var(--input-text, var(--text)); padding: 2px; margin-bottom: 6px;
+            box-shadow: inset -1px -1px var(--bezel-light-1, #fff), inset 1px 1px var(--bezel-dark-2, grey); }
+        .mpt-song { display: flex; align-items: center; gap: 8px; padding: 5px 6px; cursor: pointer; }
+        .mpt-song:active { background: color-mix(in srgb, var(--accent, #1db954) 22%, transparent); }
+        .mpt-num { width: 16px; flex: 0 0 16px; text-align: right; font-size: 11px; color: var(--text-faint); }
+        .mpt-song img { width: 36px; height: 36px; flex: 0 0 36px; object-fit: cover; background: var(--surface-deep, var(--win-bg)); }
+        .mpt-song-tx { flex: 1; min-width: 0; }
+        .mpt-song-t { font-size: 12px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mpt-song-a, .mpt-song-n { font-size: 10px; color: var(--text-faint); }
+        .mpt-song-a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mpt-song-n { flex: 0 0 auto; }
+        .mpt-volver { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; }
+        .mpt-volver .button { min-height: 28px; }
+        .mpt-card.long-pressing, .mpt-quick.long-pressing { opacity: .7; }
+
     </style>
 </head>
 <body class="mh-body <?= htmlspecialchars($activeThemeClass) ?>">
@@ -1609,7 +1794,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             </div>
             <div>
                 <div class="mh-userbar-clock" id="mu-pl-count">—</div>
-                <div class="mh-userbar-date">playlists</div>
+                <div class="mh-userbar-date"><?= $horasEscuchadas === null ? 'playlists' : number_format($horasEscuchadas, 0, ',', '.') . ' h escuchadas' ?></div>
             </div>
         </div>
 
@@ -1621,7 +1806,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         </div>
 
         <!-- Filtro: busca entre las canciones de las playlists. -->
-        <div class="mu-filter-bar">
+        <div class="mu-filter-bar<?= $esBeta ? ' mpt-oculto' : '' ?>"><?php /* beta: la portada no lleva filtro */ ?>
             <input type="text" id="mu-pl-filter" autocomplete="off"
                    placeholder="Filtrar canciones de las playlists…">
         </div>
@@ -1793,6 +1978,18 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
 var EMBEDDED = (function(){ try { return window.parent !== window; } catch (_) { return false; } })();
 var SHELL    = EMBEDDED ? window.parent.MuShell : null;
 
+/* Portada beta: dentro de un "Ver todo" la barra de abajo pone "‹ Volver"
+   y vuelve a la portada (_mptVolverFn, lo pone mptPie). Va antes que el
+   "‹ Menú" de siempre (registrado antes, en captura) y sin shell también. */
+document.addEventListener('click', function(e){
+    if (!_mptVolverFn) return;
+    var link = e.target && e.target.closest && e.target.closest('#musicaWindow .mh-statusbar a');
+    if (!link) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    _mptVolverFn();
+}, true);
+
 /* Ocultamos el mini-player local + el iframe YT local cuando estamos
    embebidos: el shell ya muestra su propio mini-player y mantiene la
    reproducción. */
@@ -1825,6 +2022,10 @@ if (EMBEDDED) {
         var d = ev.data || {};
         if (d.type !== 'mushell:track' || !d.track || !d.track.videoId) return;
         findAndHighlight(d.track.videoId, d.plName);
+        /* El visor (álbum, mix, playlist) marca lo que suena de verdad:
+           findAndHighlight solo lo encuentra si está en una playlist. */
+        _muSonando = d.track;
+        if (typeof _muHighlightAlbumPlayingRow === 'function') _muHighlightAlbumPlayingRow();
     });
 }
 
@@ -1858,11 +2059,14 @@ var ME_KEY    = <?= json_encode($userKey) ?>;
 var ME_LABEL  = <?= json_encode($userLabel) ?>;
 var PLAYLISTS = [];        /* respuesta del API */
 var MU_FILTER = '';        /* texto del filtro de canciones de las playlists */
+var MU_BETA   = <?= $esBeta ? 'true' : 'false' ?>;   /* portada nueva + visor de álbum B */
+var _mptVolverFn = null;   /* "‹ Volver" de la barra de abajo en un Ver todo (null = "‹ Menú") */
 var USERS     = <?= json_encode($usersForJs, JSON_UNESCAPED_SLASHES) ?>;
                             /* todos los usuarios con sus avatares resueltos
                                (server-side, no fetch) para pintar collabs y
                                "added by" al instante. */
 var CUR_PL_IDX = -1;       /* índice de la playlist actualmente reproduciéndose */
+var _muSonando = null;     /* la que suena según el shell (mushell:track); null = QUEUE[CUR_IDX] */
 var QUEUE     = [];        /* tracks de la playlist en reproducción */
 var CUR_IDX   = -1;        /* índice del track actual en QUEUE */
 var YT_PLAYER = null;      /* instancia YT.Player (no llamarla YT — choca con window.YT) */
@@ -1949,6 +2153,7 @@ function loadPlaylists() {
             document.getElementById('mu-pl-count').textContent =
                 PLAYLISTS.length + ' playlist' + (PLAYLISTS.length === 1 ? '' : 's');
             renderPlaylists();
+            if (typeof muRefrescarPlaylistView === 'function') muRefrescarPlaylistView();
             /* Re-aplica la clase .open a las playlists que ya lo estaban
                antes del repaint (matching por pl.id, no por índice — el
                orden puede cambiar al añadir una nueva playlist). */
@@ -1986,8 +2191,21 @@ function restoreHighlightFromShell() {
 
 function renderPlaylists() {
     var listEl = document.getElementById('mu-list');
+    /* Beta: la portada nueva (muPtPortada) en lugar de la lista; la lista
+       de siempre solo al abrir una playlist ({ idx }) o "Ver todo"
+       ({ todas }), con ◄ Volver arriba. */
+    var vista = MU_BETA ? MU_PT_VISTA : null;
+    if (vista && vista.idx != null && !PLAYLISTS[vista.idx]) vista = MU_PT_VISTA = null;
+    if (MU_BETA && !vista) { muPtPortada(listEl.scrollTop); return; }
+    var fb = document.querySelector('.mu-filter-bar');
+    if (fb && vista) fb.classList.toggle('mpt-oculto', !vista.todas);
+    /* Se vuelve con la barra de abajo ("‹ Volver", mptPie). */
+    if (vista) mptPie(muPtVolver);
+    var volverHtml = vista
+        ? '<div class="mpt-volver"><span class="mpt-titulo">' + esc(vista.todas ? 'Tus playlists' : PLAYLISTS[vista.idx].name) + '</span></div>'
+        : '';
     if (!PLAYLISTS.length) {
-        listEl.innerHTML = '<div class="mh-empty"><span class="mh-empty-icon"><img src="../../assets/img/appIcons/musicaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin:0 4px 0 0;"></span>No tienes playlists todavía</div>';
+        listEl.innerHTML = volverHtml + '<div class="mh-empty"><span class="mh-empty-icon"><img src="../../assets/img/appIcons/musicaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin:0 4px 0 0;"></span>No tienes playlists todavía</div>';
         return;
     }
     /* Filtro: oculta canciones que no coinciden por título/artista. El
@@ -1999,6 +2217,7 @@ function renderPlaylists() {
     var anyShown = false;
     var html = '';
     PLAYLISTS.forEach(function(pl, i){
+        if (vista && vista.idx != null && i !== vista.idx) return;
         var tracks = pl.tracks || [];
         /* Pre-filtra los índices de tracks que coinciden. */
         var matchIdx = [];
@@ -2058,7 +2277,7 @@ function renderPlaylists() {
                                 '<polygon points="6 4 20 12 6 20"/>' +
                             '</svg>' +
                           '</button>';
-        html += '<div class="mu-playlist' + (filtering ? ' open' : '') + '" data-pl-idx="' + i + '">' +
+        html += '<div class="mu-playlist' + ((filtering || (vista && vista.idx != null)) ? ' open' : '') + '" data-pl-idx="' + i + '">' +
                   '<div class="mu-pl-head">' +
                     '<div class="mu-pl-info">' +
                       '<div class="mu-pl-name">' + esc(pl.name) + '</div>' +
@@ -2112,7 +2331,7 @@ function renderPlaylists() {
     if (filtering && !anyShown) {
         html = '<div class="mu-filter-empty">No hay canciones que coincidan con "' + esc(q) + '".</div>';
     }
-    listEl.innerHTML = html;
+    listEl.innerHTML = volverHtml + html;
 }
 
 /* ─── Long-press handler (delegado) ───────────────────────────────
@@ -2146,6 +2365,9 @@ function _lpCancel() {
    debe disparar el long-press. Centralizado para no duplicar la lógica
    entre touchstart y mousedown. */
 function _lpResolve(target) {
+    /* Tarjetas de la portada beta (mptToque con long-press). */
+    var mpt = target.closest('.mpt-lp');
+    if (mpt && mpt._mptLp) return { el: mpt, cb: mpt._mptLp };
     var headEl = target.closest('.mu-pl-head');
     if (headEl) {
         var pl = headEl.parentElement;
@@ -2211,6 +2433,7 @@ listEl.addEventListener('click', function(e){
     /* Si acabamos de disparar long-press, ignora el click sintético
        que viene con el touchend para no togglear la playlist. */
     if (_lpFired) { _lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
+    if (e.target.closest('[data-mpt-volver]')) { muPtVolver(); return; }
     /* Botón ▶ del header — antes que el toggle del head para que el
        tap NO abra/cierre la playlist accidentalmente. */
     var playBtn = e.target.closest('.mu-pl-play');
@@ -2755,25 +2978,96 @@ function muEngancharMas(root) {
     });
 }
 
-/* ─── MENÚ DE LA CANCIÓN ACTUAL (long-press en el vinilo) ────────────
-   Mantener pulsado el vinilo del reproductor grande abre el mismo menú
-   de opciones que el long-press de una canción en la lista, incluida
-   la opción "Corregir". Actúa sobre el track en reproducción. */
-function muOpenNowPlayingMenu() {
-    if (CUR_IDX < 0 || !QUEUE[CUR_IDX]) return;
-    var tr = QUEUE[CUR_IDX];
-    var items = [
-        { act: 'fixAlbum', label: MU_FIX_ICON + 'Corregir' },
-        { act: 'addPl',    label: '📋 Añadir' }
-    ];
-    if (tr.videoId && muCanQueue()) items.unshift({ act: 'queue', label: 'Añadir a la cola' });
-    if (tr.videoId) items.push({ act: 'link', label: '🔗 Copiar enlace', mas: true });
+/* ─── MENÚS DE MANTENER PULSADO (unificados 1/12) ────────────────────
+   Todos llevan lo mismo: Añadir a la cola · 📋 Añadir a una playlist ·
+   Corregir (solo canciones) · 🎧 Escuchar juntos (solo el vinilo) · lo
+   propio de cada uno (Quitar, Renombrar…) · "…" con 🔗 Copiar enlace y
+   ➕ Añadir a mi perfil (solo canciones y álbumes). En el móvil no hay
+   Descargar. */
+
+/* Busca en YouTube (yt-search-batch) una canción que no trae videoId
+   (las de los álbumes de iTunes/Deezer, las nuevas de los mixes) y la
+   deja en el propio objeto. Promise → la canción con videoId, o null. */
+function muResolverCancion(t) {
+    if (!t) return Promise.resolve(null);
+    if (t.videoId) return Promise.resolve(t);
+    return apiPost('yt-search-batch', { tracks: [{ title: t.title || '', artist: t.artist || '', duration: t.duration || 0 }] })
+        .then(function(r){
+            var found = (r.ok && r.data && r.data.tracks) || [];
+            var hit = found.find(function(x){
+                return x && x.title && x.title.toLowerCase() === (t.title || '').toLowerCase();
+            }) || found[0];
+            if (!hit || !hit.videoId) { muAlert('No se encontró "' + (t.title || 'la canción') + '" en YouTube.'); return null; }
+            t.videoId = hit.videoId;
+            t.duration = t.duration || hit.duration || 0;
+            return t;
+        });
+}
+
+/* Varias canciones a la cola (álbum, playlist, mix): las que no tienen
+   videoId se buscan juntas en YouTube, en su orden. */
+function muEnqueueVarias(tracks, artistaDef) {
+    if (!muCanQueue()) return;
+    var lista = (tracks || []).map(function(t){
+        return { videoId: t.videoId || null, title: t.title || '', artist: t.artist || artistaDef || '', duration: t.duration || 0 };
+    }).filter(function(t){ return t.videoId || t.title; });
+    if (!lista.length) return;
+    var falta = lista.filter(function(t){ return !t.videoId; });
+    var listo = !falta.length ? Promise.resolve() :
+        apiPost('yt-search-batch', { tracks: falta }).then(function(r){
+            var found = (r.ok && r.data && r.data.tracks) || [];
+            var porClave = {};
+            found.forEach(function(x){ if (x) porClave[((x.title || '') + '|' + (x.artist || '')).toLowerCase()] = x; });
+            falta.forEach(function(t, i){
+                var hit = found.length === falta.length ? found[i] : porClave[(t.title + '|' + t.artist).toLowerCase()];
+                if (hit && hit.videoId) { t.videoId = hit.videoId; t.duration = t.duration || hit.duration || 0; }
+            });
+        });
+    listo.then(function(){
+        var ok = lista.filter(function(t){ return t.videoId; });
+        if (!ok.length) { muAlert('No se encontraron las canciones en YouTube.'); return; }
+        ok.forEach(function(t){ SHELL.enqueue(t); });
+        if (window.melonAviso) window.melonAviso(ok.length === 1 ? 'Añadida a la cola' : ok.length + ' canciones añadidas a la cola');
+    });
+}
+
+/* Menú de una canción. tr puede venir sin videoId (canción de un álbum o
+   de un mix): se busca al elegir una opción que lo necesita.
+   opts.quitar:   función → "Quitar de la playlist" (canciones de tus playlists).
+   opts.escuchar: true → "🎧 Escuchar juntos" (solo el vinilo). */
+/* "🔗 Compartir…" (assets/js/melon-share.js). Si es la que suena en la
+   carcasa (mobile.php), con "Empezar en" el segundo por el que va. */
+function muCompartirCancion(tr) {
+    if (!tr || !tr.videoId || !window.melonCompartirCancion) return;
+    var desde = null, dur = tr.duration || 0;
+    try {
+        var sh = window.parent && window.parent !== window ? window.parent.MuShell : null;
+        var st = sh && sh.getState ? sh.getState() : null;
+        if (st && st.track && st.track.videoId === tr.videoId && sh.getTiempo) {
+            var t = sh.getTiempo();
+            desde = t.pos; dur = t.dur || dur;
+        }
+    } catch (_) {}
+    window.melonCompartirCancion(tr, { desde: desde, duracion: dur, movil: true });
+}
+
+function muMenuCancion(tr, opts) {
+    if (!tr) return;
+    opts = opts || {};
+    var items = [];
+    if (muCanQueue()) items.push({ act: 'queue', label: 'Añadir a la cola' });
+    items.push({ act: 'addPl', label: '📋 Añadir a una playlist' });
+    items.push({ act: 'fixAlbum', label: MU_FIX_ICON + 'Corregir' });
+    var lt = opts.escuchar ? muEscucharJuntos() : null;
+    if (lt) items.push({ act: 'lt', label: '🎧 ' + lt.label });
+    if (opts.quitar) items.push({ act: 'remove', label: '<img src="../../assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">Quitar de la playlist', danger: true });
+    if (window.melonCompartirCancion) items.push({ act: 'link', label: '🔗 Compartir…', mas: true });
+    items.push({ act: 'addProfile', label: '➕ Añadir a mi perfil', mas: true });
     var bodyHtml = '<p class="modal-msg" style="margin:0 0 6px;color:var(--text-faint, #666);">' +
                      esc(tr.title || tr.videoId || 'Canción') +
                      (tr.artist ? ' — ' + esc(tr.artist) : '') +
-                   '</p>' + muListaHtml(items);
-    bodyHtml += '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>';
-
+                   '</p>' + muListaHtml(items) +
+                   '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>';
     var m = muOpenModal({ title: 'Opciones', body: bodyHtml });
     muEngancharMas(m.body);
     m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
@@ -2781,12 +3075,42 @@ function muOpenNowPlayingMenu() {
         el.addEventListener('click', function(){
             var act = el.dataset.act;
             m.close();
-            if (act === 'queue')    muEnqueue(tr);
-            if (act === 'fixAlbum') muReportWrongAlbum(tr);
-            if (act === 'addPl')    muOpenAddCurrentToPlaylist(tr);
-            if (act === 'link' && window.melonCopyLink) window.melonCopyLink('cancion', tr.videoId);
+            if (act === 'lt')     { lt.abrir(); return; }
+            if (act === 'remove') { opts.quitar(); return; }
+            /* Compartir: el panel se abre en el mismo toque si ya hay
+               videoId (melon-share.js); si no, tras buscarla. */
+            if (act === 'link' && tr.videoId) { muCompartirCancion(tr); return; }
+            muResolverCancion(tr).then(function(t){
+                if (!t) return;
+                if (act === 'queue')      muEnqueue(t);
+                if (act === 'addPl')      muOpenAddCurrentToPlaylist(t);
+                if (act === 'fixAlbum')   muReportWrongAlbum(t);
+                if (act === 'link')       muCompartirCancion(t);
+                if (act === 'addProfile') muAddSongToProfile(t);
+            });
         });
     });
+}
+
+/* "Escuchar juntos" vive en la carcasa (mobile.php: ltOpenModal y
+   LT_ROLE). Sin carcasa no sale. */
+function muEscucharJuntos() {
+    var w = EMBEDDED ? window.parent : null;
+    if (!w || typeof w.ltOpenModal !== 'function') return null;
+    var rol = typeof w.LT_ROLE !== 'undefined' ? w.LT_ROLE : null;
+    return {
+        label: rol === 'host' ? 'Invitar a más usuarios…' : (rol === 'guest' ? 'Ver sesión actual' : 'Escuchar juntos…'),
+        abrir: function(){ w.ltOpenModal(); }
+    };
+}
+
+/* ─── MENÚ DE LA CANCIÓN ACTUAL (long-press en el vinilo) ────────────
+   Vinilo del reproductor grande de esta página (sin carcasa; en la app
+   el vinilo es el de mobile.php, openVinylMenu, con las mismas
+   opciones). */
+function muOpenNowPlayingMenu() {
+    if (CUR_IDX < 0 || !QUEUE[CUR_IDX]) return;
+    muMenuCancion(QUEUE[CUR_IDX], { escuchar: true });
 }
 
 /* Gesto long-press sobre el vinilo del reproductor grande. Implementación
@@ -2982,7 +3306,9 @@ function playFromPlaylist(pi, ti) {
     if (!pl) return;
     QUEUE = (pl.tracks || []).slice();
     CUR_IDX = ti;
+    _muSonando = null;
     CUR_PL_IDX = pi;
+    muRecordRecent('playlist', pl.id, pl.name, pl.image || '', '');
     /* Highlight visual del track activo — también cuando estamos
        embebidos en el shell (antes solo lo hacía playCurrent que no
        corre en modo embed). Selector con pl-idx + tr-idx para no
@@ -3325,23 +3651,26 @@ document.getElementById('mu-btn-new-pl').addEventListener('click', function(){
     });
 });
 
-/* ─── MENÚ CONTEXTUAL DE PLAYLIST (⋮) ────────────────────────── */
+/* ─── MENÚ CONTEXTUAL DE PLAYLIST (⋮) ──────────────────────────
+   El menú común (sin Corregir ni Añadir a mi perfil) + lo de la
+   playlist: tuya → Renombrar, Colaboradores, Eliminar; de otra persona
+   (colaboras) → Abandonar. */
 function muOpenPlaylistMenu(idx) {
     var pl = PLAYLISTS[idx];
     if (!pl) return;
     var isOwn = !pl.sharedFrom;
-    var items = [
-        { act: 'add',       label: '➕ Añadir canción' },
-        { act: 'edit',      label: '<img src="../../assets/img/appIcons/drawingIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin:0 4px 0 0;">️ Renombrar' }
-    ];
-    /* Enlace para compartir (cualquiera con sesión puede verla y copiarla). */
-    if (/^\d+$/.test(String(pl.id))) items.push({ act: 'link', label: '🔗 Copiar enlace', mas: true });
+    var items = [];
+    if (muCanQueue()) items.push({ act: 'queue', label: 'Añadir a la cola' });
+    items.push({ act: 'addPl', label: '📋 Añadir a una playlist' });
     if (isOwn) {
+        items.push({ act: 'edit',   label: '<img src="../../assets/img/appIcons/drawingIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin:0 4px 0 0;">️ Renombrar' });
         items.push({ act: 'collab', label: '<img src="../../assets/img/appIcons/profileIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin:0 4px 0 0;"> Colaboradores' });
         items.push({ act: 'delete', label: '<img src="../../assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">Eliminar playlist', danger: true });
     } else {
         items.push({ act: 'leave',  label: '🚪 Abandonar (dejar de colaborar)', danger: true });
     }
+    /* Enlace para compartir (cualquiera con sesión puede verla y copiarla). */
+    if (window.melonCopyLink && /^\d+$/.test(String(pl.id))) items.push({ act: 'link', label: '🔗 Copiar enlace', mas: true });
     var bodyHtml = muListaHtml(items);
     bodyHtml += '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>';
 
@@ -3352,10 +3681,11 @@ function muOpenPlaylistMenu(idx) {
         el.addEventListener('click', function(){
             var act = el.dataset.act;
             m.close();
-            if (act === 'add')    muOpenAddTrack(idx);
+            if (act === 'queue')  muEnqueueVarias(pl.tracks);
+            if (act === 'addPl')  muAddAlbumToPlaylist({ name: pl.name, tracks: pl.tracks || [] });
             if (act === 'edit')   muOpenEditPlaylist(idx);
             if (act === 'collab') muOpenCollabs(idx);
-            if (act === 'link' && window.melonCopyLink) window.melonCopyLink('playlist', String(pl.id));
+            if (act === 'link')   window.melonCopyLink('playlist', String(pl.id));
             if (act === 'delete') muConfirm('¿Eliminar "' + pl.name + '"? Esta acción no se puede deshacer.', function(){ muDeletePlaylist(idx); });
             if (act === 'leave')  muConfirm('¿Dejar de colaborar en "' + pl.name + '"?', function(){ muLeavePlaylist(idx); });
         });
@@ -3398,47 +3728,17 @@ var MU_FIX_ICON =
         'style="width:15px;height:15px;object-fit:contain;image-rendering:pixelated;vertical-align:-3px;margin-right:6px;">';
 
 /* ─── MENÚ CONTEXTUAL DE TRACK (long-press) ────────────────────
-   Opciones: añadir la canción a la lista de música del perfil del
-   usuario, o quitarla de la playlist actual. */
+   Canción de una de tus playlists: el menú común + Quitar. */
 function muOpenTrackMenu(pi, ti) {
     var pl = PLAYLISTS[pi];
     if (!pl) return;
     var tr = (pl.tracks || [])[ti];
     if (!tr) return;
-    var items = [
-        { act: 'addPl',      label: '📋 Añadir' },
-        { act: 'fixAlbum',   label: MU_FIX_ICON + 'Corregir' },
-        { act: 'link',       label: '🔗 Copiar enlace', mas: true },
-        { act: 'addProfile', label: '➕ Añadir a mi perfil', mas: true },
-        { act: 'remove',     label: '<img src="../../assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">Quitar de la playlist', danger: true }
-    ];
-    if (tr.videoId && muCanQueue()) items.unshift({ act: 'queue', label: 'Añadir a la cola' });
-    var bodyHtml = '<p class="modal-msg" style="margin:0 0 6px;color:var(--text-faint, #666);">' +
-                     esc(tr.title || tr.videoId || 'Canción') +
-                     (tr.artist ? ' — ' + esc(tr.artist) : '') +
-                   '</p>';
-    bodyHtml += muListaHtml(items);
-    bodyHtml += '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>';
-
-    var m = muOpenModal({ title: 'Opciones', body: bodyHtml });
-    muEngancharMas(m.body);
-    m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
-    m.body.querySelectorAll('.mu-modal-list-item').forEach(function(el){
-        el.addEventListener('click', function(){
-            var act = el.dataset.act;
-            m.close();
-            if (act === 'queue')      muEnqueue(tr);
-            if (act === 'addProfile') addTrackToProfile(pi, ti);
-            if (act === 'addPl')      muOpenAddCurrentToPlaylist(tr);
-            if (act === 'fixAlbum')   muReportWrongAlbum(tr);
-            if (act === 'link' && tr.videoId && window.melonCopyLink) window.melonCopyLink('cancion', tr.videoId);
-            if (act === 'remove') {
-                muConfirm('¿Quitar "' + (tr.title || 'esta canción') + '" de la playlist?', function(){
-                    removeTrackFromPlaylist(pi, ti);
-                });
-            }
+    muMenuCancion(tr, { quitar: function(){
+        muConfirm('¿Quitar "' + (tr.title || 'esta canción') + '" de la playlist?', function(){
+            removeTrackFromPlaylist(pi, ti);
         });
-    });
+    } });
 }
 
 /* ─── CORREGIR CANCIÓN (móvil) ──────────────────────────────────────
@@ -3662,14 +3962,17 @@ function buildReviewsMap() {
 }
 /* Carga la música del perfil al arrancar — corre en paralelo a las
    playlists y dispara un re-render si éstas ya están pintadas. */
+var _muPerfilT = 0;   /* cuándo se leyó MY_PROFILE_MUSIC del servidor */
 function loadProfileMusic() {
     return profileApiGet('get-lists').then(function(res){
         if (!res.ok) return;
         var lists = res.data || {};
         MY_PROFILE_MUSIC = (Array.isArray(lists.music) ? lists.music : [])
             .filter(function(m){ return m && !m.sharedFrom; });
+        _muPerfilT = Date.now();
         buildReviewsMap();
-        if (PLAYLISTS.length) renderPlaylists();
+        /* La portada beta no enseña reseñas: no hace falta repintarla. */
+        if (PLAYLISTS.length && !(MU_BETA && !MU_PT_VISTA)) renderPlaylists();
     });
 }
 /* Guarda la lista de música y refresca el cache local con la respuesta
@@ -3679,15 +3982,23 @@ function saveProfileMusic(music, onSuccess) {
         if (!r.ok) { muAlert((r.data && r.data.error) || 'Error guardando en tu perfil'); return; }
         var fresh = (r.data && Array.isArray(r.data.items)) ? r.data.items : music;
         MY_PROFILE_MUSIC = fresh.filter(function(m){ return m && !m.sharedFrom; });
+        _muPerfilT = Date.now();
         buildReviewsMap();
-        if (PLAYLISTS.length) renderPlaylists();
+        if (PLAYLISTS.length && !(MU_BETA && !MU_PT_VISTA)) renderPlaylists();
         onSuccess && onSuccess(MY_PROFILE_MUSIC);
     });
 }
 /* Aplica una reseña a la canción del perfil con id `musicId`. Si
    newReview es null borra la reseña existente. */
 function saveReviewToProfile(musicId, newReview, onSuccess) {
-    profileApiGet('get-lists').then(function(res){
+    /* Si la música del perfil se acaba de leer o guardar (lo normal: la
+       reseña va justo después de añadir), se usa esa y se ahorra una
+       llamada; si no, se vuelve a pedir por si cambió en otro sitio. */
+    var reciente = Date.now() - _muPerfilT < 30000 && MY_PROFILE_MUSIC.length;
+    (reciente
+        ? Promise.resolve({ ok: true, data: { music: JSON.parse(JSON.stringify(MY_PROFILE_MUSIC)) } })
+        : profileApiGet('get-lists')
+    ).then(function(res){
         if (!res.ok) { muAlert((res.data && res.data.error) || 'Error obteniendo el perfil'); return; }
         var lists = res.data || {};
         var music = (Array.isArray(lists.music) ? lists.music : [])
@@ -3700,10 +4011,9 @@ function saveReviewToProfile(musicId, newReview, onSuccess) {
     });
 }
 
-function addTrackToProfile(pi, ti) {
-    var pl = PLAYLISTS[pi];
-    if (!pl) return;
-    var tr = (pl.tracks || [])[ti];
+/* Añade una canción (con videoId) a la música del perfil y ofrece
+   reseñarla. La usan todos los menús de canción (muMenuCancion). */
+function muAddSongToProfile(tr) {
     if (!tr) return;
     profileApiGet('get-lists').then(function(res){
         if (!res.ok) { muAlert((res.data && res.data.error) || 'Error obteniendo el perfil'); return; }
@@ -3946,14 +4256,22 @@ function muOpenAddTrack(idx) {
     });
 }
 
-/* ─── IMPORTAR PLAYLIST ───────────────────────────────────────────
-   Primero un selector: Spotify (CSV de exportify.net) o Tidal/YouTube
-   (URL). Cada opción abre su modal específico — Spotify no expone
-   playlists públicas vía URL, así que su única vía es CSV. */
+/* ─── IMPORTAR PLAYLIST (1/12/2026, como el PC) ──────────────────
+   Selector De Spotify / De YouTube / De Tidal, como el menú "Importar"
+   de reproductor.php. Los tres crean una playlist NUEVA con el nombre de
+   la original y la abren (varias de Spotify a la vez → la lista y un
+   aviso).
+   - Spotify: no hay forma de leer sus playlists sin una app de Spotify
+     (ya no las dan sin Premium), así que va con exportify.net: paso 1
+     abrirlo (fuera de la app), paso 2 elegir lo descargado: uno o varios
+     .csv o el .zip de "Export All". Una fila por playlist con el nombre
+     editable (sale del archivo) y se importan en cola.
+   - YouTube / Tidal: enlace de la playlist; el nombre lo da la API. */
 document.getElementById('mu-btn-import').addEventListener('click', function(){
     var items = [
-        { act: 'spotify', icon: '🟢', label: 'Spotify',          sub: 'Sube un CSV de exportify.net' },
-        { act: 'url',     icon: '🔗', label: 'Tidal / YouTube',  sub: 'Pega la URL de la playlist' }
+        { act: 'spotify', icon: '🟢', label: 'De Spotify', sub: 'Con exportify.net (una o todas tus playlists)' },
+        { act: 'youtube', icon: '🔗', label: 'De YouTube', sub: 'Pega el enlace de la playlist' },
+        { act: 'tidal',   icon: '🔗', label: 'De Tidal',   sub: 'Pega el enlace de la playlist' }
     ];
     var bodyHtml = '<p class="modal-msg">¿De dónde quieres importar?</p>';
     bodyHtml += '<div class="mu-modal-list">';
@@ -3976,31 +4294,78 @@ document.getElementById('mu-btn-import').addEventListener('click', function(){
             var act = el.dataset.act;
             m.close();
             if (act === 'spotify') muOpenImportSpotify();
-            if (act === 'url')     muOpenImportUrl();
+            else muOpenImportUrl(act);
         });
     });
 });
 
-/* Crea una playlist nueva con los tracks ya resueltos. Helper compartido
-   entre los dos flujos de import. */
-function muCreateImportedPlaylist(name, tracks, onDone) {
-    tracks.forEach(function(t){ t.addedBy = ME_LABEL; });
-    apiPost('save-playlist-item', { id: 'pl_' + Date.now(), name: name, tracks: tracks }).then(function(res){
-        if (!res.ok) { muAlert((res.data && res.data.error) || 'Error al guardar'); onDone && onDone(false); return; }
-        loadPlaylists();
-        onDone && onDone(true);
+/* Guarda una playlist nueva con lo importado y devuelve (promesa) su id
+   del servidor. */
+function muCrearPlaylistImportada(name, tracks) {
+    tracks = tracks.map(function(t){ return Object.assign({}, t, { addedBy: ME_LABEL }); });
+    return apiPost('save-playlist-item', { id: 'pl_' + Date.now(), name: (name || '').trim() || 'Playlist importada', tracks: tracks })
+        .then(function(res){
+            if (!res.ok || (res.data && res.data.error)) throw new Error((res.data && res.data.error) || 'Error al guardar');
+            return res.data && res.data.id;
+        });
+}
+/* Recarga la lista y abre la playlist con ese id (como "+ Nueva playlist"). */
+function muAbrirImportada(id) {
+    return loadPlaylists().then(function(){
+        for (var i = 0; i < PLAYLISTS.length; i++) {
+            if (String(PLAYLISTS[i].id) === String(id)) { muOpenPlaylistView(i); return; }
+        }
     });
 }
+/* Busca [{title,artist,duration}] en YouTube por lotes de 10. ui: { fill,
+   text, wrap }; parar(): true para cortar (modal cerrado). */
+function muResolverEnYouTube(tracks, ui, parar) {
+    var BATCH = 10, total = tracks.length, results = [];
+    ui.wrap.style.display = 'block';
+    ui.fill.style.width = '0%';
+    ui.text.textContent = '0 encontradas · ' + total + ' restantes';
+    function lote(offset) {
+        if (parar() || offset >= total) return Promise.resolve(results);
+        return apiPost('yt-search-batch', { tracks: tracks.slice(offset, offset + BATCH) }).then(function(r){
+            if (!r.ok) throw new Error((r.data && r.data.error) || 'Error en la búsqueda');
+            (r.data.tracks || []).forEach(function(t){ if (t && t.videoId) results.push(t); });
+            var hecho = Math.min(offset + BATCH, total);
+            ui.fill.style.width = Math.round(hecho / total * 100) + '%';
+            ui.text.textContent = results.length + ' encontradas · ' + (total - hecho) + ' restantes';
+            return lote(offset + BATCH);
+        });
+    }
+    return lote(0);
+}
+var MU_IMPORT_PROGRESO =
+    '<div class="mu-imp-prog" style="display:none;margin-top:8px;">' +
+        '<div class="mu-imp-barra"><span class="mu-imp-fill"></span></div>' +
+        '<div class="mu-imp-text" style="font-size:11px;margin-top:3px;text-align:center;color:var(--text, #000);"></div>' +
+    '</div>';
+function muImportUi(body) {
+    return { wrap: body.querySelector('.mu-imp-prog'), fill: body.querySelector('.mu-imp-fill'), text: body.querySelector('.mu-imp-text') };
+}
+/* Fuera de la app (exportify): en la de Android, navegar la ventana de
+   arriba hace que Capacitor la abra en el navegador sin tocar la página
+   (window.open la cargaba dentro del WebView). */
+function muAbrirFuera(url) {
+    var cap = null;
+    try { cap = window.top.Capacitor; } catch (_) {}
+    if (cap && cap.nativePromise) { try { window.top.location.href = url; return; } catch (_) {} }
+    window.open(url, '_blank', 'noopener');
+}
 
-/* Importar desde Tidal o YouTube por URL. */
-function muOpenImportUrl() {
+/* Importar de YouTube o de Tidal por enlace. */
+function muOpenImportUrl(src) {
+    var tidal = src === 'tidal';
     var m = muOpenModal({
-        title: 'Importar de Tidal / YouTube',
+        title: tidal ? 'Importar de Tidal' : 'Importar de YouTube',
         body:
-            '<p class="modal-msg">Pega la URL de una playlist de YouTube o Tidal.</p>' +
-            '<label for="im-url">URL</label>' +
+            '<p class="modal-msg">Pega el enlace de una playlist de ' + (tidal ? 'Tidal' : 'YouTube') + '. Se creará una playlist nueva con su nombre.</p>' +
+            '<label for="im-url">Enlace</label>' +
             '<input type="url" id="im-url" placeholder="https://..." autofocus>' +
-            '<div id="im-status"></div>' +
+            '<div id="im-status" style="font-size:11px;margin-top:6px;"></div>' +
+            MU_IMPORT_PROGRESO +
             '<div class="modal-actions">' +
                 '<button class="button" data-act="cancel" type="button">Cancelar</button>' +
                 '<button class="button default" data-act="ok" type="button">Importar</button>' +
@@ -4009,164 +4374,244 @@ function muOpenImportUrl() {
     var inputEl  = m.body.querySelector('#im-url');
     var statusEl = m.body.querySelector('#im-status');
     var btnOk    = m.body.querySelector('[data-act="ok"]');
+    var ui = muImportUi(m.body);
+    var cerrado = false;
+    var cerrar = m.close;
+    m.close = function(){ cerrado = true; cerrar(); };
+    m.el.querySelector('.title-bar-controls button').addEventListener('click', function(){ cerrado = true; });
     m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+    function error(msg) {
+        statusEl.style.color = 'var(--error-text, #c00)';
+        statusEl.textContent = msg;
+        btnOk.disabled = false;
+        ui.wrap.style.display = 'none';
+    }
 
     btnOk.addEventListener('click', function(){
         var url = (inputEl.value || '').trim();
         if (!url) return;
+        statusEl.style.color = '';
+        if (tidal && !/tidal\.com\/(?:browse\/)?playlist\/[0-9a-f-]{8,}/i.test(url)) { error('Enlace no reconocido: tiene que ser una playlist de Tidal.'); return; }
         btnOk.disabled = true;
-        var src = /tidal\.com/.test(url) ? 'tidal' : 'youtube';
-        statusEl.innerHTML = '<div class="modal-loading">Importando…</div>';
-
-        function done(success) {
-            if (success) m.close();
-            else btnOk.disabled = false;
-        }
-        function resolveBatch(tracks, plName) {
-            statusEl.innerHTML = '<div class="modal-loading">Buscando ' + tracks.length + ' canciones en YouTube…</div>';
-            apiPost('yt-search-batch', { tracks: tracks }).then(function(r){
-                if (!r.ok) { statusEl.innerHTML = '<div class="modal-err">' + esc(r.data.error || 'Error en búsqueda') + '</div>'; btnOk.disabled = false; return; }
-                muCreateImportedPlaylist(plName, r.data.tracks || [], done);
+        statusEl.textContent = tidal ? 'Leyendo playlist de Tidal…' : 'Importando…';
+        var paso = tidal
+            ? apiPost('tidal-playlist', { url: url }).then(function(r){
+                if (!r.ok || r.data.error) throw new Error((r.data && r.data.error) || 'Error con Tidal');
+                var tracks = r.data.tracks || [];
+                if (!tracks.length) throw new Error('La playlist no tiene canciones.');
+                statusEl.textContent = '';
+                return muResolverEnYouTube(tracks, ui, function(){ return cerrado; }).then(function(res){
+                    if (!res.length) throw new Error('No se encontraron vídeos en YouTube.');
+                    return { name: r.data.name || 'Playlist de Tidal', tracks: res };
+                });
+            })
+            : apiPost('import-playlist', { url: url }).then(function(r){
+                if (!r.ok || r.data.error) throw new Error((r.data && r.data.error) || 'Error con YouTube');
+                /* import-playlist ya devuelve los vídeos. */
+                if (!(r.data.tracks || []).length) throw new Error('La playlist no tiene canciones.');
+                return { name: r.data.name || 'Playlist de YouTube', tracks: r.data.tracks };
             });
-        }
-        if (src === 'tidal') {
-            apiPost('tidal-playlist', { url: url }).then(function(r){
-                if (!r.ok) { statusEl.innerHTML = '<div class="modal-err">' + esc(r.data.error || 'Error con Tidal') + '</div>'; btnOk.disabled = false; return; }
-                resolveBatch(r.data.tracks || [], r.data.name || 'Importada de Tidal');
+        paso.then(function(pl){
+            if (cerrado) return;
+            ui.text.textContent = 'Creando la playlist…';
+            return muCrearPlaylistImportada(pl.name, pl.tracks).then(function(id){
+                m.close();
+                return muAbrirImportada(id);
             });
-        } else {
-            apiPost('import-playlist', { url: url }).then(function(r){
-                if (!r.ok) { statusEl.innerHTML = '<div class="modal-err">' + esc(r.data.error || 'Error con YouTube') + '</div>'; btnOk.disabled = false; return; }
-                /* import-playlist ya devuelve videoIds resueltos. */
-                var tracks = (r.data.tracks || []).map(function(t){ t.addedBy = ME_LABEL; return t; });
-                muCreateImportedPlaylist('Importada de YouTube', tracks, done);
-            });
-        }
+        }).catch(function(e){ if (!cerrado) error('Error: ' + e.message); });
     });
 }
 
-/* Importar desde Spotify vía CSV de exportify.net. Replica el flujo del
-   escritorio: el CSV trae (title, artist) y resolvemos a videoIds de
-   YouTube con yt-search-batch (por lotes de 10 con barra de progreso). */
+/* ── Spotify: archivos de exportify (mismo formato y lector que el PC) ──
+   CSV: columnas por nombre; "" dentro de un campo es una comilla; los
+   artistas van separados por ";". El nombre sale del archivo (exportify
+   cambia los espacios por "_"). */
+function muParseExportifyCSV(raw) {
+    function parseLine(line) {
+        var cols = [], cur = '', inQ = false;
+        for (var i = 0; i < line.length; i++) {
+            var c = line[i];
+            if (c === '"') {
+                if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+                else inQ = !inQ;
+            }
+            else if (c === ',' && !inQ) { cols.push(cur); cur = ''; }
+            else { cur += c; }
+        }
+        cols.push(cur);
+        return cols;
+    }
+    var lines  = raw.replace(/^﻿/, '').replace(/\r/g, '').split('\n');
+    var header = parseLine(lines[0]);
+    var tiIdx  = header.indexOf('Track Name');
+    var arIdx  = header.indexOf('Artist Name(s)');
+    var duIdx  = header.indexOf('Duration (ms)');
+    if (tiIdx === -1) return [];
+    var tracks = [];
+    for (var i = 1; i < lines.length; i++) {
+        if (!lines[i].trim()) continue;
+        var cols   = parseLine(lines[i]);
+        var title  = (cols[tiIdx] || '').trim();
+        var artist = arIdx !== -1 ? (cols[arIdx] || '').split(';').map(function(a){ return a.trim(); }).filter(Boolean).join(', ') : '';
+        /* La duración ayuda a elegir el vídeo bueno (yt-search-batch). */
+        var dur    = duIdx !== -1 ? Math.round((parseInt(cols[duIdx], 10) || 0) / 1000) : 0;
+        if (title) tracks.push({ title: title, artist: artist, duration: dur });
+    }
+    return tracks;
+}
+function muNombreDeArchivo(fn) {
+    var base = String(fn || '').split(/[\\/]/).pop().replace(/\.csv$/i, '');
+    return base.replace(/[_\s]+/g, ' ').trim() || 'Playlist de Spotify';
+}
+/* .zip de "Export All": lector mínimo (directorio central) que saca los
+   .csv. Sin comprimir o deflate (DecompressionStream). */
+function muLeerZip(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var eocd = -1;
+    for (var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return Promise.reject(new Error('El .zip no es válido.'));
+    var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+    var dec = new TextDecoder('utf-8'), tareas = [];
+    for (var k = 0; k < n; k++) {
+        if (dv.getUint32(p, true) !== 0x02014b50) break;
+        var metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true);
+        var ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true);
+        var off = dv.getUint32(p + 42, true);
+        var nombre = dec.decode(u8.subarray(p + 46, p + 46 + ln));
+        p += 46 + ln + le + lc;
+        if (!/\.csv$/i.test(nombre) || dv.getUint32(off, true) !== 0x04034b50) continue;
+        var ini = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+        var datos = u8.slice(ini, ini + tam);
+        tareas.push((function(nombre, metodo, datos){
+            var texto;
+            if (metodo === 0) texto = Promise.resolve(dec.decode(datos));
+            else if (metodo === 8) texto = new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+            else return Promise.resolve(null);
+            return texto.then(function(t){ return { name: muNombreDeArchivo(nombre), tracks: muParseExportifyCSV(t) }; });
+        })(nombre, metodo, datos));
+    }
+    return Promise.all(tareas).then(function(r){ return r.filter(Boolean); });
+}
+function muLeerArchivoExportify(nombre, data) {
+    if (/\.zip$/i.test(nombre)) return muLeerZip(data);
+    return Promise.resolve([{ name: muNombreDeArchivo(nombre), tracks: muParseExportifyCSV(new TextDecoder('utf-8').decode(data)) }]);
+}
+
 function muOpenImportSpotify() {
     var m = muOpenModal({
         title: 'Importar de Spotify',
         body:
-            '<p class="modal-msg">Exporta tu playlist desde <strong>exportify.net</strong> y selecciona el archivo CSV.</p>' +
-            '<label for="im-sp-name">Nombre de la playlist</label>' +
-            '<input type="text" id="im-sp-name" maxlength="100" placeholder="Importada de Spotify">' +
-            '<label for="im-sp-file" style="margin-top:8px;">Archivo CSV</label>' +
-            '<input type="file" id="im-sp-file" accept=".csv,text/csv">' +
-            '<div id="im-sp-status" style="font-size:11px;color:var(--text-faint, #666);margin-top:6px;"></div>' +
-            '<div id="im-sp-progress" style="display:none;margin-top:8px;">' +
-                '<div style="background:var(--input-bg, #fff);border:1px inset var(--bezel-dark-2, grey);height:14px;position:relative;">' +
-                    '<div id="im-sp-progress-fill" style="background:var(--accent, #000080);height:100%;width:0;transition:width 0.2s;"></div>' +
-                '</div>' +
-                '<div id="im-sp-progress-text" style="font-size:11px;margin-top:3px;color:var(--text, #000);"></div>' +
-            '</div>' +
+            '<div class="mu-sp-paso"><span class="mu-sp-n">1</span><div>' +
+                'Abre <strong>exportify</strong>, entra con tu cuenta de Spotify y pulsa <strong>Export</strong> en la playlist (o <strong>Export All</strong> para todas).' +
+                '<div style="margin-top:6px;"><button class="button" data-act="exportify" type="button">Abrir exportify</button></div>' +
+            '</div></div>' +
+            '<div class="mu-sp-paso"><span class="mu-sp-n">2</span><div>' +
+                'Elige lo que has descargado (<strong>.csv</strong> o <strong>.zip</strong>).' +
+                '<div style="margin-top:6px;"><button class="button" data-act="elegir" type="button">Elegir archivos…</button></div>' +
+                '<input type="file" id="im-sp-file" accept=".csv,.zip,text/csv,application/zip,text/comma-separated-values" multiple style="display:none;">' +
+                '<div id="im-sp-files"></div>' +
+            '</div></div>' +
+            '<p class="mu-sp-warn">⚠️ La búsqueda en YouTube puede no coincidir exactamente con algunas canciones. Si alguna falla o es incorrecta, añádela tú desde la playlist.</p>' +
+            MU_IMPORT_PROGRESO +
+            '<div id="im-sp-status" style="font-size:11px;margin-top:6px;"></div>' +
             '<div class="modal-actions">' +
-                '<button class="button" data-act="cancel" type="button">Cancelar</button>' +
+                '<button class="button" data-act="cancel" type="button">Cerrar</button>' +
                 '<button class="button default" data-act="ok" type="button">Importar</button>' +
             '</div>'
     });
-    var nameEl    = m.body.querySelector('#im-sp-name');
-    var fileEl    = m.body.querySelector('#im-sp-file');
-    var statusEl  = m.body.querySelector('#im-sp-status');
-    var progEl    = m.body.querySelector('#im-sp-progress');
-    var progFill  = m.body.querySelector('#im-sp-progress-fill');
-    var progText  = m.body.querySelector('#im-sp-progress-text');
-    var btnOk     = m.body.querySelector('[data-act="ok"]');
+    var fileEl   = m.body.querySelector('#im-sp-file');
+    var filesEl  = m.body.querySelector('#im-sp-files');
+    var statusEl = m.body.querySelector('#im-sp-status');
+    var btnOk    = m.body.querySelector('[data-act="ok"]');
+    var ui = muImportUi(m.body);
+    var pendientes = [], cerrado = false, corriendo = false;
+    var cerrar = m.close;
+    m.close = function(){ cerrado = true; cerrar(); };
+    m.el.querySelector('.title-bar-controls button').addEventListener('click', function(){ cerrado = true; });
     m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+    m.body.querySelector('[data-act="exportify"]').addEventListener('click', function(){ muAbrirFuera('https://exportify.net/'); });
+    m.body.querySelector('[data-act="elegir"]').addEventListener('click', function(){ if (!corriendo) fileEl.click(); });
 
-    /* Parse RFC-4180-ish de la cabecera + filas de exportify (mismo
-       algoritmo que reproductor.php). Solo necesitamos 'Track Name' y
-       'Artist Name(s)'. */
-    function parseExportifyCSV(raw) {
-        function parseLine(line) {
-            var cols = [], cur = '', inQ = false;
-            for (var i = 0; i < line.length; i++) {
-                var c = line[i];
-                if (c === '"') { inQ = !inQ; }
-                else if (c === ',' && !inQ) { cols.push(cur); cur = ''; }
-                else { cur += c; }
-            }
-            cols.push(cur);
-            return cols;
-        }
-        var lines  = raw.split('\n');
-        if (!lines.length) return [];
-        var header = parseLine(lines[0]);
-        var tiIdx  = header.indexOf('Track Name');
-        var arIdx  = header.indexOf('Artist Name(s)');
-        if (tiIdx === -1) return [];
-        var tracks = [];
-        for (var i = 1; i < lines.length; i++) {
-            if (!lines[i].trim()) continue;
-            var cols   = parseLine(lines[i]);
-            var title  = (cols[tiIdx] || '').trim();
-            var artist = arIdx !== -1 ? (cols[arIdx] || '').trim() : '';
-            if (title) tracks.push({ title: title, artist: artist, duration: 0 });
-        }
-        return tracks;
+    function estado(msg, err) {
+        statusEl.textContent = msg || '';
+        statusEl.style.color = err ? 'var(--error-text, #c00)' : '';
     }
+    function pintar() {
+        filesEl.innerHTML = '';
+        pendientes.forEach(function(p, i){
+            var row = document.createElement('div');
+            row.className = 'mu-sp-file';
+            var name = document.createElement('input');
+            name.type = 'text';
+            name.value = p.name;
+            name.setAttribute('aria-label', 'Nombre de la playlist');
+            name.addEventListener('input', function(){ p.name = name.value; });
+            var sub = document.createElement('span');
+            sub.className = 'mu-sp-sub';
+            sub.textContent = p.tracks.length + (p.tracks.length === 1 ? ' canción' : ' canciones');
+            var del = document.createElement('button');
+            del.className = 'button';
+            del.type = 'button';
+            del.textContent = '✕';
+            del.setAttribute('aria-label', 'Quitar');
+            del.addEventListener('click', function(){ pendientes.splice(i, 1); pintar(); });
+            row.appendChild(name); row.appendChild(sub); row.appendChild(del);
+            filesEl.appendChild(row);
+        });
+    }
+    fileEl.addEventListener('change', function(){
+        var files = Array.prototype.filter.call(fileEl.files || [], function(f){ return /\.(csv|zip)$/i.test(f.name); });
+        fileEl.value = '';
+        if (!files.length) { estado('Elige archivos .csv o .zip de exportify.', true); return; }
+        estado('');
+        Promise.all(files.map(function(f){ return f.arrayBuffer().then(function(b){ return muLeerArchivoExportify(f.name, b); }); }))
+            .then(function(listas){
+                var todas = [].concat.apply([], listas);
+                var vacias = todas.filter(function(p){ return !p.tracks.length; }).length;
+                if (vacias) estado(vacias === 1 ? 'Un archivo no tenía canciones y se ha saltado.' : vacias + ' archivos no tenían canciones y se han saltado.', true);
+                pendientes = pendientes.concat(todas.filter(function(p){ return p.tracks.length; }));
+                pintar();
+            })
+            .catch(function(e){ estado('No se pudo leer: ' + e.message, true); });
+    });
 
+    /* Una playlist detrás de otra. */
     btnOk.addEventListener('click', function(){
-        var file = fileEl.files && fileEl.files[0];
-        if (!file) { statusEl.textContent = 'Selecciona un archivo CSV.'; return; }
-        var plName = (nameEl.value || '').trim() || 'Importada de Spotify';
-        btnOk.disabled = true;
-        statusEl.textContent = 'Leyendo archivo…';
-        var reader = new FileReader();
-        reader.onload = function(e){
-            var tracks = parseExportifyCSV(e.target.result);
-            if (!tracks.length) {
-                statusEl.textContent = 'No se encontraron canciones (¿es un CSV de exportify.net?).';
-                btnOk.disabled = false;
-                return;
+        if (corriendo) return;
+        if (!pendientes.length) { estado('Primero elige los archivos de exportify.', true); return; }
+        var cola = pendientes.slice(), total = cola.length, hechas = 0, creadas = [];
+        pendientes = []; pintar();
+        corriendo = true; btnOk.disabled = true;
+        function siguiente() {
+            if (cerrado) return Promise.resolve();
+            var p = cola.shift();
+            if (!p) return Promise.resolve();
+            hechas++;
+            estado('Importando «' + p.name + '»' + (total > 1 ? ' (' + hechas + ' de ' + total + ')' : '') + '…');
+            return muResolverEnYouTube(p.tracks, ui, function(){ return cerrado; }).then(function(res){
+                if (cerrado) return;
+                if (!res.length) throw new Error('No se encontraron vídeos en YouTube para «' + p.name + '».');
+                ui.text.textContent = 'Creando la playlist…';
+                return muCrearPlaylistImportada(p.name, res).then(function(id){ creadas.push(id); });
+            }).then(siguiente);
+        }
+        siguiente().then(function(){
+            if (cerrado) { if (creadas.length) loadPlaylists(); return; }
+            m.close();
+            /* Una → se abre; varias → la lista y un aviso. */
+            if (creadas.length === 1) muAbrirImportada(creadas[0]);
+            else {
+                loadPlaylists();
+                if (window.melonAviso) window.melonAviso(creadas.length + ' playlists importadas de Spotify');
             }
-            statusEl.textContent = '';
-            progEl.style.display = 'block';
-            progFill.style.width = '0%';
-            progText.textContent = '0 / ' + tracks.length;
-
-            /* Resuelve en lotes de 10. Los lotes se concatenan en
-               resolved[] y al terminar guardamos la playlist. */
-            var BATCH = 10;
-            var resolved = [];
-            var idx = 0;
-            function nextBatch() {
-                if (idx >= tracks.length) {
-                    progText.textContent = 'Guardando playlist…';
-                    muCreateImportedPlaylist(plName, resolved, function(ok){
-                        if (ok) m.close();
-                        else btnOk.disabled = false;
-                    });
-                    return;
-                }
-                var slice = tracks.slice(idx, idx + BATCH);
-                apiPost('yt-search-batch', { tracks: slice }).then(function(r){
-                    if (!r.ok) {
-                        statusEl.textContent = r.data && r.data.error ? r.data.error : 'Error en la búsqueda';
-                        btnOk.disabled = false;
-                        progEl.style.display = 'none';
-                        return;
-                    }
-                    var found = r.data.tracks || [];
-                    found.forEach(function(t){ if (t && t.videoId) resolved.push(t); });
-                    idx += slice.length;
-                    var pct = Math.round((idx / tracks.length) * 100);
-                    progFill.style.width = pct + '%';
-                    progText.textContent = idx + ' / ' + tracks.length + ' · ' + resolved.length + ' encontradas';
-                    nextBatch();
-                });
-            }
-            nextBatch();
-        };
-        reader.onerror = function(){
-            statusEl.textContent = 'No se pudo leer el archivo';
-            btnOk.disabled = false;
-        };
-        reader.readAsText(file);
+        }).catch(function(e){
+            corriendo = false; btnOk.disabled = false;
+            ui.wrap.style.display = 'none';
+            estado('Error: ' + e.message, true);
+            if (creadas.length) loadPlaylists();
+        });
     });
 }
 
@@ -4506,8 +4951,11 @@ function _muAlbumFullview() {
                 '<div class="mu-album-header">' +
                     '<img class="mu-album-cover" id="mu-album-view-cover" alt="">' +
                     '<div class="mu-album-info">' +
+                        '<div class="mu-album-tipo mu-av2-solo" id="mu-album-view-tipo">Álbum</div>' +
                         '<div class="mu-album-name" id="mu-album-view-name">Álbum</div>' +
                         '<div class="mu-album-artist" id="mu-album-view-artist"></div>' +
+                        '<div class="mu-album-meta mu-av2-solo" id="mu-album-view-meta"></div>' +
+                        '<div class="mu-album-nota mu-av2-solo" id="mu-album-view-nota"></div>' +
                     '</div>' +
                 '</div>' +
                 /* Acciones secundarias (las que en desktop viven en el
@@ -4519,8 +4967,13 @@ function _muAlbumFullview() {
                     '<button class="button" type="button" data-act="savePl" style="display:none;">+ Guardar</button>' +
                     '<button class="button" type="button" data-act="link">🔗 Enlace</button>' +
                 '</div>' +
-                '<div class="mu-album-tracks" id="mu-album-view-tracks">' +
-                    '<div class="album-viewer-msg" style="padding:14px;text-align:center;color:var(--text-muted,#888);">Cargando…</div>' +
+                /* listwrap/cabecera: solo cuentan en el visor beta (mu-av2);
+                   sin él, el wrap es display:contents y la cabecera no sale. */
+                '<div class="mu-album-listwrap">' +
+                    '<div class="mu-album-cab mu-av2-solo"><span>#</span><span>Título</span><span>Duración</span></div>' +
+                    '<div class="mu-album-tracks" id="mu-album-view-tracks">' +
+                        '<div class="album-viewer-msg" style="padding:14px;text-align:center;color:var(--text-muted,#888);">Cargando…</div>' +
+                    '</div>' +
                 '</div>' +
                 /* Footer: principal "Reproducir álbum" + secundario "Volver". */
                 '<div class="mu-album-footer">' +
@@ -4529,20 +4982,60 @@ function _muAlbumFullview() {
                     '</button>' +
                     '<button class="button back-btn" type="button" data-act="back">‹ Volver</button>' +
                 '</div>' +
+                /* Beta: barra "‹ Volver" al pie, como Buscar y Artista
+                   (pedido 30/11; el pie de arriba no sale en mu-av2). */
+                '<div class="mh-statusbar mu-av2-solo mu-album-pie2"><button type="button" data-act="back2">‹ Volver</button></div>' +
             '</div>';
         document.body.appendChild(fv);
+        /* Letra: la de la ventana de Música (la de la interfaz del usuario).
+           El visor no es una .window y, sin esto, con Win98 de serie salía
+           con la letra del sistema (el body del móvil no la lleva). Si el
+           usuario eligió una fuente, su regla (!important, fuentes.php)
+           sigue ganando a esta. */
+        var ventana = document.querySelector('.mh-window');
+        if (ventana) fv.style.fontFamily = getComputedStyle(ventana).fontFamily;
+        /* Beta: ficha Win98 (opción B). ▶ Reproducir pasa a la barra de
+           acciones (el pie con "‹ Volver" no sale; se cierra con la X). */
+        if (MU_BETA) {
+            fv.classList.add('mu-av2');
+            /* Misma ventana que la pantalla de Música, Buscar y Artista
+               (pedido 1/12): .window.mh-window con su bisel, barra de
+               título con los tres botones y la barra "‹ Volver" en su
+               recuadro dentro de la ventana. */
+            var ventanaAv = document.createElement('div');
+            ventanaAv.className = 'window mh-window';
+            var tbAv = fv.querySelector('.ma-titlebar .title-bar');
+            tbAv.querySelector('.title-bar-controls').insertAdjacentHTML('afterbegin',
+                '<button aria-label="Minimize" type="button"></button><button aria-label="Maximize" type="button"></button>');
+            var wbAv = document.createElement('div');
+            wbAv.className = 'window-body';
+            wbAv.appendChild(fv.querySelector('.mu-album-body'));
+            ventanaAv.appendChild(tbAv);
+            ventanaAv.appendChild(wbAv);
+            fv.querySelector('.ma-titlebar').remove();
+            fv.appendChild(ventanaAv);
+            var acts = fv.querySelector('.mu-album-actions');
+            acts.insertBefore(fv.querySelector('[data-act="playAlbum"]'), acts.firstChild);
+            var ln = fv.querySelector('[data-act="link"]');
+            ln.textContent = '🔗';
+            ln.setAttribute('aria-label', 'Copiar enlace');
+        }
 
         document.getElementById('mu-album-view-close').addEventListener('click', _muCloseAlbumViewer);
         fv.querySelector('[data-act="back"]').addEventListener('click', _muCloseAlbumViewer);
+        fv.querySelector('[data-act="back2"]').addEventListener('click', _muCloseAlbumViewer);
         fv.querySelector('[data-act="playAlbum"]').addEventListener('click', function(){
             var cur = _muAlbumFullCurrent;
             if (cur && cur.shared) { _muPlaySharedFrom(0); return; }
+            if (cur && cur.mix) { muPlayMix(cur.mix, 0); return; }
+            if (cur && cur.pl) { if ((cur.pl.tracks || []).length) playFromPlaylist(cur.pi, 0); return; }
             if (!cur || !cur.album || !cur.album.tracks || !cur.album.tracks.length) {
                 muAlert('Aún cargando el álbum…');
                 return;
             }
             /* Reproducir desde el principio, SIN cerrar el viewer. */
             _muPlayAlbumFrom(cur.album, 0);
+            _muRecAlbum(cur);
         });
         fv.querySelector('[data-act="addProfile"]').addEventListener('click', function(){
             var cur = _muAlbumFullCurrent;
@@ -4552,7 +5045,9 @@ function _muAlbumFullview() {
         fv.querySelector('[data-act="link"]').addEventListener('click', function(){
             var cur = _muAlbumFullCurrent;
             if (!cur || !window.melonCopyLink) return;
-            if (cur.shared) window.melonCopyLink('playlist', String(cur.playlistId));
+            if (cur.mix) muCompartirMix(cur.mix);
+            else if (cur.shared) window.melonCopyLink('playlist', String(cur.playlistId));
+            else if (cur.pl) window.melonCopyLink('playlist', String(cur.pl.id));
             else if (_muAlbumKeyLinkable(cur.albumId)) window.melonCopyLink('album', cur.albumId);
         });
         fv.querySelector('[data-act="savePl"]').addEventListener('click', function(){
@@ -4577,6 +5072,7 @@ function _muOpenAlbumViewer(albumId, albumName, albumArtist) {
     document.getElementById('mu-album-view-name').textContent = albumName || 'Álbum';
     document.getElementById('mu-album-view-artist').textContent = '';
     document.getElementById('mu-album-view-cover').src = '';
+    _muAvFicha(albumName || 'Álbum', '');
     document.getElementById('mu-album-view-tracks').innerHTML =
         '<div style="padding:14px;text-align:center;color:var(--text-faint,#888);">Cargando…</div>';
     fv.classList.add('is-open');
@@ -4586,6 +5082,7 @@ function _muOpenAlbumViewer(albumId, albumName, albumArtist) {
         document.getElementById('mu-album-view-cover').src = album.image || '';
         document.getElementById('mu-album-view-name').textContent = album.name || albumName || 'Álbum';
         document.getElementById('mu-album-view-artist').textContent = album.artist || '';
+        _muAvFicha(album.name || albumName || 'Álbum', [album.year || '', _muAvCuenta(album.tracks)]);
         var tracksEl = document.getElementById('mu-album-view-tracks');
         tracksEl.innerHTML = '';
         if (!album.tracks || !album.tracks.length) {
@@ -4593,17 +5090,9 @@ function _muOpenAlbumViewer(albumId, albumName, albumArtist) {
             return;
         }
         album.tracks.forEach(function(t, idx){
-            var row = document.createElement('div');
-            row.className = 'mu-album-track';
-            row.dataset.idx = String(idx);
+            var row = _muAvFila(idx, t.title || '', MU_BETA ? (t.artist || album.artist || '') : (t.artist || ''), t.duration);
             row.dataset.title = t.title || '';
             row.dataset.artist = t.artist || album.artist || '';
-            row.innerHTML =
-                '<div class="mu-album-track-num">' + (idx + 1) + '</div>' +
-                '<div class="mu-album-track-title">' + esc(t.title || '') +
-                    (t.artist ? ' <span style="color:var(--text-faint,#888);">— ' + esc(t.artist) + '</span>' : '') +
-                '</div>' +
-                '<div class="mu-album-track-dur">' + (t.duration ? fmtDur(t.duration) : '—') + '</div>';
             tracksEl.appendChild(row);
         });
         _muHighlightAlbumPlayingRow();
@@ -4620,9 +5109,10 @@ function _muOpenAlbumViewer(albumId, albumName, albumArtist) {
                 else row.insertAdjacentHTML('beforeend', mrBadge(rt));
             });
             var own = mrLookup('albums', album.name || albumName, album.artist);
-            var artEl = document.getElementById('mu-album-view-artist');
+            /* Beta: la nota va en su propia línea de la ficha. */
+            var artEl = document.getElementById(MU_BETA ? 'mu-album-view-nota' : 'mu-album-view-artist');
             if (own && artEl && !artEl.querySelector('.mu-sr-rating')) {
-                artEl.insertAdjacentHTML('beforeend', ' ' + mrBadge(own));
+                artEl.insertAdjacentHTML('beforeend', (MU_BETA ? '' : ' ') + mrBadge(own));
             }
         });
     }
@@ -4662,7 +5152,11 @@ function _muAlbumKeyLinkable(k) {
 
 function _muAlbumViewMode(mode, albumId) {
     var fv = _muAlbumFullview();
-    var pl = mode === 'playlist';
+    var pl = mode === 'playlist' || mode === 'mix';
+    fv.dataset.modo = mode;
+    /* La nota es de lo que se abre ahora (no la del álbum de antes). */
+    var nota = document.getElementById('mu-album-view-nota');
+    if (nota) nota.innerHTML = '';
     var t = document.getElementById('mu-album-view-titlebar-text');
     /* El texto va tras el icono (el título solo lleva icono + palabra). */
     if (t) {
@@ -4676,8 +5170,9 @@ function _muAlbumViewMode(mode, albumId) {
     save.style.display = 'none';
     save.disabled = false;
     save.textContent = '+ Guardar';
-    fv.querySelector('[data-act="link"]').style.display = (pl || _muAlbumKeyLinkable(albumId)) ? '' : 'none';
-    fv.querySelector('[data-act="playAlbum"]').lastChild.textContent = pl ? ' Reproducir' : ' Reproducir álbum';
+    /* Mixes también (muCompartirMix). */
+    fv.querySelector('[data-act="link"]').style.display = (mode === 'playlist' || mode === 'mix' || (!pl && _muAlbumKeyLinkable(albumId))) ? '' : 'none';
+    fv.querySelector('[data-act="playAlbum"]').lastChild.textContent = (pl || MU_BETA) ? ' Reproducir' : ' Reproducir álbum';
 }
 
 /* Playlist de otra persona abierta desde un enlace (?playlist=N, lo pone
@@ -4692,6 +5187,7 @@ function muOpenSharedPlaylist(playlistId) {
     document.getElementById('mu-album-view-name').textContent = 'Cargando…';
     document.getElementById('mu-album-view-artist').textContent = '';
     document.getElementById('mu-album-view-cover').src = '';
+    _muAvFicha('Playlist', '');
     tracksEl.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text-faint,#888);">Cargando…</div>';
     fv.classList.add('is-open');
     fetch('../../assets/music/api.php?action=shared-playlist&id=' + encodeURIComponent(playlistId), { credentials: 'same-origin' })
@@ -4712,6 +5208,7 @@ function muOpenSharedPlaylist(playlistId) {
             document.getElementById('mu-album-view-name').textContent = pl.name || 'Playlist';
             document.getElementById('mu-album-view-artist').textContent = pl.mine ? '' : 'Playlist de ' + pl.ownerLabel;
             document.getElementById('mu-album-view-cover').src = pl.image || (tracks[0] ? 'https://i.ytimg.com/vi/' + tracks[0].videoId + '/mqdefault.jpg' : '');
+            _muAvFicha(pl.name || 'Playlist', [_muAvCuenta(tracks)]);
             if (!pl.mine && tracks.length) fv.querySelector('[data-act="savePl"]').style.display = '';
             tracksEl.innerHTML = '';
             if (!tracks.length) {
@@ -4719,17 +5216,11 @@ function muOpenSharedPlaylist(playlistId) {
                 return;
             }
             tracks.forEach(function(t, idx){
-                var row = document.createElement('div');
-                row.className = 'mu-album-track';
-                row.innerHTML =
-                    '<div class="mu-album-track-num">' + (idx + 1) + '</div>' +
-                    '<div class="mu-album-track-title">' + esc(t.title || '') +
-                        (t.artist ? ' <span style="color:var(--text-faint,#888);">— ' + esc(t.artist) + '</span>' : '') +
-                    '</div>' +
-                    '<div class="mu-album-track-dur">' + (t.duration ? fmtDur(t.duration) : '—') + '</div>';
+                var row = _muAvFila(idx, t.title || '', t.artist || '', t.duration);
                 row.addEventListener('click', function(){ _muPlaySharedFrom(idx); });
                 tracksEl.appendChild(row);
             });
+            _muHighlightAlbumPlayingRow();
         });
 }
 
@@ -4738,6 +5229,8 @@ function _muPlaySharedFrom(i) {
     if (!cur || !cur.shared || !cur.tracks.length) return;
     QUEUE = cur.tracks.map(function(t){ return { videoId: t.videoId, title: t.title, artist: t.artist || '', duration: t.duration || 0 }; });
     CUR_IDX = Math.max(0, Math.min(i, QUEUE.length - 1));
+    _muSonando = null;
+    _muHighlightAlbumPlayingRow();
     CUR_PL_IDX = -1;
     applyPlayingHighlight(null, null);
     var name = (cur.pl && cur.pl.name) || 'Playlist';
@@ -5199,16 +5692,23 @@ function _muHighlightAlbumPlayingRow() {
     var fv = document.getElementById('mu-album-fullview');
     if (!fv || !fv.classList.contains('is-open')) return;
     var cur = _muAlbumFullCurrent;
-    if (!cur || !cur.album || !cur.album.tracks) return;
-    var active = (typeof QUEUE !== 'undefined' && CUR_IDX >= 0) ? QUEUE[CUR_IDX] : null;
+    /* Álbum, playlist de un enlace (cur.tracks) o mix (cur.mix.tracks). */
+    var lista = cur && (cur.album ? cur.album.tracks : (cur.mix ? cur.mix.tracks : cur.tracks));
+    if (!lista) return;
+    /* Lo que suena: lo último que avisó el shell (en la app la música va
+       en él, y al pasar de canción solo nos llega su aviso) o, sin shell,
+       la cola de aquí. Por vídeo si la fila lo tiene; si no, por título +
+       artista (las del álbum no lo tienen hasta que se buscan). */
+    var active = _muSonando || ((typeof QUEUE !== 'undefined' && CUR_IDX >= 0) ? QUEUE[CUR_IDX] : null);
     var activeKey = active ? ((active.title || '').toLowerCase() + '|' + (active.artist || '').toLowerCase()) : '';
     var rows = fv.querySelectorAll('.mu-album-track');
     rows.forEach(function(row){
         var idx = parseInt(row.dataset.idx, 10);
-        var t = cur.album.tracks[idx];
+        var t = lista[idx];
         if (!t) return;
         var k = (t.title || '').toLowerCase() + '|' + (t.artist || '').toLowerCase();
-        row.classList.toggle('is-playing', !!activeKey && k === activeKey);
+        var suena = !!active && ((t.videoId && active.videoId) ? t.videoId === active.videoId : (!!activeKey && k === activeKey));
+        row.classList.toggle('is-playing', suena);
     });
 }
 
@@ -5231,6 +5731,11 @@ function _muHighlightAlbumPlayingRow() {
             try { navigator.vibrate && navigator.vibrate(40); } catch (_) {}
             var idx = parseInt(row.dataset.idx, 10);
             var cur = _muAlbumFullCurrent;
+            /* Playlist de un enlace (cur.pl es la del servidor, no una de
+               PLAYLISTS) y mix: el menú común de canción. */
+            if (cur && cur.shared) { muMenuCancion(cur.tracks[idx]); return; }
+            if (cur && cur.mix) { _muOpenAlbumTrackMenu(cur.mix, idx); return; }
+            if (cur && cur.pl) { muOpenTrackMenu(cur.pi, idx); return; }
             if (cur && cur.album && cur.album.tracks[idx]) {
                 _muOpenAlbumTrackMenu(cur.album, idx);
             }
@@ -5269,7 +5774,9 @@ function _muHighlightAlbumPlayingRow() {
     });
     document.addEventListener('mouseup', cancelLp);
     /* Click delegado: si NO fue long-press, reproduce el track SIN
-       cerrar el viewer. */
+       cerrar el viewer. En captura: tras un long-press corta también el
+       clic de las filas que llevan el suyo (playlist de enlace, mix), que
+       si no ponían la canción al soltar. */
     document.addEventListener('click', function(e){
         var fv = viewerOpen();
         if (!fv) return;
@@ -5278,115 +5785,32 @@ function _muHighlightAlbumPlayingRow() {
         if (lpFired) { lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
         var idx = parseInt(row.dataset.idx, 10);
         var cur = _muAlbumFullCurrent;
-        if (cur && cur.album) _muPlayAlbumFrom(cur.album, idx);
-    });
+        if (cur && (cur.shared || cur.mix)) return;   /* su fila lleva su clic */
+        if (cur && cur.pl) { playFromPlaylist(cur.pi, idx); _muHighlightAlbumPlayingRow(); return; }
+        if (cur && cur.album) { _muPlayAlbumFrom(cur.album, idx); _muRecAlbum(cur); }
+    }, true);
 })();
 
-/* Menú contextual al long-press de una fila del viewer. */
+/* Menú contextual al long-press de una fila del viewer (canción de un
+   álbum o de un mix): el menú común. La canción se busca en YouTube al
+   elegir una opción y se queda en el álbum (no se vuelve a buscar). */
 function _muOpenAlbumTrackMenu(album, idx) {
     var t = album.tracks[idx];
     if (!t) return;
-    var bodyHtml =
-        '<p class="modal-msg" style="margin:0 0 6px;color:var(--text-faint,#666);">' +
-            esc(t.title || 'Canción') + (t.artist ? ' — ' + esc(t.artist) : '') +
-        '</p>' +
-        muListaHtml((muCanQueue() ? [{ act: 'queue', label: 'Añadir a la cola' }] : []).concat([
-            { act: 'play',    label: '▶ Reproducir' },
-            { act: 'profile', label: '➕ Añadir al perfil y reseñar', mas: true }
-        ])) +
-        '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>';
-    var m = muOpenModal({ title: 'Opciones', body: bodyHtml });
-    muEngancharMas(m.body);
-    m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
-    m.body.querySelectorAll('.mu-modal-list-item').forEach(function(el){
-        el.addEventListener('click', function(){
-            var act = el.dataset.act;
-            m.close();
-            if (act === 'queue')   _muEnqueueAlbumTrack(album, idx);
-            if (act === 'play')    _muPlayAlbumFrom(album, idx);
-            if (act === 'profile') _muAddAlbumTrackToProfile(album, idx);
-        });
-    });
+    if (!t.artist && album.artist) t.artist = album.artist;
+    muMenuCancion(t);
 }
 
-/* Canción del álbum a la cola. Los tracks de iTunes/Deezer/Spotify no
-   traen videoId: se busca en YouTube (yt-search-batch) como al añadirla
-   al perfil. */
-function _muEnqueueAlbumTrack(album, idx) {
-    var t = album.tracks[idx];
-    if (!t || !t.title) return;
-    if (t.videoId) { muEnqueue({ videoId: t.videoId, title: t.title, artist: t.artist || album.artist || '', duration: t.duration || 0 }); return; }
-    apiPost('yt-search-batch', { tracks: [{ title: t.title, artist: t.artist || album.artist || '', duration: t.duration || 0 }] })
-        .then(function(r){
-            var found = (r.ok && r.data && r.data.tracks) || [];
-            var hit = found.find(function(x){
-                return x && x.title && x.title.toLowerCase() === (t.title || '').toLowerCase();
-            }) || found[0];
-            if (!hit || !hit.videoId) { muAlert('No se encontró "' + (t.title || 'la canción') + '" en YouTube.'); return; }
-            muEnqueue({ videoId: hit.videoId, title: t.title, artist: t.artist || album.artist || '', duration: t.duration || 0 });
-        });
-}
-
-/* Añade UNA canción del álbum al perfil del usuario, resolviendo
-   primero su videoId con yt-search-batch. Tras guardar, ofrece dejar
-   una reseña reutilizando el flujo de muReviewPrompt + muOpenReviewEditor. */
-function _muAddAlbumTrackToProfile(album, idx) {
-    var t = album.tracks[idx];
-    if (!t || !t.title) return;
-    /* Necesitamos un videoId — los tracks de iTunes/Deezer/Spotify no lo
-       traen. Resolvemos UNO solo con yt-search-batch antes de añadir. */
-    apiPost('yt-search-batch', { tracks: [{ title: t.title, artist: t.artist || '', duration: t.duration || 0 }] })
-        .then(function(r){
-            if (!r.ok) { muAlert('Error buscando la canción en YouTube.'); return; }
-            var found = (r.data && r.data.tracks) || [];
-            var hit = found.find(function(x){
-                return x && x.title && x.title.toLowerCase() === (t.title || '').toLowerCase();
-            }) || found[0];
-            if (!hit || !hit.videoId) {
-                muAlert('No se encontró "' + (t.title || 'la canción') + '" en YouTube.');
-                return;
-            }
-            profileApiGet('get-lists').then(function(res){
-                if (!res.ok) { muAlert('Error obteniendo el perfil'); return; }
-                var lists = res.data || {};
-                var music = (Array.isArray(lists.music) ? lists.music : [])
-                    .filter(function(m){ return m && !m.sharedFrom; });
-                if (music.some(function(m){ return m && m.ytId && m.ytId === hit.videoId; })) {
-                    muAlert('"' + (t.title || 'Esta canción') + '" ya está en tu perfil');
-                    return;
-                }
-                music.push({
-                    id:       'music_' + Date.now(),
-                    type:     'song',
-                    title:    t.title  || hit.title,
-                    artist:   t.artist || hit.artist || '',
-                    image:    'https://i.ytimg.com/vi/' + hit.videoId + '/mqdefault.jpg',
-                    featured: false,
-                    ytId:     hit.videoId
-                });
-                saveProfileMusic(music, function(saved){
-                    var savedItem = saved.find(function(m){ return m && m.ytId === hit.videoId; });
-                    if (!savedItem) {
-                        muAlert('"' + (t.title || 'Canción') + '" añadida a tu perfil', 'Añadido');
-                        return;
-                    }
-                    muReviewPrompt('"' + (t.title || 'Canción') + '" añadida. ¿Quieres dejar una reseña?', function(){
-                        muOpenReviewEditor(savedItem.id, savedItem.title, savedItem.ytId);
-                    });
-                });
-            });
-        });
-}
-
-/* ── Menú contextual del álbum (long-press en .mu-track-album). */
+/* ── Menú contextual del álbum (long-press en .mu-track-album): el menú
+   común sin Corregir. */
 function muOpenAlbumMenu(albumId, albumName, albumArtist) {
-    var items = [
-        { act: 'open',       label: '👁 Ver álbum' },
-        { act: 'addPl',      label: '📋 Añadir a playlist' },
-        { act: 'addProfile', label: '➕ Añadir a mi perfil', mas: true }
-    ];
+    var items = [];
+    if (muCanQueue()) items.push({ act: 'queue', label: 'Añadir a la cola' });
+    items.push({ act: 'addPl', label: '📋 Añadir a una playlist' });
+    if (window.melonCopyLink && _muAlbumKeyLinkable(albumId)) items.push({ act: 'link', label: '🔗 Copiar enlace', mas: true });
+    items.push({ act: 'addProfile', label: '➕ Añadir a mi perfil', mas: true });
     var bodyHtml = '<p class="modal-msg" style="margin:0 0 6px;color:var(--text-faint,#666);">' +
-                     esc(albumName || 'Álbum') +
+                     esc(albumName || 'Álbum') + (albumArtist ? ' — ' + esc(albumArtist) : '') +
                    '</p>' + muListaHtml(items) +
                    '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>';
     var m = muOpenModal({ title: 'Álbum', body: bodyHtml });
@@ -5396,11 +5820,24 @@ function muOpenAlbumMenu(albumId, albumName, albumArtist) {
         el.addEventListener('click', function(){
             var act = el.dataset.act;
             m.close();
-            if (act === 'open')       _muOpenAlbumViewer(albumId, albumName, albumArtist);
+            if (act === 'queue')      _muLoadAlbum(albumId, function(a){ muEnqueueVarias(a.tracks, a.artist); });
+            if (act === 'link')       window.melonCopyLink('album', albumId);
             if (act === 'addProfile') _muLoadAndAddAlbumToProfile(albumId, albumName);
             if (act === 'addPl')      _muLoadAndAddAlbumToPlaylist(albumId, albumName);
         });
     });
+}
+/* Álbum (album-tracks, o el ya cargado) → fn(álbum). */
+function _muLoadAlbum(albumId, fn) {
+    if (_muAlbumViewCache[albumId]) { fn(_muAlbumViewCache[albumId]); return; }
+    fetch('../../assets/music/api.php?action=album-tracks&' + ((typeof albumId === 'string' && albumId.indexOf(':') !== -1) ? 'key=' : 'id=') + encodeURIComponent(albumId))
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(data){
+            if (!data || data.error) { muAlert('No se pudo cargar el álbum.'); return; }
+            _muAlbumViewCache[albumId] = data;
+            fn(data);
+        })
+        .catch(function(){ muAlert('Error de red.'); });
 }
 function _muLoadAndAddAlbumToProfile(albumId, albumName) {
     if (_muAlbumViewCache[albumId]) {
@@ -5435,8 +5872,10 @@ function _muLoadAndAddAlbumToPlaylist(albumId, albumName) {
 function _muPlayAlbumFrom(album, startIdx) {
     /* Convierte los tracks del álbum a QUEUE format. Necesitamos
        videoIds — primero resolverlos en batch contra YouTube. */
+    /* Con su videoId si ya lo tiene (antes se perdía y se volvía a
+       buscar todo en YouTube cada vez que se ponía el álbum). */
     var tracks = (album.tracks || []).map(function(t){
-        return { title: t.title || '', artist: t.artist || '', duration: t.duration || 0 };
+        return { title: t.title || '', artist: t.artist || '', duration: t.duration || 0, videoId: t.videoId || null };
     });
     if (!tracks.length) { muAlert('El álbum no tiene canciones.'); return; }
     /* Si todos ya tienen videoId (raro pero), play directo. */
@@ -5446,6 +5885,10 @@ function _muPlayAlbumFrom(album, startIdx) {
         if (!QUEUE.length) { muAlert('No se encontraron las canciones en YouTube.'); return; }
         CUR_IDX = Math.max(0, Math.min(startIdx || 0, QUEUE.length - 1));
         CUR_PL_IDX = -1;   /* no pertenece a ninguna playlist guardada */
+        /* Marcar ya la fila (antes no se hacía con el shell: no pasa por
+           playCurrent, que era quien la marcaba). */
+        _muSonando = null;
+        _muHighlightAlbumPlayingRow();
         var plName = album.name || 'Álbum';
         if (SHELL && typeof SHELL.loadQueue === 'function') {
             SHELL.loadQueue(QUEUE, CUR_IDX, plName);
@@ -5454,8 +5897,8 @@ function _muPlayAlbumFrom(album, startIdx) {
         }
     }
     if (!needSearch) { startQueue(tracks); return; }
-    /* yt-search-batch para resolver videoIds. */
-    apiPost('yt-search-batch', { tracks: tracks }).then(function(r){
+    /* yt-search-batch para resolver videoIds (solo las que faltan). */
+    apiPost('yt-search-batch', { tracks: tracks.filter(function(t){ return !t.videoId; }) }).then(function(r){
         if (!r.ok) { muAlert('Error buscando en YouTube.'); return; }
         var found = (r.data && r.data.tracks) || [];
         /* yt-search-batch puede devolver menos items; los mapeamos por
@@ -5465,18 +5908,35 @@ function _muPlayAlbumFrom(album, startIdx) {
             byKey[((t.title||'') + '|' + (t.artist||'')).toLowerCase()] = t;
         });
         var resolved = tracks.map(function(t){
+            if (t.videoId) return t;
             var key = ((t.title||'') + '|' + (t.artist||'')).toLowerCase();
             var hit = byKey[key];
             return hit ? Object.assign({}, t, { videoId: hit.videoId, duration: hit.duration || t.duration }) : t;
+        });
+        /* Se quedan en el álbum (y en _muAlbumViewCache, que es el mismo
+           objeto): la próxima vez suena sin buscar. */
+        resolved.forEach(function(t, i){
+            var o = (album.tracks || [])[i];
+            if (o && t.videoId && !o.videoId) { o.videoId = t.videoId; o.duration = o.duration || t.duration; }
         });
         startQueue(resolved);
     });
 }
 
 /* ── Añadir álbum al perfil (type: 'album'). */
+var _muAnadiendoAlbum = false;
 function muAddAlbumToProfile(albumId, album) {
+    /* Aviso al momento y botón bloqueado mientras se guarda (son dos
+       llamadas: leer y guardar la música del perfil); dos toques
+       seguidos lo añadían dos veces. */
+    if (_muAnadiendoAlbum) return;
+    _muAnadiendoAlbum = true;
+    var btn = document.querySelector('#mu-album-fullview [data-act="addProfile"]');
+    if (btn) btn.disabled = true;
+    if (window.melonAviso) window.melonAviso('Añadiendo al perfil…');
+    function listo() { _muAnadiendoAlbum = false; if (btn) btn.disabled = false; }
     profileApiGet('get-lists').then(function(res){
-        if (!res.ok) { muAlert('Error obteniendo el perfil'); return; }
+        if (!res.ok) { listo(); muAlert('Error obteniendo el perfil'); return; }
         var lists = res.data || {};
         var music = (Array.isArray(lists.music) ? lists.music : [])
             .filter(function(m){ return m && !m.sharedFrom; });
@@ -5493,6 +5953,7 @@ function muAddAlbumToProfile(albumId, album) {
             return false;
         });
         if (dup) {
+            listo();
             muAlert('"' + (album.name || 'Álbum') + '" ya está en tu perfil');
             return;
         }
@@ -5512,18 +5973,24 @@ function muAddAlbumToProfile(albumId, album) {
             spotifyAlbumId: spotifyId
         };
         music.push(newItem);
-        saveProfileMusic(music, function(){
+        saveProfileMusic(music, function(saved){
+            listo();
+            /* El servidor le pone otro id al guardarlo: la reseña tiene que
+               ir con ese (con el provisional decía que no existía). */
+            var guardado = (saved || []).find(function(m){ return m && m.type === 'album' && m.albumKey === albumId; })
+                || (saved || []).find(function(m){ return m && m.type === 'album' && m.title === newItem.title; });
             /* Tras guardar: ofrece reseña inmediata, igual que se hace
                para canciones. Si dice Sí abre muOpenReviewEditor con
                este álbum. ytId vacío — el editor está hecho para que un
                item sin ytId funcione (mira MY_REVIEWS_BY_YTID[''] que
                devuelve undefined, así que arranca limpio). */
+            if (!guardado) { muAlert('"' + newItem.title + '" añadido a tu perfil', 'Añadido'); return; }
             muReviewPrompt(
                 '"' + (newItem.title) + '" añadido a tu perfil. ¿Quieres dejar una reseña?',
-                function(){ muOpenReviewEditor(newItem.id, newItem.title, ''); }
+                function(){ muOpenReviewEditor(guardado.id, guardado.title, ''); }
             );
-        });
-    });
+        }).then(listo, listo);   /* también si falla el guardado */
+    }).catch(function(){ listo(); muAlert('Error de red al añadir al perfil'); });
 }
 
 /* ── Añadir álbum a una playlist: picker idéntico al de track. */
@@ -5557,7 +6024,7 @@ function muAddAlbumToPlaylist(album) {
     });
     bodyHtml += '</div>' +
                 '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cancelar</button></div>';
-    var m = muOpenModal({ title: 'Añadir álbum a playlist', body: bodyHtml });
+    var m = muOpenModal({ title: 'Añadir a una playlist', body: bodyHtml });
     m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
     m.body.querySelectorAll('.mu-modal-list-item').forEach(function(el){
         el.addEventListener('click', function(){
@@ -5569,27 +6036,41 @@ function muAddAlbumToPlaylist(album) {
         });
     });
 }
+/* Sirve para álbumes, playlists y mixes ({ name, tracks }): solo se
+   buscan en YouTube las que no traen videoId. */
 function _muAddAlbumToPlaylistConfirmed(pl, album) {
-    /* Resolver videoIds de los tracks del álbum vía yt-search-batch
-       (los tracks de Spotify no traen videoId). */
     var rawTracks = (album.tracks || []).map(function(t){
-        return { title: t.title || '', artist: t.artist || '', duration: t.duration || 0 };
+        return { title: t.title || '', artist: t.artist || album.artist || '', duration: t.duration || 0, videoId: t.videoId || null };
     });
-    if (!rawTracks.length) { muAlert('El álbum no tiene canciones.'); return; }
-    apiPost('yt-search-batch', { tracks: rawTracks }).then(function(r){
-        if (!r.ok) { muAlert('Error buscando en YouTube.'); return; }
-        var found = (r.data && r.data.tracks) || [];
-        if (!found.length) { muAlert('No se encontró ninguna canción del álbum en YouTube.'); return; }
+    if (!rawTracks.length) { muAlert('No hay canciones que añadir.'); return; }
+    var falta = rawTracks.filter(function(t){ return !t.videoId; });
+    var buscar = !falta.length ? Promise.resolve(true) :
+        apiPost('yt-search-batch', { tracks: falta.map(function(t){ return { title: t.title, artist: t.artist, duration: t.duration }; }) }).then(function(r){
+            if (!r.ok) { muAlert('Error buscando en YouTube.'); return false; }
+            var found = (r.data && r.data.tracks) || [];
+            var porClave = {};
+            found.forEach(function(x){ if (x) porClave[((x.title || '') + '|' + (x.artist || '')).toLowerCase()] = x; });
+            falta.forEach(function(t, i){
+                var hit = found.length === falta.length ? found[i] : porClave[(t.title + '|' + t.artist).toLowerCase()];
+                if (hit && hit.videoId) { t.videoId = hit.videoId; t.duration = t.duration || hit.duration || 0; }
+            });
+            return true;
+        });
+    buscar.then(function(ok){
+        if (!ok) return;
+        var found = rawTracks.filter(function(t){ return t.videoId; });
+        if (!found.length) { muAlert('No se encontró ninguna canción en YouTube.'); return; }
         /* Mergea omitiendo videoIds ya en la playlist. */
         var existing = {};
         (pl.tracks || []).forEach(function(t){ if (t.videoId) existing[t.videoId] = true; });
-        var fresh = found.filter(function(t){ return t.videoId && !existing[t.videoId]; })
-                         .map(function(t){
-                             return { title: t.title, artist: t.artist, videoId: t.videoId,
-                                      duration: t.duration || 0, addedBy: ME_LABEL };
-                         });
+        var fresh = [];
+        found.forEach(function(t){
+            if (existing[t.videoId]) return;
+            existing[t.videoId] = true;
+            fresh.push({ title: t.title, artist: t.artist, videoId: t.videoId, duration: t.duration || 0, addedBy: ME_LABEL });
+        });
         if (!fresh.length) {
-            muAlert('Todas las canciones del álbum ya estaban en "' + pl.name + '".');
+            muAlert('Todas las canciones ya estaban en "' + pl.name + '".');
             return;
         }
         var merged = (pl.tracks || []).concat(fresh);
@@ -5669,13 +6150,14 @@ loadProfileMusic();
     }
     handleOpenAlbumHash();
     window.addEventListener('hashchange', handleOpenAlbumHash);
-    /* Enlaces compartidos (mobile.php abre musica-mobile.php?album=… o
-       ?playlist=…): visor del álbum o de la playlist. */
+    /* Enlaces compartidos (mobile.php abre musica-mobile.php?album=…,
+       ?playlist=… o ?mix=…): visor del álbum, de la playlist o del mix. */
     try {
         var q = new URLSearchParams(location.search);
-        var qAlbum = q.get('album'), qPl = q.get('playlist');
+        var qAlbum = q.get('album'), qPl = q.get('playlist'), qMix = q.get('mix');
         if (qAlbum && _muAlbumKeyLinkable(qAlbum)) _muOpenAlbumViewer(qAlbum);
         else if (qPl && /^\d+$/.test(qPl)) muOpenSharedPlaylist(qPl);
+        else if (qMix && /^[a-f0-9]{10}$/.test(qMix)) muAbrirMixEnlace(qMix).then(function(m){ if (m) muOpenMix(m); });
     } catch (_) {}
     /* Canal 2: postMessage del shell. */
     window.addEventListener('message', function(e){
@@ -5684,6 +6166,665 @@ loadProfileMusic();
         dispatchOpenAlbum(d.tr);
     });
 })();
+
+/* ════════════════ BETA: visor de álbum B + portada de Playlists ════════
+   Solo con MU_BETA (notas/beta.md). El visor es el mismo de siempre
+   (#mu-album-fullview) con la clase mu-av2; la portada se pinta en
+   #mu-list en lugar de la lista de playlists (renderPlaylists). Es la del
+   escritorio (renderHome de reproductor.php) adaptada a la maqueta del
+   móvil: mismos datos (assets/music/para-ti.php y get-recent). */
+
+/* Fila del visor. Beta: número (o ecualizador si suena) · título y
+   artista en dos líneas · duración. Sin beta, la fila de siempre. */
+/* extra (opcional, solo beta): { img: miniatura de la canción (playlists),
+   addedBy: quién la añadió (playlists con más gente) }. */
+function _muAvFila(idx, title, artist, dur, extraCls, extra) {
+    var row = document.createElement('div');
+    row.className = 'mu-album-track' + (extraCls ? ' ' + extraCls : '');
+    row.dataset.idx = String(idx);
+    extra = extra || {};
+    if (MU_BETA) {
+        var por = '';
+        if (extra.addedBy) {
+            var av = userAvatarByLabel(extra.addedBy);
+            /* Igual que en la lista de siempre: cuadrada, con el marco de
+               foto Win98 y el marco de perfil (melon-marcos). */
+            por = '<div class="mu-track-addedby" title="Añadido por ' + esc(extra.addedBy) + '">' +
+                  (av ? '<span class="mh-marco-av" data-marco-user="' + esc(userKeyByLabel(extra.addedBy)) + '"><img class="mu-track-addedby-av" src="' + esc(av) + '" alt=""></span>'
+                      : '<span class="mu-track-addedby-av mu-track-addedby-av-ph">' + esc(extra.addedBy.substring(0, 1)) + '</span>') + '</div>';
+        }
+        row.innerHTML =
+            '<div class="mu-album-track-num"><span class="mu-eq"><i></i><i></i><i></i></span><span class="mu-num-n">' + (idx + 1) + '</span></div>' +
+            (extra.img !== undefined
+                ? (extra.img ? '<img class="mu-av2-thumb" src="' + esc(extra.img) + '" alt="" loading="lazy">'
+                             : '<span class="mu-av2-thumb mu-av2-thumb-ph">♪</span>')
+                : '') +
+            '<div class="mu-album-track-title"><div class="mu-av2-t">' + esc(title) + '</div>' +
+                (artist ? '<div class="mu-av2-a">' + esc(artist) + '</div>' : '') + '</div>' +
+            por +
+            '<div class="mu-album-track-dur">' + (dur ? fmtDur(dur) : '—') + '</div>';
+    } else {
+        row.innerHTML =
+            '<div class="mu-album-track-num">' + (idx + 1) + '</div>' +
+            '<div class="mu-album-track-title">' + esc(title) +
+                (artist ? ' <span style="color:var(--text-faint,#888);">— ' + esc(artist) + '</span>' : '') +
+            '</div>' +
+            '<div class="mu-album-track-dur">' + (dur ? fmtDur(dur) : '—') + '</div>';
+    }
+    return row;
+}
+/* "12 canciones · 41 min". Los minutos solo si se sabe lo que dura cada
+   una (en los mixes las nuevas llegan sin duración: saldría de menos). */
+function _muAvCuenta(tracks) {
+    var n = (tracks || []).length, seg = 0, todas = n > 0;
+    (tracks || []).forEach(function(t){ seg += t.duration || 0; if (!t.duration) todas = false; });
+    var txt = n + (n === 1 ? ' canción' : ' canciones');
+    if (seg && todas) {
+        var h = Math.floor(seg / 3600), m = Math.round((seg % 3600) / 60);
+        txt += ' · ' + (h ? h + ' h ' : '') + m + ' min';
+    }
+    return txt;
+}
+/* Ficha del visor beta: tipo (según el modo), título de la ventana
+   ("Álbum — AM"), línea de datos y nota (vacía hasta que llegue). */
+function _muAvFicha(nombre, meta) {
+    if (!MU_BETA) return;
+    var fv = _muAlbumFullview();
+    var modo = fv.dataset.modo || 'album';
+    var tipo = modo === 'mix' ? 'Mix' : (modo === 'playlist' ? 'Playlist' : 'Álbum');
+    /* Sin mayúsculas: la letra de Win98 no tiene la Á mayúscula. */
+    document.getElementById('mu-album-view-tipo').textContent = tipo;
+    var t = document.getElementById('mu-album-view-titlebar-text');
+    var img = t && t.querySelector('img');
+    if (t) { t.textContent = tipo + (nombre ? ' — ' + nombre : ''); if (img) t.insertBefore(img, t.firstChild); }
+    document.getElementById('mu-album-view-meta').textContent = (meta || []).filter(Boolean).join(' · ');
+    if (typeof meta === 'string' || !meta) document.getElementById('mu-album-view-nota').innerHTML = '';
+}
+
+/* Escuchas recientes (las mismas del escritorio, music_recent): los
+   accesos rápidos de la portada. Solo con beta. */
+function muRecordRecent(type, key, name, image, artist) {
+    if (!MU_BETA || !type || !key) return;
+    _muPt.rec = null;   /* la portada las vuelve a pedir */
+    fetch(API_MUSIC + '?action=record-recent', {
+        method: 'POST', credentials: 'same-origin', keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: type, key: String(key), name: name || '', image: image || '', artist: artist || '' })
+    }).catch(function(){});
+}
+function _muRecAlbum(cur) {
+    if (!cur || !cur.album || !cur.albumId || !_muAlbumKeyLinkable(cur.albumId)) return;
+    muRecordRecent('album', cur.albumId, cur.album.name, cur.album.image, cur.album.artist);
+}
+
+/* ── Mixes "Para ti" ──
+   Traen canciones con videoId (las que ya escuchas) y sin él (las nuevas
+   de Last.fm/Deezer): al abrirlos o darles a ▶ se buscan las que faltan en
+   YouTube (yt-search-batch) y se guardan con mix-ids para no volver a
+   buscarlas. Como melonMixResolver del escritorio. */
+var _muMixResolviendo = {};
+function muMixResolver(mix) {
+    if (!mix) return Promise.resolve(mix);
+    if (!mix.tracks.some(function(t){ return !t.videoId; })) return Promise.resolve(mix);
+    if (_muMixResolviendo[mix.id]) return _muMixResolviendo[mix.id];
+    var falta = mix.tracks.filter(function(t){ return !t.videoId; });
+    var pedir = falta.map(function(t){ return { title: t.title, artist: t.artist || '', duration: t.duration || 0 }; });
+    _muMixResolviendo[mix.id] = apiPost('yt-search-batch', { tracks: pedir }).then(function(r){
+        var found = (r.ok && r.data && r.data.tracks) || [];
+        /* Por posición si vuelven todas; si no, por título + artista. */
+        var porClave = {};
+        found.forEach(function(t){ if (t) porClave[((t.title || '') + '|' + (t.artist || '')).toLowerCase()] = t; });
+        var ok = [];
+        falta.forEach(function(t, i){
+            var hit = found.length === falta.length ? found[i] : porClave[((t.title || '') + '|' + (t.artist || '')).toLowerCase()];
+            if (hit && hit.videoId) {
+                t.videoId = hit.videoId;
+                t.duration = t.duration || hit.duration || 0;
+                ok.push({ title: t.title, artist: t.artist || '', videoId: t.videoId, duration: t.duration });
+            }
+        });
+        /* Sin las que no se encontraron, para no volver a buscarlas. */
+        mix.tracks = mix.tracks.filter(function(t){ return t.videoId; });
+        if (ok.length) {
+            fetch('../../assets/music/para-ti.php?action=mix-ids', {
+                method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: mix.id, tracks: ok })
+            }).catch(function(){});
+        }
+        delete _muMixResolviendo[mix.id];
+        return mix;
+    });
+    return _muMixResolviendo[mix.id];
+}
+/* ── Playlist mía (o compartida conmigo) en el visor B (30/11, pedido):
+   como un álbum, con la imagen de cada canción y quién la añadió si hay
+   más gente. Tocar = playFromPlaylist; mantener pulsado = el menú de
+   siempre de la canción (muOpenTrackMenu: cola, añadir, quitar…). Al
+   cambiar la playlist (quitar, añadir…) loadPlaylists la vuelve a pintar
+   (muRefrescarPlaylistView). */
+function muOpenPlaylistView(pi) {
+    var pl = PLAYLISTS[pi];
+    if (!pl) return;
+    var fv = _muAlbumFullview();
+    _muAlbumViewMode('playlist');
+    var tracks = pl.tracks || [];
+    _muAlbumFullCurrent = { pl: pl, pi: pi, tracks: tracks };
+    var conGente = !!pl.sharedFrom || (pl.collaborators || []).some(function(ck){ return ck !== ME_KEY; });
+    document.getElementById('mu-album-view-name').textContent = pl.name || 'Playlist';
+    document.getElementById('mu-album-view-artist').textContent = pl.sharedLabel ? 'Playlist de ' + pl.sharedLabel : ME_LABEL;
+    document.getElementById('mu-album-view-cover').src = pl.image || (tracks[0] && tracks[0].videoId ? 'https://i.ytimg.com/vi/' + tracks[0].videoId + '/mqdefault.jpg' : '');
+    _muAvFicha(pl.name || 'Playlist', [_muAvCuenta(tracks)]);
+    fv.querySelector('[data-act="playAlbum"]').disabled = !tracks.length;
+    var tracksEl = document.getElementById('mu-album-view-tracks');
+    tracksEl.innerHTML = '';
+    if (!tracks.length) {
+        tracksEl.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text-faint,#888);">Esta playlist está vacía.</div>';
+    }
+    tracks.forEach(function(t, idx){
+        var row = _muAvFila(idx, t.title || t.videoId || '', t.artist || '', t.duration, '',
+            { img: t.videoId ? 'https://i.ytimg.com/vi/' + t.videoId + '/mqdefault.jpg' : '', addedBy: conGente ? (t.addedBy || '') : '' });
+        tracksEl.appendChild(row);
+    });
+    fv.classList.add('is-open');
+    _muHighlightAlbumPlayingRow();
+}
+/* Tras loadPlaylists: si el visor enseña una playlist, con lo nuevo. */
+function muRefrescarPlaylistView() {
+    var cur = _muAlbumFullCurrent, fv = document.getElementById('mu-album-fullview');
+    if (!cur || !cur.pl || !fv || !fv.classList.contains('is-open')) return;
+    var pi = mptPlIdx(cur.pl.id);
+    if (pi === -1) { _muCloseAlbumViewer(); return; }
+    var lista = document.getElementById('mu-album-view-tracks'), sc = lista.scrollTop;
+    muOpenPlaylistView(pi);
+    lista.scrollTop = sc;
+}
+
+/* Suena como cola suelta (como un álbum), desde la canción `index`. */
+function muPlayMix(mix, index) {
+    if (!mix) return;
+    function sonar() {
+        var tracks = mix.tracks.filter(function(t){ return t.videoId; });
+        if (!tracks.length) { muAlert('No se encontraron las canciones en YouTube.'); return; }
+        QUEUE = tracks.map(function(t){ return { videoId: t.videoId, title: t.title, artist: t.artist || '', duration: t.duration || 0 }; });
+        CUR_IDX = Math.max(0, Math.min(index | 0, QUEUE.length - 1));
+        _muSonando = null;
+        CUR_PL_IDX = -1;
+        applyPlayingHighlight(null, null);
+        muRecordRecent('mix', mix.id, mix.nombre, mix.imagen || '', mix.sub || '');
+        if (SHELL && typeof SHELL.loadQueue === 'function') SHELL.loadQueue(QUEUE, CUR_IDX, mix.nombre);
+        else playCurrent();
+        _muHighlightAlbumPlayingRow();
+    }
+    if (!mix.tracks.some(function(t){ return !t.videoId; })) { sonar(); return; }
+    if (window.melonAviso) window.melonAviso('Preparando ' + mix.nombre + '…');
+    muMixResolver(mix).then(sonar);
+}
+/* Abre el mix en el visor (modo mix): las canciones que aún no tienen
+   vídeo salen atenuadas hasta que se encuentran. */
+function muOpenMix(mix) {
+    if (!mix) return;
+    var fv = _muAlbumFullview();
+    _muAlbumViewMode('mix');
+    _muAlbumFullCurrent = { mix: mix };
+    document.getElementById('mu-album-view-name').textContent = mix.nombre;
+    document.getElementById('mu-album-view-artist').textContent = mix.sub || '';
+    document.getElementById('mu-album-view-cover').src = mix.imagen || '';
+    var play = fv.querySelector('[data-act="playAlbum"]');
+    function pintar() {
+        _muAvFicha(mix.nombre, [_muAvCuenta(mix.tracks)]);
+        var tracksEl = document.getElementById('mu-album-view-tracks');
+        tracksEl.innerHTML = '';
+        if (!mix.tracks.length) {
+            tracksEl.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text-faint,#888);">No se encontraron las canciones en YouTube.</div>';
+            return;
+        }
+        mix.tracks.forEach(function(t, i){
+            var row = _muAvFila(i, t.title, t.artist || '', t.duration, t.videoId ? '' : 'is-pending');
+            row.addEventListener('click', function(){
+                var cur = _muAlbumFullCurrent;
+                if (!cur || cur.mix !== mix) return;
+                muMixResolver(mix).then(function(){
+                    var k = mix.tracks.indexOf(t);
+                    muPlayMix(mix, Math.max(0, k));
+                });
+            });
+            tracksEl.appendChild(row);
+        });
+        _muHighlightAlbumPlayingRow();
+    }
+    pintar();
+    fv.classList.add('is-open');
+    if (mix.tracks.some(function(t){ return !t.videoId; })) {
+        play.disabled = true;
+        muMixResolver(mix).then(function(){
+            play.disabled = false;
+            var cur = _muAlbumFullCurrent;
+            if (cur && cur.mix === mix) pintar();
+        });
+    } else {
+        play.disabled = false;
+    }
+}
+
+/* Una canción suelta (tendencias, recientes): cola de una. */
+function muPtPlaySong(t) {
+    if (!t || !t.videoId) return;
+    QUEUE = [{ videoId: t.videoId, title: t.title || '', artist: t.artist || '', duration: t.duration || 0 }];
+    CUR_IDX = 0;
+    _muSonando = null;
+    CUR_PL_IDX = -1;
+    applyPlayingHighlight(null, null);
+    muRecordRecent('song', t.videoId, t.title, '', t.artist);
+    if (SHELL && typeof SHELL.loadQueue === 'function') SHELL.loadQueue(QUEUE, 0, t.title || 'Canción');
+    else playCurrent();
+}
+
+/* ── Portada ──
+   De arriba abajo (como el escritorio y la maqueta movil-completo):
+   accesos rápidos (lo último escuchado: playlists, mixes y álbumes, con
+   ▶), Hecho para ti (Daily Mix, etiqueta BETA), Descubre, Tus mixes, el
+   recuadro 🔥 Tendencias en Melon Hub, Tus playlists y Escuchas recientes.
+   Una playlist propia se abre con la lista de siempre (desplegada, con
+   ◄ Volver) y "Ver todo" de Tus playlists enseña la lista entera de
+   siempre (con el filtro). Mantener pulsado: playlist → su menú; mix →
+   Añadir a la cola. */
+var _muPt = { inicio: null, pInicio: null, tend: null, tendT: 0, pTend: null, rec: null, recT: 0, token: 0 };
+var MU_PT_VISTA = null;   /* null = portada; { idx: N } = una playlist; { todas: true } = la lista entera */
+var MU_PT_VACIO = { daily: [], mixes: [], descubre: [] };
+
+function muPtInicio() {
+    if (_muPt.inicio) return Promise.resolve(_muPt.inicio);
+    if (!_muPt.pInicio) {
+        _muPt.pInicio = fetch('../../assets/music/para-ti.php?action=inicio', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){ _muPt.pInicio = null; if (d && d.ok) { _muPt.inicio = d; return d; } return Object.assign({ error: true }, MU_PT_VACIO); })
+            .catch(function(){ _muPt.pInicio = null; return Object.assign({ error: true }, MU_PT_VACIO); });
+    }
+    return _muPt.pInicio;
+}
+function muPtTendencias() {
+    if (_muPt.tend && Date.now() - _muPt.tendT < 30 * 60 * 1000) return Promise.resolve(_muPt.tend);
+    if (!_muPt.pTend) {
+        _muPt.pTend = fetch('../../assets/music/para-ti.php?action=tendencias', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){ _muPt.pTend = null; if (d && d.ok) { _muPt.tend = d; _muPt.tendT = Date.now(); return d; } return null; })
+            .catch(function(){ _muPt.pTend = null; return null; });
+    }
+    return _muPt.pTend;
+}
+function muPtRecientes() {
+    if (_muPt.rec && Date.now() - _muPt.recT < 60 * 1000) return Promise.resolve(_muPt.rec);
+    return fetch(API_MUSIC + '?action=get-recent', { credentials: 'same-origin' })
+        .then(function(r){ return r.json(); })
+        .then(function(d){ var it = (d && d.ok && d.items) ? d.items : []; _muPt.rec = it; _muPt.recT = Date.now(); return it; })
+        .catch(function(){ return null; });
+}
+function muPtBuscarMix(id) {
+    /* Mix de un enlace (en recientes): su copia guardada. */
+    var lk = /^link:([a-f0-9]{10})$/.exec(String(id));
+    if (lk) return muAbrirMixEnlace(lk[1]);
+    return muPtInicio().then(function(d){
+        var todos = [].concat(d.daily || [], d.mixes || [], d.descubre || []);
+        for (var i = 0; i < todos.length; i++) if (todos[i].id === id) return todos[i];
+        return null;
+    });
+}
+function mptEl(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+}
+/* Toque (sin long-press) y long-press (vía _lpResolve, clase mpt-lp). */
+function mptToque(el, fn, lp) {
+    el.addEventListener('click', function(e){ if (_lpFired) return; fn(e); });
+    if (lp) { el.classList.add('mpt-lp'); el._mptLp = lp; }
+}
+function mptImg(src, onImg) {
+    if (!src) return mptEl('div', 'mpt-vacia', '♪');
+    var im = document.createElement('img');
+    im.src = src; im.alt = ''; im.loading = 'lazy';
+    im.onerror = function(){ im.replaceWith(mptEl('div', 'mpt-vacia', '♪')); };
+    if (onImg) onImg(im);
+    return im;
+}
+/* Tarjeta: portada (o ♪), franja del acento con el nombre (mixes),
+   nombre y subtítulo. */
+function mptCard(o) {
+    var card = mptEl('div', 'mpt-card' + (o.round ? ' mpt-card--art' : ''));
+    var cover = mptEl('div', 'mpt-cover' + (o.round ? ' mpt-redonda' : ''));
+    cover.appendChild(mptImg(o.img, o.onImg));
+    if (o.band) { var b = mptEl('div', 'mpt-band'); b.appendChild(mptEl('b', null, o.band)); cover.appendChild(b); }
+    card.appendChild(cover);
+    card.appendChild(mptEl('div', 'mpt-name', o.name || ''));
+    if (o.sub) card.appendChild(mptEl('div', 'mpt-sub', o.sub));
+    if (o.onClick) mptToque(card, o.onClick, o.onLp);
+    return card;
+}
+/* Mix: el menú común sin Corregir ni Añadir a mi perfil. */
+function mptMenuMix(m) {
+    return function(){
+        var items = [];
+        if (muCanQueue()) items.push({ act: 'queue', label: 'Añadir a la cola' });
+        items.push({ act: 'addPl', label: '📋 Añadir a una playlist' });
+        if (window.melonCopyLink) items.push({ act: 'link', label: '🔗 Copiar enlace', mas: true });
+        var md = muOpenModal({ title: m.nombre, body: muListaHtml(items) +
+            '<div class="modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>' });
+        muEngancharMas(md.body);
+        md.body.querySelector('[data-act="cancel"]').addEventListener('click', md.close);
+        md.body.querySelectorAll('.mu-modal-list-item').forEach(function(el){
+            el.addEventListener('click', function(){
+                var act = el.dataset.act;
+                md.close();
+                if (act === 'link')  { muCompartirMix(m); return; }
+                muMixResolver(m).then(function(){
+                    if (act === 'queue') muEnqueueVarias(m.tracks);
+                    if (act === 'addPl') muAddAlbumToPlaylist({ name: m.nombre, tracks: m.tracks });
+                });
+            });
+        });
+    };
+}
+/* "🔗 Copiar enlace" de un mix (enlace.php?mix=<código>): se guarda una
+   copia del mix tal como lo ves (api.php share-mix) para que quien lo abra
+   vea estas canciones y no su propio mix. Como melonCompartirMix del
+   escritorio: el código se inventa aquí y el enlace se copia en el mismo
+   toque; la copia se guarda por detrás. Un mix de un enlace ("link:…")
+   se vuelve a compartir con el mismo código. */
+function muCompartirMix(mix) {
+    if (!mix || !window.melonCopyLink) return;
+    var lk = /^link:([a-f0-9]{10})$/.exec(String(mix.id || ''));
+    if (lk) { window.melonCopyLink('mix', lk[1]); return; }
+    if (!mix._enlace) {
+        var b = new Uint8Array(5);
+        crypto.getRandomValues(b);
+        mix._enlace = Array.prototype.map.call(b, function(x){ return ('0' + x.toString(16)).slice(-2); }).join('');
+    }
+    var code = mix._enlace;
+    window.melonCopyLink('mix', code);
+    apiPost('share-mix', { code: code, nombre: mix.nombre, sub: mix.sub || '', imagen: mix.imagen || '', tipo: mix.tipo || '',
+        tracks: mix.tracks.map(function(t){ return { videoId: t.videoId || null, title: t.title, artist: t.artist || '', duration: t.duration || 0 }; }) })
+        .then(function(r){
+            if (r.ok && r.data && r.data.ok) return;
+            mix._enlace = null;
+            if (window.melonAviso) window.melonAviso('No se pudo guardar el enlace del mix');
+        });
+}
+/* Mix de un enlace (?mix=<código>, lo pone mobile.php): la copia guardada. */
+function muAbrirMixEnlace(code) {
+    return fetch('../../assets/music/api.php?action=shared-mix&id=' + encodeURIComponent(code), { credentials: 'same-origin' })
+        .then(function(r){ return r.json(); })
+        .catch(function(){ return null; })
+        .then(function(d){
+            if (!d || !d.ok || !d.mix) { muAlert((d && d.error) || 'No se pudo abrir el mix.'); return null; }
+            if (d.mix.de) d.mix.sub = 'Mix de ' + d.mix.de + (d.mix.sub ? ' · ' + d.mix.sub : '');
+            return d.mix;
+        });
+}
+function mptMixCard(m) {
+    return mptCard({ img: m.imagen, band: m.nombre, name: m.nombre, sub: m.sub,
+        onClick: function(){ muOpenMix(m); }, onLp: mptMenuMix(m) });
+}
+function mptPlIdx(key) {
+    for (var i = 0; i < PLAYLISTS.length; i++) if (String(PLAYLISTS[i].id) === String(key)) return i;
+    return -1;
+}
+function mptAbrirReciente(it) {
+    if (it.type === 'song') { muPtPlaySong({ videoId: it.key, title: it.name, artist: it.artist }); return; }
+    if (it.type === 'album') { _muOpenAlbumViewer(it.key, it.name, it.artist || ''); return; }
+    if (it.type === 'playlist') {
+        var pi = mptPlIdx(it.key);
+        if (pi !== -1) muOpenPlaylistView(pi);
+        else if (/^\d+$/.test(String(it.key))) muOpenSharedPlaylist(it.key);
+        return;
+    }
+    if (it.type === 'mix') {
+        muPtBuscarMix(it.key).then(function(m){
+            if (m) muOpenMix(m);
+            else if (window.melonAviso) window.melonAviso('Ese mix ya no está: hoy tienes otros');
+        });
+    }
+}
+/* ▶ de un acceso rápido: suena sin abrir nada. */
+function mptSonarReciente(it) {
+    if (it.type === 'mix') { muPtBuscarMix(it.key).then(function(m){ if (m) muPlayMix(m, 0); }); return; }
+    if (it.type === 'playlist') {
+        var pi = mptPlIdx(it.key);
+        if (pi !== -1 && (PLAYLISTS[pi].tracks || []).length) { playFromPlaylist(pi, 0); return; }
+        if (/^\d+$/.test(String(it.key))) muOpenSharedPlaylist(it.key);
+        return;
+    }
+    if (it.type === 'album') {
+        var key = String(it.key);
+        var url = API_MUSIC + '?action=album-tracks&' + (key.indexOf(':') !== -1 ? 'key=' : 'id=') + encodeURIComponent(key);
+        if (it.name) url += '&name=' + encodeURIComponent(it.name);
+        if (it.artist) url += '&artist=' + encodeURIComponent(it.artist);
+        if (window.melonAviso) window.melonAviso('Preparando ' + (it.name || 'el álbum') + '…');
+        fetch(url, { credentials: 'same-origin' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(a){
+            if (!a || !a.tracks || !a.tracks.length) return;
+            _muPlayAlbumFrom(a, 0);
+            muRecordRecent('album', key, a.name || it.name, a.image || it.image, a.artist || it.artist);
+        }).catch(function(){});
+        return;
+    }
+    mptAbrirReciente(it);
+}
+var MPT_TIPO = { song: 'Canción', album: 'Álbum', playlist: 'Playlist', mix: 'Mix' };
+function mptRecImg(it) {
+    return it.image || (it.type === 'song' && it.key ? 'https://i.ytimg.com/vi/' + it.key + '/mqdefault.jpg' : '');
+}
+function mptPlLp(pi) { return function(){ muOpenPlaylistMenu(pi); }; }
+function mptRecienteCard(it) {
+    var pi = it.type === 'playlist' ? mptPlIdx(it.key) : -1;
+    return mptCard({ img: mptRecImg(it), band: it.type === 'mix' ? it.name : '', name: it.name, sub: MPT_TIPO[it.type] || '',
+        onClick: function(){ mptAbrirReciente(it); },
+        onLp: pi !== -1 ? mptPlLp(pi) : null });
+}
+function mptPlCard(pl, pi) {
+    var tr = pl.tracks || [];
+    var img = pl.image || (tr[0] && tr[0].videoId ? 'https://i.ytimg.com/vi/' + tr[0].videoId + '/mqdefault.jpg' : '');
+    var sub = tr.length + (tr.length === 1 ? ' canción' : ' canciones') + (pl.sharedLabel ? ' · de ' + pl.sharedLabel : '');
+    return mptCard({ img: img, name: pl.name, sub: sub, onClick: function(){ muOpenPlaylistView(pi); }, onLp: mptPlLp(pi) });
+}
+function mptCanciones(lista) {
+    var box = mptEl('div', 'mpt-songs');
+    lista.forEach(function(c, i){
+        var row = mptEl('div', 'mpt-song');
+        row.appendChild(mptEl('span', 'mpt-num', String(i + 1)));
+        row.appendChild(mptImg('https://i.ytimg.com/vi/' + encodeURIComponent(c.videoId) + '/mqdefault.jpg'));
+        var tx = mptEl('div', 'mpt-song-tx');
+        tx.appendChild(mptEl('div', 'mpt-song-t', c.title));
+        tx.appendChild(mptEl('div', 'mpt-song-a', c.artist));
+        row.appendChild(tx);
+        row.appendChild(mptEl('span', 'mpt-song-n', c.escuchas + (c.escuchas === 1 ? ' escucha' : ' escuchas')));
+        mptToque(row, function(){ muPtPlaySong(c); });
+        box.appendChild(row);
+    });
+    return box;
+}
+function mptGustaCard(g) {
+    if (g.tipo === 'cancion') {
+        return mptCard({ img: 'https://i.ytimg.com/vi/' + encodeURIComponent(g.videoId) + '/mqdefault.jpg', name: g.nombre, sub: g.sub,
+            onClick: function(){ muPtPlaySong({ videoId: g.videoId, title: g.nombre, artist: g.artist }); } });
+    }
+    if (g.tipo === 'playlist') {
+        return mptCard({ img: g.imagen, name: g.nombre, sub: g.sub, onClick: function(){ muOpenSharedPlaylist(g.id); } });
+    }
+    /* Álbum: con su clave se abre directo; sin ella, se busca. */
+    return mptCard({ img: g.imagen, name: g.nombre, sub: (g.artist ? g.artist + ' · ' : '') + g.sub, onClick: function(){
+        if (g.albumKey) { _muOpenAlbumViewer(g.albumKey, g.nombre, g.artist || ''); return; }
+        fetch(API_MUSIC + '?action=search-albums&q=' + encodeURIComponent(g.nombre + ' ' + (g.artist || '')), { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){ var x = d && d.results && d.results[0]; if (x && x.albumKey) { g.albumKey = x.albumKey; _muOpenAlbumViewer(x.albumKey, g.nombre, g.artist || ''); } })
+            .catch(function(){});
+    } });
+}
+/* Sección: título (+ BETA), "Ver todo" opcional y cuerpo. */
+function mptSeccion(parent, titulo, beta) {
+    var wrap = mptEl('div', 'mpt-sec');
+    var head = mptEl('div', 'mpt-sec-head');
+    var tit = mptEl('span', 'mpt-titulo', titulo);
+    if (beta) tit.appendChild(mptEl('span', 'beta-tag', 'BETA'));
+    head.appendChild(tit);
+    wrap.appendChild(head);
+    var body = mptEl('div');
+    wrap.appendChild(body);
+    parent.appendChild(wrap);
+    return {
+        fila: function(cards, todo, art) {
+            var row = mptEl('div', 'mpt-row' + (art ? ' mpt-row--art' : ''));
+            cards.forEach(function(c){ row.appendChild(c); });
+            body.innerHTML = '';
+            body.appendChild(row);
+            if (todo) { var mas = mptEl('span', 'mpt-more', 'Ver todo'); mptToque(mas, todo); head.appendChild(mas); }
+        },
+        body: body,
+        msg: function(t){ body.innerHTML = ''; body.appendChild(mptEl('div', 'mpt-msg', t)); }
+    };
+}
+/* Barra de abajo de la ventana: "‹ Volver" (fn) dentro de un Ver todo,
+   "‹ Menú" en la portada (como en el visor de álbumes, pedido 1/12: antes
+   había un "◄ Volver" arriba). */
+function mptPie(fn) {
+    _mptVolverFn = fn || null;
+    var link = document.querySelector('#musicaWindow .mh-statusbar a');
+    if (link) link.textContent = fn ? '‹ Volver' : '‹ Menú';
+}
+/* "Ver todo" de mixes y canciones: cuadrícula/lista; se vuelve con la
+   barra de abajo. */
+function mptVerTodo(titulo, rellenar) {
+    var scroll = listEl.scrollTop;
+    listEl.innerHTML = '';
+    mptPie(function(){ muPtPortada(scroll); });
+    var head = mptEl('div', 'mpt-volver');
+    head.appendChild(mptEl('span', 'mpt-titulo', titulo));
+    listEl.appendChild(head);
+    rellenar(listEl);
+    listEl.scrollTop = 0;
+}
+function mptGrid(cards) {
+    var g = mptEl('div', 'mpt-grid');
+    cards.forEach(function(c){ g.appendChild(c); });
+    return g;
+}
+/* Una playlist (o todas) con la lista de siempre: renderPlaylists mira
+   MU_PT_VISTA. */
+function muPtVer(vista) {
+    _muPt.scroll = listEl.scrollTop;
+    MU_PT_VISTA = vista;
+    renderPlaylists();
+    listEl.scrollTop = 0;
+}
+function muPtVolver() {
+    mptPie(null);
+    MU_PT_VISTA = null;
+    MU_FILTER = '';
+    var fi = document.getElementById('mu-pl-filter');
+    if (fi) fi.value = '';
+    muPtPortada(_muPt.scroll);
+}
+
+/* La portada sale entera cuando han llegado recientes, mixes y
+   tendencias (como el escritorio). Solo la primera vez hay mensaje de
+   carga: luego (al llegar las reseñas, al añadir una canción, al volver
+   de una playlist…) se repinta al momento con lo último que se tiene y
+   se actualiza por detrás, sin volver al mensaje. Antes cada repintado
+   la vaciaba y volvía a "Preparando tus mixes…" (el parpadeo al abrir
+   Música: se pintaba con las playlists y otra vez con las reseñas). */
+function muPtPortada(scrollTo) {
+    mptPie(null);
+    var fb = document.querySelector('.mu-filter-bar');
+    if (fb) fb.classList.add('mpt-oculto');
+    if (_muPt.enCurso) return;   /* la que está en camino pinta con lo último */
+    if (_muPt.ultimo) {
+        mptPintar(_muPt.ultimo[0], _muPt.ultimo[1], _muPt.ultimo[2]);
+        if (typeof scrollTo === 'number') listEl.scrollTop = scrollTo;
+    } else {
+        listEl.innerHTML = '<div class="mh-empty"><span class="mh-empty-icon">⏳</span>' + (_muPt.inicio ? 'Cargando…' : 'Preparando tus mixes…') + '</div>';
+    }
+    var token = ++_muPt.token;
+    _muPt.enCurso = true;
+    Promise.all([muPtRecientes(), muPtInicio(), muPtTendencias()]).then(function(r){
+        _muPt.enCurso = false;
+        if (token !== _muPt.token || MU_PT_VISTA) return;
+        var antes = JSON.stringify(_muPt.ultimo || null);
+        _muPt.ultimo = r;
+        /* Si no ha cambiado nada, no se toca (ni el scroll de las filas). */
+        if (antes === JSON.stringify(r) && listEl.querySelector('.mpt-sec')) return;
+        var sc = listEl.scrollTop;
+        mptPintar(r[0], r[1], r[2]);
+        listEl.scrollTop = typeof scrollTo === 'number' && !antes ? scrollTo : sc;
+    });
+}
+/* Mixes, tendencias y recientes se piden nada más abrir Música, a la vez
+   que las playlists (no al llegar ellas). */
+if (MU_BETA) { muPtInicio(); muPtTendencias(); muPtRecientes(); }
+function mptPintar(items, d, t) {
+    listEl.innerHTML = '';
+
+    /* 1) Accesos rápidos. */
+    var quick = mptEl('div', 'mpt-quick-grid');
+    (items || []).filter(function(it){ return it.type === 'playlist' || it.type === 'mix' || it.type === 'album'; })
+        .slice(0, 6).forEach(function(it){
+            var q = mptEl('div', 'mpt-quick');
+            q.appendChild(mptImg(mptRecImg(it)));
+            q.appendChild(mptEl('b', null, it.name || ''));
+            var play = mptEl('span', 'mpt-qplay', '▶');
+            play.setAttribute('role', 'button');
+            play.setAttribute('aria-label', 'Reproducir');
+            play.addEventListener('click', function(e){ e.stopPropagation(); if (!_lpFired) mptSonarReciente(it); });
+            q.appendChild(play);
+            var pi = it.type === 'playlist' ? mptPlIdx(it.key) : -1;
+            mptToque(q, function(){ mptAbrirReciente(it); }, pi !== -1 ? mptPlLp(pi) : null);
+            quick.appendChild(q);
+        });
+    if (quick.childNodes.length) listEl.appendChild(quick);
+
+    /* 2–4) Mixes. */
+    var sDaily = mptSeccion(listEl, 'Hecho para ti', true);
+    if (d.error) sDaily.msg('No se pudieron preparar tus mixes. Vuelve a abrir Música en un rato.');
+    else if (d.sinEscuchas || (!d.daily.length && !d.mixes.length && !d.descubre.length)) sDaily.msg('Escucha música y aquí saldrán tus mixes.');
+    else if (d.daily.length) sDaily.fila(d.daily.map(mptMixCard), function(){
+        mptVerTodo('Hecho para ti', function(c){ c.appendChild(mptGrid(d.daily.map(mptMixCard))); });
+    });
+    else sDaily.msg('Escucha música y aquí saldrán tus mixes.');
+    if (!d.error && d.descubre.length) mptSeccion(listEl, 'Descubre').fila(d.descubre.map(mptMixCard));
+    if (!d.error && d.mixes.length) mptSeccion(listEl, 'Tus mixes').fila(d.mixes.map(mptMixCard), function(){
+        mptVerTodo('Tus mixes', function(c){ c.appendChild(mptGrid(d.mixes.map(mptMixCard))); });
+    });
+
+    /* 5) Tendencias en Melon Hub. */
+    var trend = mptEl('div', 'mpt-trend');
+    trend.appendChild(mptEl('div', 'mpt-trend-head', '🔥 Tendencias en Melon Hub'));
+    listEl.appendChild(trend);
+    var sCanc = mptSeccion(trend, 'Canciones más escuchadas esta semana');
+    if (!t) sCanc.msg('No se pudieron cargar las tendencias.');
+    else {
+        if (t.canciones.length) {
+            sCanc.body.appendChild(mptCanciones(t.canciones.slice(0, 5)));
+            if (t.canciones.length > 5) {
+                var mas = mptEl('span', 'mpt-more', 'Ver todo');
+                mptToque(mas, function(){ mptVerTodo('Canciones más escuchadas esta semana', function(c){ c.appendChild(mptCanciones(t.canciones)); }); });
+                sCanc.body.parentNode.firstChild.appendChild(mas);
+            }
+        } else sCanc.msg('Esta semana aún no ha sonado nada.');
+        if (t.artistas.length) mptSeccion(trend, 'Artistas del momento').fila(t.artistas.map(function(a){
+            return mptCard({ img: a.imagen, round: true, name: a.nombre, onClick: function(){ muOpenArtistView(a.nombre); } });
+        }), null, true);
+        if (t.gusta.length) mptSeccion(trend, 'Lo que más gusta').fila(t.gusta.map(mptGustaCard));
+    }
+
+    /* 6) Tus playlists (tocar = la playlist con la lista de siempre). */
+    var sPl = mptSeccion(listEl, 'Tus playlists');
+    if (!PLAYLISTS.length) sPl.msg('No tienes playlists todavía.');
+    else sPl.fila(PLAYLISTS.map(mptPlCard), function(){ muPtVer({ todas: true }); });
+
+    /* 7) Escuchas recientes. */
+    var sRec = mptSeccion(listEl, 'Escuchas recientes');
+    if (items === null) sRec.msg('No se pudieron cargar.');
+    else if (!items.length) sRec.msg('Aún no has escuchado nada.');
+    else sRec.fila(items.map(mptRecienteCard));
+}
 
 </script>
 

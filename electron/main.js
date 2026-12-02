@@ -22,7 +22,10 @@
      - Atajos globales de la música, notificaciones del sistema, contador
        de mensajes en la bandeja, botones de la miniatura de Windows y
        arrastrar imágenes fuera (desktop-extras.js).
+     - Conectar Google Drive con el navegador del sistema (google-drive.js).
      - Enlaces melonhub://… y los de la web compartidos (links.js).
+     - Si la página se cae o se cuelga (ventana en gris que no responde),
+       se recarga sola (guard.js).
    ────────────────────────────────────────────────────────────────────── */
 const { app, BrowserWindow, shell, Menu, session } = require('electron');
 const path = require('path');
@@ -32,6 +35,9 @@ const tray = require('./tray');
 const download = require('./download');
 const extras = require('./desktop-extras');
 const links = require('./links');
+const exportify = require('./exportify');
+const guard = require('./guard');
+const googleDrive = require('./google-drive');
 
 const START_URL  = process.env.MELONHUB_URL || require('./package.json').melonhub.url;
 const APP_ORIGIN = new URL(START_URL).origin;
@@ -40,13 +46,11 @@ const APP_ORIGIN = new URL(START_URL).origin;
    Discord: el OAuth de vincular cuenta (discord-oauth/start.php) pasa
    por discord.com y vuelve a discord-oauth/callback.php. Steam: igual con
    el inicio de sesión de Steam del perfil (profile/steam-login.php →
-   steamcommunity.com → profile/steam-callback.php). Google
-   (accounts.google.com): el "Conectar Google Drive" de la Galería y de las
-   Capturas del perfil abre un popup de Google Identity Services que
-   devuelve el token por window.opener; en el navegador externo no hay
-   opener y la pestaña se quedaba en blanco para siempre. Solo ese host:
-   el resto de Google (docs, drive…) sigue saliendo al navegador. */
-const INTERNAL_HOSTS = ['discord.com', 'steamcommunity.com', 'accounts.google.com'];
+   steamcommunity.com → profile/steam-callback.php). Google NO: no deja
+   iniciar sesión dentro de Electron (la página se quedaba en blanco); el
+   "Conectar Google Drive" va por el navegador del sistema
+   (google-drive.js). */
+const INTERNAL_HOSTS = ['discord.com', 'steamcommunity.com'];
 
 /* Orígenes a los que se conceden permisos (notificaciones, portapapeles,
    pantalla completa…). YouTube va dentro del reproductor. */
@@ -199,13 +203,18 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     /* Windows: sin esto las notificaciones del sistema no salen (o salen como "electron").
-       El id va escrito aquí (el mismo que build.appId de package.json): electron-builder
-       quita el bloque "build" del package.json que mete en app.asar, y leerlo de ahí
-       tiraba la app al arrancar en Windows. */
-    if (process.platform === 'win32') app.setAppUserModelId('es.melonhub.MelonHub');
+       El id sale de melonhub.appId (el mismo que build.appId, que build.sh pone según el
+       entorno: es.melonhub.MelonHub.dev en Melon Hub Dev): electron-builder quita el
+       bloque "build" del package.json que mete en app.asar, y leerlo de ahí tiraba la
+       app al arrancar en Windows. */
+    if (process.platform === 'win32') {
+        app.setAppUserModelId(require('./package.json').melonhub.appId || 'es.melonhub.MelonHub');
+    }
 
     app.whenReady().then(() => {
         Menu.setApplicationMenu(null);
+        /* Antes de crear ventanas: vigila todas las que se abran. */
+        guard.start();
         setupPermissions();
         mainWindow = createWindow();
         mainWindow.on('closed', () => { mainWindow = null; });
@@ -215,6 +224,8 @@ if (!app.requestSingleInstanceLock()) {
         extras.start(mainWindow, tray.getTray(), { openMain: tray.openMain });
         links.start(mainWindow, START_URL, { openMain: tray.openMain });
         links.ackArgv(process.argv, START_URL);
+        exportify.start(mainWindow, path.join(__dirname, 'icon.png'));
+        googleDrive.start(APP_ORIGIN, { openMain: tray.openMain });
     });
 
     app.on('window-all-closed', () => app.quit());

@@ -23,7 +23,9 @@
    ────────────────────────────────────────────────────────────────────── */
 const { app, ipcMain, net } = require('electron');
 
-const SCHEME = 'melonhub';
+/* melonhub-dev en Melon Hub Dev (build.sh): así la de dev no le quita los
+   enlaces a la normal si están las dos instaladas. */
+const SCHEME = require('./package.json').melonhub.scheme || 'melonhub';
 
 /* Igual que melonParseLink (assets/links.php). */
 const VALID = {
@@ -32,12 +34,17 @@ const VALID = {
     cancion:  /^[A-Za-z0-9_-]{11}$/,
     album:    /^[a-z]{2,12}:[A-Za-z0-9_-]{1,80}$/,
     playlist: /^[0-9]{1,10}$/,
+    mix:      /^[a-f0-9]{10}$/,      /* mix compartido (api.php share-mix) */
     torneo:   /^[0-9]{1,10}$/,      /* ajedrez (melonOpenLink → Juegos) */
     reto:     /^[a-z0-9]{10}$/,
 };
 
-function check(tipo, valor) {
-    return VALID[tipo] && VALID[tipo].test(valor) ? tipo + ':' + valor : null;
+/* t: segundo donde empieza la canción ("Empezar en" de Compartir), que
+   viaja como "cancion:<id>@<t>". */
+function check(tipo, valor, t) {
+    if (!(VALID[tipo] && VALID[tipo].test(valor))) return null;
+    const desde = tipo === 'cancion' && /^[0-9]{1,5}$/.test(t || '') && Number(t) > 0 ? '@' + Number(t) : '';
+    return tipo + ':' + valor + desde;
 }
 
 /* melonhub://perfil/user2 → "perfil:user2" */
@@ -46,7 +53,7 @@ function fromProtocol(url) {
         const u = new URL(url);
         if (u.protocol !== SCHEME + ':') return null;
         const valor = decodeURIComponent(u.pathname.replace(/^\/+/, '').replace(/\/+$/, ''));
-        return check(u.hostname, valor);
+        return check(u.hostname, valor, u.searchParams.get('t'));
     } catch (_) {
         return null;
     }
@@ -61,7 +68,7 @@ function fromWebUrl(url, origin) {
         const p = u.searchParams;
         if (/\/enlace\.php$/.test(u.pathname)) {
             for (const tipo of Object.keys(VALID)) {
-                if (p.has(tipo)) return check(tipo, p.get(tipo));
+                if (p.has(tipo)) return check(tipo, p.get(tipo), p.get('t'));
             }
         }
         if (/\/(index\.php)?$/.test(u.pathname) && p.has('escuchar')) return check('escuchar', p.get('escuchar'));

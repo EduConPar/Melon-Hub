@@ -9,7 +9,9 @@
   "desktopName": "es.melonhub.MelonHub.desktop",
   "melonhub": {
     "url": "https://melonhubdev.melonhub.es/",
-    "updateFeed": "https://github.com/EduConPar/Scrapbook-Online/releases/download/escritorio-dev/"
+    "updateFeed": "https://github.com/EduConPar/Scrapbook-Online/releases/download/escritorio-dev/",
+    "appId": "es.melonhub.MelonHub",
+    "scheme": "melonhub"
   },
   "scripts": {
     "start": "electron .",
@@ -34,6 +36,9 @@
       "convert.html",
       "desktop-extras.js",
       "links.js",
+      "exportify.js",
+      "google-drive.js",
+      "guard.js",
       "icons/**",
       "settings.js",
       "icon.png",

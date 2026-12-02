@@ -160,6 +160,7 @@ case 'buy': {
         $itStmt->execute([$itemId]);
         $item = $itStmt->fetch(PDO::FETCH_ASSOC);
         if (!$item) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
+        if (!tiendaItemVisible($pdo, $userKey, (string)($item['slug'] ?? ''))) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
 
         /* Una recompensa solo se puede adquirir UNA vez por usuario. */
         $ownChk = $pdo->prepare('SELECT 1 FROM tienda_compras WHERE user_id = ? AND item_id = ? AND consumido_en IS NULL LIMIT 1');
@@ -344,6 +345,7 @@ case 'gift-answer': {
             $itStmt->execute([$itemId]);
             $item = $itStmt->fetch(PDO::FETCH_ASSOC);
             if (!$item) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
+            if (!tiendaItemVisible($pdo, $userKey, (string)($item['slug'] ?? ''))) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
             $chk = $pdo->prepare('SELECT 1 FROM tienda_compras WHERE user_id = ? AND item_id = ? AND consumido_en IS NULL LIMIT 1');
             $chk->execute([$toId, $itemId]);
             if ($chk->fetchColumn()) { $pdo->rollBack(); jsonError('Ya lo tiene.', 409); }

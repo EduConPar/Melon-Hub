@@ -34,6 +34,12 @@ contextBridge.exposeInMainWorld('melonDesktop', {
     download(info) {
         return ipcRenderer.invoke('melon:download', info);
     },
+    /* Audio original de una canción para el vídeo de "Compartir canción"
+       (assets/js/melon-share.js): { ok, data: Uint8Array, ext } |
+       { ok: false, error }. Desde la 0.3.12. */
+    audioClip(videoId) {
+        return ipcRenderer.invoke('melon:audio-clip', videoId);
+    },
     cancelDownload(id) {
         ipcRenderer.send('melon:download-cancel', id);
     },
@@ -67,6 +73,29 @@ contextBridge.exposeInMainWorld('melonDesktop', {
         ipcRenderer.send('melon:open-link-ready');
     },
 
+    /* Importar de Spotify con exportify (exportify.js): open() abre
+       exportify.net en una ventana de la app; onFile recibe cada .csv o
+       .zip que se descarga ahí: { name, data: Uint8Array }. */
+    exportify: {
+        open() {
+            return ipcRenderer.invoke('melon:exportify-open');
+        },
+        onFile(cb) {
+            ipcRenderer.on('melon:exportify-file', (_e, f) => cb(f));
+        },
+    },
+
+    /* Google Drive (google-drive.js, desde la 0.3.12): el inicio de sesión
+       de Google va por el navegador del sistema. googleToken(scope) →
+       { access_token, expires_in, scope } | { error }. Lo usa
+       assets/js/gdrive-desktop.js. */
+    googleToken(scope) {
+        return ipcRenderer.invoke('melon:google-token', scope);
+    },
+    cancelGoogleToken() {
+        ipcRenderer.send('melon:google-token-cancel');
+    },
+
     /* Reproductor flotante (apps/mini-player.html, mini-player.js). */
     mini: {
         onState(cb) {
@@ -94,5 +123,8 @@ contextBridge.exposeInMainWorld('melonDesktop', {
         /* La ventana se estira por los bordes (0.3.12): la página quita el
            tirador de la esquina. Con apps anteriores no existe y lo deja. */
         bordes: true,
+        /* "🔗 Compartir…" del flotante abre el panel en la ventana
+           principal (orden 'share', 0.3.12). Sin esto copia el enlace. */
+        compartir: true,
     },
 });

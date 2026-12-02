@@ -23,15 +23,17 @@ const PORTAL_PATH = '/org/freedesktop/portal/Flatpak';
 /* Valores de "status" en la señal Progress del UpdateMonitor. */
 const RUNNING = 0, EMPTY = 1, DONE = 2, FAILED = 3;
 
-/* Los dos errores del portal que el usuario puede arreglar él mismo. */
+/* Los dos errores del portal que el usuario puede arreglar él mismo.
+   FLATPAK_ID: es.melonhub.MelonHub o, en Melon Hub Dev, es.melonhub.MelonHub.dev. */
 function explain(error, message) {
+    const id = process.env.FLATPAK_ID || 'es.melonhub.MelonHub';
     if (/NotSupported/.test(error) || /new permissions/.test(message)) {
         return 'Esta versión necesita permisos nuevos y no se puede instalar desde aquí. '
-             + 'Actualiza desde una terminal con: flatpak update es.melonhub.MelonHub';
+             + 'Actualiza desde una terminal con: flatpak update ' + id;
     }
     if (/AccessDenied/.test(error) || /not allowed/.test(message)) {
         return 'No se dio permiso para actualizar. Para que el sistema vuelva a preguntar: '
-             + 'flatpak permission-reset es.melonhub.MelonHub';
+             + 'flatpak permission-reset ' + id;
     }
     return message || error || 'Error desconocido';
 }

@@ -168,6 +168,20 @@ require_once __DIR__ . '/db.php';
    y window.MELON_BETA; lo marcado solo-beta solo se ve así. */
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $userKey);
+$betaSuscrito = melon_betaSuscrito($pdo, $userKey);   /* Ajustes; en dev $esBeta es siempre true */
+/* Modo dev (assets/php/modo-dev.php): la misma casilla que la del menú
+   Inicio del escritorio, en Ajustes. Solo para quien tiene la tag y solo
+   en la build normal (en la de dev ya está todo). */
+require_once __DIR__ . '/assets/php/modo-dev.php';
+[$esDevUsuario, $modoDev] = melon_estadoDev($pdo, $userKey);
+$casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD);
+$funcionesDev = melon_funcionesDev($pdo, $userKey);
+/* Melon Wrapped (assets/music/wrapped-fechas.php): en diciembre, entrada
+   en Ajustes para volver a abrirlo (el aviso push solo sale una vez). */
+require_once __DIR__ . '/assets/music/wrapped-fechas.php';
+/* Hasta lanzarlo (melon_wrappedParaTodos), solo con las funciones de dev. */
+$wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
+$wrappedAnio = melon_wrappedAnio();
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
@@ -218,6 +232,9 @@ $tvRt = (function () use ($pdo, $userKey) {
             }
         }
     }
+    /* Vista previa de la tienda (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'interfaz') $slug = $vp['slug'];
     $currentCookie = $_COOKIE['activeInterface'] ?? '';
     if ($currentCookie !== $slug) {
         setcookie('activeInterface', $slug, [
@@ -241,6 +258,9 @@ $tvRt = (function () use ($pdo, $userKey) {
     $uid = (int)($stmt->fetchColumn() ?: 0);
     $iface = getActiveInterface();
     $slug = melonFuenteActiva($pdo, $uid, $iface);
+    /* Vista previa de una fuente (active-interface.php): manda la suya. */
+    $vp = melonVistaPrevia();
+    if ($vp && $vp['tipo'] === 'fuente') $slug = $vp['slug'];
     melonFuenteCookie($slug === melonFuenteDefecto($iface) ? '' : $slug);
 })();
 
@@ -363,6 +383,10 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <!-- Icon pack swap — debe cargar antes del primer render. -->
     <script src="assets/js/icon-pack.js"></script>
     <script src="assets/js/notif-sound.js"></script>
+    <!-- "🔗 Copiar enlace" y el aviso junto al dedo (melonAviso) del menú del vinilo. -->
+    <script src="assets/js/melon-links.js?v=<?= @filemtime(__DIR__ . '/assets/js/melon-links.js') ?>"></script>
+    <!-- "🔗 Compartir…" de una canción (panel, historia en vídeo). -->
+    <script src="assets/js/melon-share.js?v=<?= @filemtime(__DIR__ . '/assets/js/melon-share.js') ?>"></script>
     <script src="assets/js/uso-apps.js?v=<?= @filemtime(__DIR__ . '/assets/js/uso-apps.js') ?>"></script>
     <link rel="stylesheet" href="assets/css/themes.css">
     <link rel="stylesheet" href="assets/css/encuesta.css?v=<?= @filemtime(__DIR__ . '/assets/css/encuesta.css') ?>">
@@ -466,6 +490,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         }
         #mh-settings-panel .mh-set-btn.danger { color: var(--error-text, #800000); }
         #mh-settings-panel .mh-set-emoji { font-size: 18px; line-height: 1; }
+        /* Casilla del "Modo dev" (la .menu-casilla de base.css, la del menú Inicio). */
+        #mh-settings-panel .mh-set-emoji .menu-casilla { display: inline-block; vertical-align: middle; }
         #mh-settings-panel .mh-set-text { flex: 1; min-width: 0; }
         #mh-settings-panel .mh-set-text small {
             display: block;
@@ -619,77 +645,155 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         #mh-notif-window .field-row { margin: 6px 0; }
         #mh-notif-window label { font-size: 11px; }
 
-        /* ── WIDGET FLOTANTE (vinilo) ──
-           Reemplaza el mini-player bar. Es un disco circular sin
-           fondo, flotando sobre el viewport. Se mueve manteniendo
-           pulsado (long-press → drag). Tap rápido abre el fullscreen. */
-        .mu-widget {
-            position: fixed;
-            bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-            right: 16px;
-            width: 84px;
-            height: 84px;
-            z-index: 70;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.25s ease;
-            touch-action: none;
+        /* ── BARRA DE TAREAS DE MÚSICA ──
+           Sustituye al vinilo flotante (1/12), que tapaba la lista y las
+           apps. Con algo en la cola, la barra de estado del menú
+           ("⚙ Ajustes") se vuelve una barra de tareas Win98:
+           [⚙ Ajustes][canción][bandeja]. Dentro de una app, #mu-task se
+           muda a #mu-task-strip (fija abajo; el iframe acaba antes, así
+           que no tapa nada) y, como allí no hay Ajustes, el botón de la
+           canción ocupa toda la barra con el ecualizador y el tiempo
+           dentro. Tocar la canción abre el reproductor grande. Son div
+           (no button) para que 98.css no les pinte encima. */
+        .mu-task {
+            display: none;
+            align-items: stretch;
+            gap: 3px;
+            height: 38px;
+            margin: 0 1px;
+            flex-shrink: 0;
+        }
+        body.mu-has-task .mh-statusbar { display: none; }
+        body.mu-has-task .mu-task { display: flex; }
+        .mu-task-set, .mu-task-song, .mu-task-tray {
+            display: flex;
+            align-items: center;
+            box-sizing: border-box;
+            color: var(--text, #000);
+            font-family: inherit;
+            cursor: pointer;
             -webkit-user-select: none;
             user-select: none;
-            cursor: grab;
-            will-change: transform;
-            filter: drop-shadow(0 6px 14px rgba(0,0,0,0.6));
+            -webkit-tap-highlight-color: transparent;
         }
-        .mu-widget.visible { opacity: 1; pointer-events: auto; }
-        .mu-widget.dragging { transition: none; z-index: 100; cursor: grabbing; }
-        .mu-widget-disc {
-            position: absolute; inset: 0;
-            border-radius: 50%;
-            background:
-                repeating-radial-gradient(circle at center,
-                    rgba(255,255,255,0.04) 0,
-                    rgba(255,255,255,0.04) 1px,
-                    transparent 1px,
-                    transparent 5px),
-                radial-gradient(circle at center, #1f1f1f 0%, #0a0a0a 70%, #050505 100%);
-            animation: mu-spin 6s linear infinite;
-        }
-        .mu-widget-disc.paused { animation-play-state: paused; }
-        .mu-widget-disc::after {
-            content: '';
-            position: absolute; inset: 4px;
-            border-radius: 50%;
+        .mu-task-set {
+            gap: 4px;
+            padding: 0 9px 0 7px;
+            font-size: 12px;
+            font-weight: bold;
+            background: var(--btn-bg, silver);
             box-shadow:
-                inset 8px -14px 22px rgba(255,255,255,0.04),
-                inset -4px 6px 14px rgba(0,0,0,0.6);
+                inset -1px -1px var(--bezel-dark-1, #0a0a0a),
+                inset  1px  1px var(--bezel-light-1, #fff),
+                inset -2px -2px var(--bezel-dark-2, grey),
+                inset  2px  2px var(--bezel-light-2, #dfdfdf);
+        }
+        .mu-task-set:active, .mu-task-song:active {
+            box-shadow:
+                inset -1px -1px var(--bezel-light-1, #fff),
+                inset  1px  1px var(--bezel-dark-1, #0a0a0a),
+                inset -2px -2px var(--bezel-light-2, #dfdfdf),
+                inset  2px  2px var(--bezel-dark-2, grey);
+        }
+        .mu-task-set-ic { font-size: 14px; }
+        /* Botón de "programa abierto": hundido y con el tramado de
+           puntos de los botones activos de la barra de tareas de Win98. */
+        .mu-task-song {
+            flex: 1;
+            min-width: 0;
+            position: relative;
+            gap: 7px;
+            padding: 3px 6px 4px 4px;
+            background: repeating-conic-gradient(var(--btn-bg, silver) 0 25%, var(--bezel-light-1, #fff) 0 50%) 0 0 / 2px 2px;
+            box-shadow:
+                inset -1px -1px var(--bezel-light-1, #fff),
+                inset  1px  1px var(--bezel-dark-1, #0a0a0a),
+                inset -2px -2px var(--bezel-light-2, #dfdfdf),
+                inset  2px  2px var(--bezel-dark-2, grey);
+        }
+        .mu-task-cover {
+            width: 28px; height: 28px;
+            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px;
+            background: var(--accent, #000080) center / cover no-repeat;
+            box-shadow: 0 0 0 1px var(--bezel-dark-1, #0a0a0a);
+        }
+        .mu-task-tx { flex: 1; min-width: 0; line-height: 1.2; }
+        .mu-task-title, .mu-task-artist {
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mu-task-title  { font-size: 12px; font-weight: bold; }
+        .mu-task-artist { font-size: 11px; color: var(--text-muted, #555); }
+        .mu-task-in {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: bold;
+            padding-right: 2px;
+        }
+        /* ⏸/▶ solo indica el estado (⏸ no existe en la fuente pixel). */
+        .mu-task-pp { display: flex; padding-right: 2px; }
+        .mu-task-pp svg { width: 10px; height: 12px; fill: var(--text, #000); }
+        .mu-task-pp .ic-play,
+        .mu-task.paused .mu-task-pp .ic-pause { display: none; }
+        .mu-task.paused .mu-task-pp .ic-play { display: block; }
+        .mu-task-pg {
+            position: absolute;
+            left: 4px; right: 4px; bottom: 3px;
+            height: 2px;
+            background: color-mix(in srgb, var(--text, #000) 15%, transparent);
             pointer-events: none;
         }
-        .mu-widget-label {
-            position: absolute;
-            top: 50%; left: 50%;
-            width: 50%; height: 50%;
-            transform: translate(-50%, -50%);
-            border-radius: 50%;
-            background-color: var(--accent, #000080);
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            overflow: hidden;
-            box-shadow: 0 0 0 1.5px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.1);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 20px;
-            color: rgba(255,255,255,0.85);
+        .mu-task-pg i { display: block; height: 100%; width: 0; background: var(--accent, #000080); }
+        .mu-task-tray {
+            gap: 6px;
+            padding: 0 7px;
+            font-size: 11px;
+            font-weight: bold;
+            box-shadow:
+                inset  1px  1px var(--bezel-dark-2, grey),
+                inset -1px -1px var(--bezel-light-1, #fff);
         }
-        .mu-widget-hole {
-            position: absolute;
-            top: 50%; left: 50%;
-            width: 6%; height: 6%;
-            transform: translate(-50%, -50%);
-            border-radius: 50%;
-            background: #000;
-            z-index: 2;
-            box-shadow: 0 0 0 1px rgba(255,255,255,0.15);
+        .mu-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+        .mu-eq i {
+            width: 3px; height: 100%;
+            background: var(--accent, #000080);
+            transform-origin: bottom;
+            animation: mu-eq 0.9s ease-in-out infinite alternate;
         }
+        .mu-eq i:nth-child(2) { animation-delay: -0.3s; }
+        .mu-eq i:nth-child(3) { animation-delay: -0.6s; }
+        .mu-eq i:nth-child(4) { animation-delay: -0.15s; }
+        .mu-eq i:nth-child(5) { animation-delay: -0.45s; }
+        .mu-task.paused .mu-eq i { animation-play-state: paused; }
+        @keyframes mu-eq {
+            from { transform: scaleY(0.25); }
+            to   { transform: scaleY(1); }
+        }
+        @media (prefers-reduced-motion: reduce) { .mu-eq i { animation: none; } }
+        /* Dentro de una app: tira fija abajo, encima del iframe. */
+        #mu-task-strip {
+            display: none;
+            position: fixed;
+            left: 0; right: 0; bottom: 0;
+            z-index: 61;
+            padding: 3px 3px calc(4px + env(safe-area-inset-bottom, 0px));
+            background: var(--win-bg, silver);
+            box-shadow:
+                inset 0 1px var(--bezel-light-2, #dfdfdf),
+                inset 0 2px var(--bezel-light-1, #fff);
+        }
+        #mu-task-strip .mu-task { margin: 0; }
+        body.mu-has-task.mu-in-app #mu-task-strip { display: block; }
+        body.mu-has-task.mu-in-app #shell-app { bottom: calc(45px + env(safe-area-inset-bottom, 0px)); }
+        #mu-task-strip .mu-task-set,
+        #mu-task-strip .mu-task-tray { display: none; }
+        #mu-task-strip .mu-task-in { display: flex; }
         @keyframes mu-spin {
             from { transform: rotate(0deg); }
             to   { transform: rotate(360deg); }
@@ -1193,6 +1297,30 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             color: var(--text, #000);
         }
         .shell-modal-list { display: flex; flex-direction: column; gap: 6px; }
+        /* Menú del vinilo: la misma lista que los menús de mantener
+           pulsado de Música (.mu-modal-list y "…" de musica-mobile.php). */
+        .shell-menu-msg { margin: 0 0 6px; font-size: 12px; color: var(--text-faint, #666); }
+        .shell-menu-list {
+            border: 2px inset var(--bezel-dark-2, grey);
+            background: var(--input-bg, #fff);
+            padding: 2px; margin-top: 4px;
+        }
+        .shell-menu-item, .shell-menu-mas {
+            display: flex; align-items: center; gap: 8px;
+            padding: 6px 8px; font-size: 12px;
+            color: var(--input-text, var(--text, #000));
+            cursor: pointer; -webkit-tap-highlight-color: transparent;
+        }
+        .shell-menu-item { border-bottom: 1px dotted var(--text-faint, #aaa); }
+        .shell-menu-list > .shell-menu-item:last-child,
+        .shell-menu-sub > .shell-menu-item:last-child { border-bottom: none; }
+        .shell-menu-item img { width: 15px; height: 15px; object-fit: contain; image-rendering: pixelated; vertical-align: -3px; margin-right: 6px; }
+        .shell-menu-item .item-main, .shell-menu-mas .item-main { flex: 1; min-width: 0; }
+        .shell-menu-mas svg { flex-shrink: 0; transition: transform .12s ease; }
+        .shell-menu-mas.abierto svg { transform: rotate(90deg); }
+        .shell-menu-sub .shell-menu-item { padding-left: 24px; }
+        .shell-menu-sub .shell-menu-item:first-child { border-top: 1px dotted var(--text-faint, #aaa); }
+        .shell-menu-item:active, .shell-menu-mas:active { background: var(--accent, #000080); color: var(--accent-text, #fff); }
         .shell-modal-item {
             display: flex; align-items: center; gap: 12px;
             justify-content: flex-start; text-align: left;
@@ -1293,6 +1421,9 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
 </head>
 <body class="mh-body <?= htmlspecialchars($activeThemeClass) ?>">
 
+<?php /* Vista previa de una interfaz o fuente de la tienda (active-interface.php). */
+melonVistaPreviaBarra("if (window.mOpenApp) window.mOpenApp('apps/mobile/tienda-mobile.php?cat=interfaces', 'Tienda');"); ?>
+
 <!-- VENTANA Win98 principal con el tema del usuario aplicado -->
 <div class="window mh-window" id="melonWindow">
     <div class="title-bar">
@@ -1372,6 +1503,26 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         <div class="mh-statusbar">
             <a href="#" id="mh-settings-link">⚙ Ajustes</a>
         </div>
+        <!-- Con música, la barra de estado pasa a ser esta barra de tareas
+             (ver .mu-task en el CSS). Dentro de una app se muda a
+             #mu-task-strip. -->
+        <div class="mu-task paused" id="mu-task">
+            <div class="mu-task-set" id="mu-task-set" role="button" tabindex="0"><span class="mu-task-set-ic">⚙</span>Ajustes</div>
+            <div class="mu-task-song" id="mu-task-song" role="button" tabindex="0" aria-label="Abrir el reproductor">
+                <span class="mu-task-cover" id="mu-task-cover">🎵</span>
+                <span class="mu-task-tx">
+                    <span class="mu-task-title" id="mu-task-title">—</span>
+                    <span class="mu-task-artist" id="mu-task-artist"></span>
+                </span>
+                <span class="mu-task-in"><span class="mu-eq"><i></i><i></i><i></i><i></i><i></i></span><span class="mu-task-time">0:00</span></span>
+                <span class="mu-task-pp" aria-hidden="true">
+                    <svg class="ic-pause" viewBox="0 0 10 12"><rect x="1" y="1" width="3" height="10"/><rect x="6" y="1" width="3" height="10"/></svg>
+                    <svg class="ic-play" viewBox="0 0 10 12"><path d="M1 0.5 L9.5 6 L1 11.5 Z"/></svg>
+                </span>
+                <span class="mu-task-pg"><i id="mu-task-pg"></i></span>
+            </div>
+            <div class="mu-task-tray" id="mu-task-tray"><span class="mu-eq"><i></i><i></i><i></i><i></i><i></i></span><span class="mu-task-time">0:00</span></div>
+        </div>
 
     </div>
 </div>
@@ -1386,6 +1537,25 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             </div>
         </div>
         <div class="window-body">
+            <?php if ($wrappedDisponible): ?>
+            <!-- Melon Wrapped (diciembre): volver a abrirlo cuando se quiera. -->
+            <button class="mh-set-btn" type="button" id="mh-set-wrapped">
+                <span class="mh-set-emoji">🎁</span>
+                <span class="mh-set-text">Melon Wrapped <?= (int)$wrappedAnio ?>
+                    <small>Tu año en música</small>
+                </span>
+            </button>
+            <?php endif; ?>
+            <?php if ($funcionesDev): ?>
+            <!-- Solo dev: manda ya el aviso push del Wrapped a este usuario
+                 (en la build de dev el cron no lo manda). -->
+            <button class="mh-set-btn" type="button" id="mh-set-wrapped-aviso">
+                <span class="mh-set-emoji">🔔</span>
+                <span class="mh-set-text">Reenviar aviso del Wrapped
+                    <small id="mh-set-wrapped-aviso-sub">Solo dev: te manda el push del Wrapped</small>
+                </span>
+            </button>
+            <?php endif; ?>
             <button class="mh-set-btn" type="button" id="mh-set-notifications">
                 <span class="mh-set-emoji"><img src="assets/img/appIcons/bellIcon.png" alt="" style="width:16px;height:16px;object-fit:contain;image-rendering:pixelated;"></span>
                 <span class="mh-set-text" id="mh-set-notif-text">Notificaciones
@@ -1416,9 +1586,19 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             <button class="mh-set-btn" type="button" id="mh-set-beta">
                 <span class="mh-set-emoji"><span class="beta-tag">BETA</span></span>
                 <span class="mh-set-text">Beta tester
-                    <small id="mh-set-beta-sub"><?= $esBeta ? 'Suscrito: pruebas las novedades antes que nadie' : 'Prueba las novedades antes que nadie' ?></small>
+                    <small id="mh-set-beta-sub"><?= $betaSuscrito ? 'Suscrito: pruebas las novedades antes que nadie' : 'Prueba las novedades antes que nadie' ?></small>
                 </span>
             </button>
+            <?php if ($casillaModoDev): ?>
+            <!-- Modo dev (solo devs, solo en la Melon Hub normal): como la casilla
+                 del menú Inicio del escritorio, la pone o quita y recarga. -->
+            <button class="mh-set-btn" type="button" id="mh-set-modo-dev">
+                <span class="mh-set-emoji"><span class="menu-casilla<?= $modoDev ? ' on' : '' ?>" aria-hidden="true"></span></span>
+                <span class="mh-set-text">Modo dev
+                    <small id="mh-set-modo-dev-sub"><?= $modoDev ? 'Activado: ves las funciones solo-dev' : 'Ver las funciones solo-dev' ?></small>
+                </span>
+            </button>
+            <?php endif; ?>
             <button class="mh-set-btn" type="button" id="mh-set-change-password">
                 <!-- Icono de llaves con fallback al emoji 🔑 si el PNG
                      no existe en el pack activo. onerror reemplaza el
@@ -1637,14 +1817,9 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <iframe id="app-frame" allow="autoplay; encrypted-media; clipboard-write; web-share"></iframe>
 </div>
 
-<!-- WIDGET FLOTANTE: disco de vinilo arrastrable. Reemplaza el mini-player.
-     Tap rápido → abre fullscreen. Long-press → modo drag. -->
-<div class="mu-widget" id="mu-widget" aria-label="Reproductor flotante">
-    <div class="mu-widget-disc" id="mu-widget-disc">
-        <div class="mu-widget-label" id="mu-widget-label">🎵</div>
-        <div class="mu-widget-hole"></div>
-    </div>
-</div>
+<!-- Tira de abajo con la barra de tareas de música mientras hay una app
+     abierta (#mu-task se mueve aquí en showApp y vuelve en showMenu). -->
+<div id="mu-task-strip"></div>
 
 <!-- Listen-Together: modal de invitar usuarios + toast inferior. -->
 <style>
@@ -1972,9 +2147,22 @@ if ('serviceWorker' in navigator) {
         });
     }
 
+    /* La barra de tareas de música (#mu-task) va en la ventana del menú
+       y, con una app delante, en la tira fija de abajo. */
+    var muTask      = document.getElementById('mu-task');
+    var muTaskStrip = document.getElementById('mu-task-strip');
+    var muTaskHome  = muTask ? muTask.parentNode : null;
+    function moverBarraMusica(enApp) {
+        document.body.classList.toggle('mu-in-app', enApp);
+        if (!muTask || !muTaskStrip || !muTaskHome) return;
+        var destino = enApp ? muTaskStrip : muTaskHome;
+        if (muTask.parentNode !== destino) destino.appendChild(muTask);
+    }
+
     function showApp(url) {
         appShell.hidden = false;
         if (launcherEl) launcherEl.style.visibility = 'hidden';
+        moverBarraMusica(true);
         if (!url) return;
         try { appFrame.contentWindow.location.replace(url); }
         catch (_) { appFrame.src = url; }
@@ -1982,7 +2170,13 @@ if ('serviceWorker' in navigator) {
     function showMenu() {
         if (appShell.hidden) return;
         appShell.hidden = true;
+        /* El Wrapped lleva su música: oculto seguiría sonando. Se vacía
+           (replace no empuja historial). */
+        try {
+            if (/\/apps\/wrapped\.php/.test(appFrame.contentWindow.location.pathname)) appFrame.contentWindow.location.replace('about:blank');
+        } catch (_) {}
         if (launcherEl) launcherEl.style.visibility = '';
+        moverBarraMusica(false);
     }
 
     /* Abrir una app: empuja un estado al history para que el back del
@@ -2095,9 +2289,12 @@ if ('serviceWorker' in navigator) {
         var tipo = m[1], valor = m[2];
         if (tipo === 'perfil') {
             openApp('apps/mobile/perfil-mobile.php' + (valor === <?= json_encode($userKey) ?> ? '' : '?as=' + encodeURIComponent(valor)), 'Perfil');
-        } else if (tipo === 'album' || tipo === 'playlist') {
+        } else if (tipo === 'album' || tipo === 'playlist' || tipo === 'mix') {
             openApp('apps/mobile/musica-mobile.php?' + tipo + '=' + encodeURIComponent(valor), 'Música');
         } else if (tipo === 'cancion') {
+            /* "<id>@<segundo>": enlace con "Empezar en" (Compartir). */
+            var desdeSeg = 0, at = valor.indexOf('@');
+            if (at > 0) { desdeSeg = parseInt(valor.slice(at + 1), 10) || 0; valor = valor.slice(0, at); }
             /* Como se ve en Melon Hub (song-info), no el título de YouTube. */
             fetch('assets/music/api.php?action=song-info&id=' + encodeURIComponent(valor), { credentials: 'same-origin' })
                 .then(function(r){ return r.json(); })
@@ -2105,7 +2302,7 @@ if ('serviceWorker' in navigator) {
                 .then(function(d){
                     d = d || {};
                     if (!window.MuShell) return;
-                    MuShell.loadQueue([{ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0 }], 0, '');
+                    MuShell.loadQueue([{ videoId: d.videoId || valor, title: d.title || '', artist: d.artist || '', duration: d.duration || 0 }], 0, '', desdeSeg);
                     if (MuShell.openFullscreen) MuShell.openFullscreen();
                 });
         } else if (tipo === 'escuchar') {
@@ -2157,7 +2354,7 @@ if ('serviceWorker' in navigator) {
     /* Apps embebidas → postMessage para volver atrás o lanzar otra. */
     window.addEventListener('message', function(ev){
         var d = ev.data || {};
-        if (d.type === 'shell:back')      goBack();
+        if (d.type === 'shell:back' || d.type === 'wrapped-close') goBack();
         /* Una mobile.php que se iba a cargar dentro del iframe (ver el
            principio de la cabecera): fuera la app y al menú. */
         else if (d.type === 'shell:menu') {
@@ -2247,7 +2444,8 @@ if ('serviceWorker' in navigator) {
     /* #abrir=<que> (avisos push de juegos y racha; assets/juegos/ajedrez.php
        ajz_push, assets/push/cron.php): partida:N / torneo:N / ajedrez /
        wordelon → Juegos; reto-aceptar:N → acepta el reto (botón Aceptar
-       del aviso de la app) y abre la partida; perfil → mi perfil (racha).
+       del aviso de la app) y abre la partida; perfil → mi perfil (racha);
+       wrapped → el Melon Wrapped.
        mOpenJuegos y mAjzAceptarReto se definen más abajo (mAjedrez): se
        espera a que la página acabe de cargar. */
     function dispatchAbrirHash(){
@@ -2259,11 +2457,15 @@ if ('serviceWorker' in navigator) {
             var r = /^reto-aceptar:(\d+)$/.exec(que);
             if (r) { if (window.mAjzAceptarReto) window.mAjzAceptarReto(+r[1]); return; }
             if (que === 'perfil') { openApp('apps/mobile/perfil-mobile.php', 'Perfil'); return; }
+            /* Aviso del Wrapped (assets/push/cron.php, diciembre). */
+            if (que === 'wrapped') { openApp('apps/wrapped.php?movil=1', 'Wrapped'); return; }
             if (/^(partida|torneo):\d+$|^ajedrez$|^wordelon$/.test(que) && window.mOpenJuegos) window.mOpenJuegos(que);
         }, document.readyState === 'complete' ? 0 : 600);
     }
     dispatchAbrirHash();
     window.addEventListener('hashchange', dispatchAbrirHash);
+    /* "Melon Wrapped AAAA" de Ajustes (otro script) abre lo mismo que el aviso. */
+    window.mOpenWrapped = function(){ openApp('apps/wrapped.php?movil=1', 'Wrapped'); };
 
     /* Deep-link directo desde el SW (tap en notificación push).
        El SW envía postMessage({type:'sw:deep-link', url:'/scrapbookOnline/mobile.php?pwa=1#chat=user1'}).
@@ -2317,6 +2519,7 @@ window.MuShell = (function(){
     var YT_PLAYER = null;
     var YT_READY  = false;
     var pendingLoadId = null;
+    var pendingLoadStart = 0;   /* segundo de inicio de pendingLoadId (enlace con "Empezar en") */
     /* Última canción (solo la app de Android): al abrirla queda preparada
        en pausa donde iba (pendingCue/restorePos) y el widget la enseña. */
     var IS_ANDROID_APP = /MelonHubApp/.test(navigator.userAgent);
@@ -2349,6 +2552,21 @@ window.MuShell = (function(){
         return m + ':' + (s < 10 ? '0' + s : s);
     }
 
+    /* Progreso y tiempo de la barra de tareas de música (#mu-task). Lo
+       llaman tickProgress y tvTick, solo con la página a la vista. */
+    var _muTaskPg = null, _muTaskTimes = null;
+    function pintarBarraMusica(cur, tot) {
+        if (!_muTaskPg) {
+            _muTaskPg = document.getElementById('mu-task-pg');
+            _muTaskTimes = document.querySelectorAll('#mu-task .mu-task-time');
+        }
+        if (_muTaskPg) _muTaskPg.style.width = (tot > 0 ? Math.min(100, cur / tot * 100) : 0) + '%';
+        var t = fmt(cur);
+        for (var i = 0; i < _muTaskTimes.length; i++) {
+            if (_muTaskTimes[i].textContent !== t) _muTaskTimes[i].textContent = t;
+        }
+    }
+
     /* ── YT IFrame API ──
        Battery-saver: como en el móvil el iframe está oculto (1×1 px en
        offscreen) y solo necesitamos el AUDIO, sugerimos calidad mínima
@@ -2375,7 +2593,10 @@ window.MuShell = (function(){
                     /* Forzar 240p tras ready — la sugerencia se aplica
                        en cada video cargado. Best-effort, errores callados. */
                     try { YT_PLAYER.setPlaybackQuality && YT_PLAYER.setPlaybackQuality('small'); } catch (_) {}
-                    if (pendingLoadId) { YT_PLAYER.loadVideoById(pendingLoadId); pendingLoadId = null; }
+                    if (pendingLoadId) {
+                        YT_PLAYER.loadVideoById(pendingLoadStart > 0 ? { videoId: pendingLoadId, startSeconds: pendingLoadStart } : pendingLoadId);
+                        pendingLoadId = null; pendingLoadStart = 0;
+                    }
                     else if (pendingCue) {
                         /* Última canción: cargada en pausa donde iba. Si
                            ya se pidió ▶ (⏯ del widget), arranca. */
@@ -2409,7 +2630,7 @@ window.MuShell = (function(){
         var ftog = document.getElementById('mu-full-toggle');
         if (ftog) ftog.classList.toggle('is-playing', playing);
         var v1 = document.getElementById('mu-vinyl');
-        var v2 = document.getElementById('mu-widget-disc');
+        var v2 = document.getElementById('mu-task');
         var v3 = document.getElementById('mu-lock-vinyl');
         if (v1) v1.classList.toggle('paused', !playing);
         if (v2) v2.classList.toggle('paused', !playing);
@@ -2651,7 +2872,7 @@ window.MuShell = (function(){
                 el.textContent = txt || '🎵';
             }
         }
-        setLabel('mu-widget-label', '🎵');
+        setLabel('mu-task-cover',   '🎵');
         setLabel('mu-vinyl-label',  '🎵');
         setLabel('mu-lock-vinyl-label', '🎵');
         var title  = tr ? (tr.title  || tr.videoId || '—') : '—';
@@ -2660,6 +2881,8 @@ window.MuShell = (function(){
         var a1 = document.getElementById('mu-full-artist'); if (a1) a1.textContent = artist;
         var t2 = document.getElementById('mu-lock-title');  if (t2) t2.textContent = title;
         var a2 = document.getElementById('mu-lock-artist'); if (a2) a2.textContent = artist;
+        var t3 = document.getElementById('mu-task-title');  if (t3) t3.textContent = title;
+        var a3 = document.getElementById('mu-task-artist'); if (a3) a3.textContent = artist;
         /* Title-bar: nombre de la playlist activa. */
         var tbPl = document.getElementById('mu-full-tb-pl');
         if (tbPl) tbPl.textContent = CUR_PL_NAME || 'Reproduciendo';
@@ -3135,7 +3358,7 @@ window.MuShell = (function(){
         _wrappedLastPlaylistId = (typeof CUR_PL_ID !== 'undefined' && CUR_PL_ID) ? CUR_PL_ID : null;
 
         renderTrack(tr);
-        document.getElementById('mu-widget').classList.add('visible');
+        document.body.classList.add('mu-has-task');
         updateMediaSession(tr);
         startProgressTimer();
         restorePos = 0;
@@ -3146,7 +3369,7 @@ window.MuShell = (function(){
         saveLastQueue();
         /* El widget cambia de canción ya, sin esperar a que YouTube cargue. */
         nativeWidgetState(true, true);
-        if (!YT_READY || !YT_PLAYER) { pendingLoadId = tr.videoId; return; }
+        if (!YT_READY || !YT_PLAYER) { pendingLoadId = tr.videoId; pendingLoadStart = startAt > 0 ? startAt : 0; return; }
         YT_PLAYER.loadVideoById(startAt > 0 ? { videoId: tr.videoId, startSeconds: startAt } : tr.videoId);
         broadcast({ type: 'mushell:track', idx: CUR_IDX, total: QUEUE.length, track: tr, plName: CUR_PL_NAME });
         publishNowPlaying(true, true);
@@ -3308,6 +3531,7 @@ window.MuShell = (function(){
            Durante el arrastre (_muScrub) NO repintamos progreso para no
            pisar la previsualización del dedo. */
         if (!hidden && !_muScrub) {
+            pintarBarraMusica(cur, tot);
             var pct = tot > 0 ? Math.min(100, (cur / tot) * 100) : 0;
             var fillEl = document.getElementById('mu-full-progress-fill');
             if (fillEl) fillEl.style.width = pct + '%';
@@ -3746,7 +3970,7 @@ window.MuShell = (function(){
         if (TV.mostrado !== vid) {
             TV.mostrado = vid;
             renderTrack(QUEUE[CUR_IDX] && QUEUE[CUR_IDX].videoId === vid ? QUEUE[CUR_IDX] : st.track);
-            document.getElementById('mu-widget').classList.add('visible');
+            document.body.classList.add('mu-has-task');
         }
         pintarPlay(!!st.playing);
         if (!!st.shuffle !== SHUFFLE_ON) setShuffle(!!st.shuffle, true);
@@ -3755,6 +3979,7 @@ window.MuShell = (function(){
     function tvTick() {
         if (document.visibilityState === 'hidden' || _muScrub) return;
         var cur = tvPos(), tot = tvDur();
+        pintarBarraMusica(cur, tot);
         var fillEl = document.getElementById('mu-full-progress-fill');
         if (fillEl) fillEl.style.width = (tot > 0 ? Math.min(100, cur / tot * 100) : 0) + '%';
         var c1 = document.getElementById('mu-full-time-cur'); if (c1) c1.textContent = fmt(cur);
@@ -3966,88 +4191,23 @@ window.MuShell = (function(){
         });
     })();
 
-    /* ── Widget flotante (drag con long-press) ── */
-    (function attachWidget(){
-        var widget = document.getElementById('mu-widget');
-        var sx, sy, ox, oy;
-        var dragging = false, didMove = false, tapValid = false;
-        var lpTimer = null;
-        var LP_MS = 400, MOVE_TH = 10;
-
-        function pp(e){
-            return e.touches && e.touches[0]
-                ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-                : { x: e.clientX, y: e.clientY };
+    /* ── Barra de tareas de música (sustituye al vinilo flotante) ──
+       Tocar la canción abre el reproductor grande; "⚙ Ajustes" hace lo
+       mismo que el enlace de la barra de estado, que con música está
+       oculto. */
+    (function attachTask(){
+        function tecla(el, fn){
+            if (!el) return;
+            el.addEventListener('click', fn);
+            el.addEventListener('keydown', function(e){
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); }
+            });
         }
-        function start(e){
-            var p = pp(e);
-            sx = p.x; sy = p.y;
-            didMove = false; tapValid = true; dragging = false;
-            lpTimer = setTimeout(function(){
-                lpTimer = null;
-                dragging = true;
-                widget.classList.add('dragging');
-                var r = widget.getBoundingClientRect();
-                ox = r.left; oy = r.top;
-                widget.style.right  = 'auto';
-                widget.style.bottom = 'auto';
-                widget.style.left = ox + 'px';
-                widget.style.top  = oy + 'px';
-                try { navigator.vibrate && navigator.vibrate(30); } catch (_) {}
-            }, LP_MS);
-        }
-        function move(e){
-            if (sx === undefined) return;
-            var p = pp(e);
-            if (!dragging) {
-                if (Math.abs(p.x - sx) > MOVE_TH || Math.abs(p.y - sy) > MOVE_TH) {
-                    if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
-                    tapValid = false;
-                }
-                return;
-            }
-            if (e.cancelable) e.preventDefault();
-            didMove = true;
-            var dx = p.x - sx, dy = p.y - sy;
-            var nx = Math.max(0, Math.min(window.innerWidth  - widget.offsetWidth,  ox + dx));
-            var ny = Math.max(0, Math.min(window.innerHeight - widget.offsetHeight, oy + dy));
-            widget.style.left = nx + 'px';
-            widget.style.top  = ny + 'px';
-        }
-        function end(){
-            if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
-            sx = undefined;
-            widget.classList.remove('dragging');
-            if (dragging) {
-                dragging = false;
-                try {
-                    localStorage.setItem('mu-widget-pos', JSON.stringify({
-                        left: widget.style.left, top: widget.style.top
-                    }));
-                } catch (_) {}
-            } else if (tapValid) {
-                openFullscreen();
-            }
-            tapValid = false; didMove = false;
-        }
-        widget.addEventListener('touchstart', start, { passive: true });
-        widget.addEventListener('touchmove',  move,  { passive: false });
-        widget.addEventListener('touchend',   end);
-        widget.addEventListener('touchcancel', end);
-        widget.addEventListener('mousedown', start);
-        document.addEventListener('mousemove', move);
-        document.addEventListener('mouseup',   end);
-
-        /* Restaura posición guardada. */
-        try {
-            var s = JSON.parse(localStorage.getItem('mu-widget-pos') || 'null');
-            if (s && s.left && s.top) {
-                widget.style.right  = 'auto';
-                widget.style.bottom = 'auto';
-                widget.style.left = s.left;
-                widget.style.top  = s.top;
-            }
-        } catch (_) {}
+        tecla(document.getElementById('mu-task-song'), openFullscreen);
+        tecla(document.getElementById('mu-task-set'), function(){
+            var l = document.getElementById('mh-settings-link');
+            if (l) l.click();
+        });
     })();
 
     /* ── Modales del shell (action menu + playlist picker + alerts) ──
@@ -4189,6 +4349,17 @@ window.MuShell = (function(){
         '<img src="assets/img/appIcons/musicaIcon.png" alt="" ' +
             'style="width:16px;height:16px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;">';
 
+    /* Menú del vinilo: el común de los menús de mantener pulsado de Música
+       (muMenuCancion de musica-mobile.php, 1/12): Añadir a la cola ·
+       📋 Añadir a una playlist · Corregir · 🎧 Escuchar juntos · "…" con
+       🔗 Copiar enlace y ➕ Añadir a mi perfil. Mismo aspecto (lista
+       .shell-menu-*, como .mu-modal-list). */
+    /* "🔗 Compartir…" de la que suena (melon-share.js), con "Empezar en". */
+    function shellCompartir(tr){
+        if (!tr || !tr.videoId || !window.melonCompartirCancion) return;
+        var t = getTiempo();
+        window.melonCompartirCancion(tr, { desde: t.pos, duracion: t.dur || tr.duration || 0, movil: true });
+    }
     function openVinylMenu(){
         var tr = getCurrentTrack(); if (!tr) return;
         /* Etiqueta de Listen Together según rol actual. */
@@ -4197,40 +4368,47 @@ window.MuShell = (function(){
             if (LT_ROLE === 'host')  ltLabel = 'Invitar a más usuarios…';
             if (LT_ROLE === 'guest') ltLabel = 'Ver sesión actual';
         }
+        function fila(act, html) { return '<div class="shell-menu-item" data-act="' + act + '"><div class="item-main">' + html + '</div></div>'; }
+        var mas = (window.melonCompartirCancion && tr.videoId ? fila('link', '🔗 Compartir…') : '') + fila('profile', '➕ Añadir a mi perfil');
         var m = shellOpenModal({
-            title: tr.title || tr.videoId || 'Canción',
+            title: 'Opciones',
             body:
-                '<div class="shell-modal-list">' +
-                    '<button class="button shell-modal-item" data-act="profile" type="button">' +
-                        '<span class="shell-modal-icon">➕</span>' +
-                        '<span>Añadir a mi perfil</span>' +
-                    '</button>' +
-                    '<button class="button shell-modal-item" data-act="playlist" type="button">' +
-                        '<span class="shell-modal-icon">📋</span>' +
-                        '<span>Añadir a una playlist</span>' +
-                    '</button>' +
-                    '<button class="button shell-modal-item" data-act="fix" type="button">' +
-                        '<span class="shell-modal-icon">' + SHELL_FIX_ICON + '</span>' +
-                        '<span>Corregir</span>' +
-                    '</button>' +
-                    '<button class="button shell-modal-item" data-act="listen-together" type="button">' +
-                        '<span class="shell-modal-icon">🎧</span>' +
-                        '<span>' + ltLabel + '</span>' +
-                    '</button>' +
-                '</div>'
+                '<p class="shell-menu-msg">' + esc(tr.title || tr.videoId || 'Canción') + (tr.artist ? ' — ' + esc(tr.artist) : '') + '</p>' +
+                '<div class="shell-menu-list">' +
+                    fila('queue', 'Añadir a la cola') +
+                    fila('playlist', '📋 Añadir a una playlist') +
+                    fila('fix', SHELL_FIX_ICON + 'Corregir') +
+                    fila('listen-together', '🎧 ' + ltLabel) +
+                    '<div class="shell-menu-mas" role="button" aria-expanded="false"><div class="item-main">…</div>' +
+                        '<svg width="4" height="7" viewBox="0 0 4 7" aria-hidden="true"><path d="M0 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z" fill="currentColor"/></svg>' +
+                    '</div><div class="shell-menu-sub" hidden>' + mas + '</div>' +
+                '</div>' +
+                '<div class="shell-modal-actions"><button class="button" data-act="cancel" type="button">Cerrar</button></div>'
         });
-        m.body.querySelector('[data-act="profile"]').addEventListener('click', function(){
-            m.close(); addCurrentToProfile(tr);
+        /* "…": se despliega debajo, dentro de la lista; otro toque lo recoge. */
+        var t = m.body.querySelector('.shell-menu-mas');
+        t.addEventListener('click', function(){
+            var sub = t.nextElementSibling, abrir = sub.hasAttribute('hidden');
+            if (abrir) sub.removeAttribute('hidden'); else sub.setAttribute('hidden', '');
+            t.classList.toggle('abierto', abrir);
+            t.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+            if (abrir) sub.lastElementChild.scrollIntoView({ block: 'nearest' });
         });
-        m.body.querySelector('[data-act="playlist"]').addEventListener('click', function(){
-            m.close(); openShellPlaylistPicker(tr);
-        });
-        m.body.querySelector('[data-act="fix"]').addEventListener('click', function(){
-            m.close(); shellReportWrongAlbum(tr);
-        });
-        m.body.querySelector('[data-act="listen-together"]').addEventListener('click', function(){
-            m.close();
-            if (typeof window.ltOpenModal === 'function') window.ltOpenModal();
+        m.body.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+        m.body.querySelectorAll('.shell-menu-item').forEach(function(el){
+            el.addEventListener('click', function(){
+                var act = el.dataset.act;
+                m.close();
+                if (act === 'queue') {
+                    enqueue(tr);
+                    if (window.melonAviso) window.melonAviso('Añadida a la cola');
+                }
+                if (act === 'playlist') openShellPlaylistPicker(tr);
+                if (act === 'fix')      shellReportWrongAlbum(tr);
+                if (act === 'listen-together' && typeof window.ltOpenModal === 'function') window.ltOpenModal();
+                if (act === 'link')     shellCompartir(tr);
+                if (act === 'profile')  addCurrentToProfile(tr);
+            });
         });
     }
 
@@ -4648,13 +4826,14 @@ window.MuShell = (function(){
     })();
 
     /* ── API pública / postMessage bridge ── */
-    function loadQueue(tracks, startIdx, plName) {
+    /* startAt: segundo por el que empezar (enlace con "Empezar en"). */
+    function loadQueue(tracks, startIdx, plName, startAt) {
         if (!tracks || !tracks.length) return;
         QUEUE = tracks.slice();
         CUR_IDX = Math.max(0, Math.min(startIdx|0, QUEUE.length - 1));
         CUR_PL_NAME = plName || '';
         if (TV.on) { tvCargar(true, 0); return; }
-        playCurrent();
+        playCurrent(startAt);
     }
     function getState() {
         var tr = (CUR_IDX >= 0 && QUEUE[CUR_IDX]) ? QUEUE[CUR_IDX] : null;
@@ -4662,6 +4841,11 @@ window.MuShell = (function(){
             queue: QUEUE, idx: CUR_IDX, track: tr, plName: CUR_PL_NAME,
             playing: !!(YT_PLAYER && YT_PLAYER.getPlayerState && YT_PLAYER.getPlayerState() === 1)
         };
+    }
+    /* Segundo y duración de la que suena ("Empezar en" de Compartir). */
+    function getTiempo() {
+        try { return { pos: YT_PLAYER.getCurrentTime() || 0, dur: YT_PLAYER.getDuration() || 0 }; }
+        catch (_) { return { pos: 0, dur: 0 }; }
     }
     window.addEventListener('message', function(ev){
         var d = ev.data || {};
@@ -4715,8 +4899,8 @@ window.MuShell = (function(){
            siguiente vuelve a esta. */
         rememberListened();
         renderTrack(tr);
-        document.getElementById('mu-widget').classList.add('visible');
-        ['mu-vinyl', 'mu-widget-disc', 'mu-lock-vinyl'].forEach(function(id){
+        document.body.classList.add('mu-has-task');
+        ['mu-vinyl', 'mu-task', 'mu-lock-vinyl'].forEach(function(id){
             var el = document.getElementById(id);
             if (el) el.classList.add('paused');
         });
@@ -4751,6 +4935,8 @@ window.MuShell = (function(){
     (function sendWidgetTheme(){
         var cap = window.Capacitor;
         if (!IS_ANDROID_APP || !cap || typeof cap.nativePromise !== 'function') return;
+        /* En vista previa (tienda) los widgets se quedan con la tuya. */
+        <?php if (melonVistaPrevia() && melonVistaPrevia()['tipo'] === 'interfaz'): ?>return;<?php endif; ?>
         var KEYS = ['win-bg', 'win-body-bg', 'titlebar-start', 'titlebar-end', 'titlebar-text', 'text',
                     'text-muted', 'btn-bg', 'btn-text', 'accent', 'accent-text', 'input-bg',
                     'bezel-light-1', 'bezel-light-2', 'bezel-dark-1', 'bezel-dark-2', 'border',
@@ -4781,7 +4967,7 @@ window.MuShell = (function(){
 
     return {
         loadQueue: loadQueue, enqueue: enqueue, next: next, prev: prev, toggle: togglePlay,
-        openFullscreen: openFullscreen, openLock: openLock, getState: getState,
+        openFullscreen: openFullscreen, openLock: openLock, getState: getState, getTiempo: getTiempo,
         tvEmparejar: tvEmparejar,
         getCurrentTime: getCurrentTime, getDuration: getDuration,
     };
@@ -5356,6 +5542,9 @@ window.MuShell = (function(){
        Al cambiar se pone o quita la clase mh-beta del <html>; las apps
        (iframes) y lo que decide el servidor lo cogen al volver a abrirlas. */
     window.MELON_BETA = <?= $esBeta ? 'true' : 'false' ?>;
+    /* Build de dev: lo beta se ve siempre; Ajustes sigue siendo la suscripción. */
+    window.MELON_BETA_FORZADA = <?= melon_betaForzada() ? 'true' : 'false' ?>;
+    var _betaSuscrito = <?= $betaSuscrito ? 'true' : 'false' ?>;
     (function(){
         var abrir = document.getElementById('mh-set-beta');
         var bp    = document.getElementById('mh-beta-backdrop');
@@ -5363,9 +5552,10 @@ window.MuShell = (function(){
         var ok    = document.getElementById('mh-beta-ok');
         var sub   = document.getElementById('mh-set-beta-sub');
         if (!abrir || !bp) return;
-        function pintar(beta, msg){
-            window.MELON_BETA = !!beta;
-            document.documentElement.classList.toggle('mh-beta', !!beta);
+        function pintar(beta, msg){   /* beta = suscrito */
+            _betaSuscrito = !!beta;
+            window.MELON_BETA = !!beta || window.MELON_BETA_FORZADA;
+            document.documentElement.classList.toggle('mh-beta', window.MELON_BETA);
             est.innerHTML = msg || ('Estado: <b>' + (beta ? 'suscrito' : 'no suscrito') + '</b>');
             ok.textContent = beta ? 'Darme de baja' : 'Suscribirme';
             ok.disabled = false;
@@ -5374,7 +5564,7 @@ window.MuShell = (function(){
         function cerrar(){ bp.classList.remove('is-open'); }
         abrir.addEventListener('click', function(){
             closeSettings();
-            pintar(window.MELON_BETA);
+            pintar(_betaSuscrito);
             bp.classList.add('is-open');
             fetch('assets/beta/api.php', { credentials: 'same-origin' })
                 .then(function(r){ return r.json(); })
@@ -5385,7 +5575,7 @@ window.MuShell = (function(){
         document.getElementById('mh-beta-cerrar').addEventListener('click', cerrar);
         bp.addEventListener('click', function(e){ if (e.target === bp) cerrar(); });
         ok.addEventListener('click', function(){
-            var quiere = !window.MELON_BETA;
+            var quiere = !_betaSuscrito;
             ok.disabled = true;
             fetch('assets/beta/api.php', {
                 method: 'POST', credentials: 'same-origin',
@@ -5400,6 +5590,56 @@ window.MuShell = (function(){
                 ok.disabled = false;
                 est.textContent = 'No se ha podido guardar. Inténtalo otra vez.';
             });
+        });
+    })();
+
+    /* Modo dev (assets/php/modo-dev.php): el botón de Ajustes lo cambia y
+       recarga, porque lo solo-dev lo pinta el servidor (igual que la
+       casilla del menú Inicio del escritorio). */
+    (function(){
+        var btn = document.getElementById('mh-set-modo-dev');
+        if (!btn) return;
+        var ocupado = false;
+        btn.addEventListener('click', function(){
+            if (ocupado) return;
+            ocupado = true;
+            var quiere = !btn.querySelector('.menu-casilla').classList.contains('on');
+            fetch('assets/dev/modo-api.php', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ modo: quiere })
+            }).then(function(r){ return r.json(); }).then(function(d){
+                if (!d || !d.ok) throw new Error(d && d.error || 'error');
+                location.reload();
+            }).catch(function(){
+                ocupado = false;
+                document.getElementById('mh-set-modo-dev-sub').textContent = 'No se ha podido guardar. Inténtalo otra vez.';
+            });
+        });
+    })();
+
+    /* Melon Wrapped en Ajustes: cierra el panel y lo abre. Y, solo dev,
+       "Reenviar aviso del Wrapped" (wrapped-api.php?action=dev-push). */
+    (function(){
+        var abrir = document.getElementById('mh-set-wrapped');
+        if (abrir) abrir.addEventListener('click', function(){
+            closeSettings();
+            if (window.mOpenWrapped) window.mOpenWrapped();
+        });
+        var aviso = document.getElementById('mh-set-wrapped-aviso');
+        if (!aviso) return;
+        var sub = document.getElementById('mh-set-wrapped-aviso-sub');
+        aviso.addEventListener('click', function(){
+            sub.textContent = 'Enviando…';
+            fetch('assets/music/wrapped-api.php?action=dev-push', { method: 'POST', credentials: 'same-origin' })
+                .then(function(r){ return r.json(); })
+                .then(function(d){
+                    if (!d || !d.ok) throw new Error(d && d.error || 'error');
+                    sub.textContent = d.dispositivos > 0
+                        ? 'Enviado a ' + d.dispositivos + (d.dispositivos === 1 ? ' dispositivo' : ' dispositivos')
+                        : 'No tienes avisos activados en ningún dispositivo';
+                })
+                .catch(function(){ sub.textContent = 'No se ha podido enviar. Inténtalo otra vez.'; });
         });
     })();
 

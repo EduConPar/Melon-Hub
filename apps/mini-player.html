@@ -1449,7 +1449,9 @@
             menuItem('Añadir a la cola', function() { cmd('queue', song); });
             var subRow = subMenu();
             if (md.download) menuItem('⬇ Descargar…', function() { dlSong = song; show('dl'); }, false, subRow);
-            if (window.melonCopyLink) menuItem('🔗 Copiar enlace', function() { window.melonCopyLink('cancion', song.videoId); }, false, subRow);
+            /* Compartir (0.3.12): el panel sale en la ventana principal. */
+            if (md.mini && md.mini.compartir) menuItem('🔗 Compartir…', function() { cmd('share', song); }, false, subRow);
+            else if (window.melonCopyLink) menuItem('🔗 Copiar enlace', function() { window.melonCopyLink('cancion', song.videoId); }, false, subRow);
             quitaSubVacio(subRow);
             placeMenu(e);
             return;
@@ -1468,7 +1470,8 @@
            mi perfil, en ese orden, como en el escritorio. */
         var sub = subMenu();
         if (md.download) menuItem('⬇ Descargar…', function() { show('dl'); }, noTrack, sub);
-        if (window.melonCopyLink) menuItem('🔗 Copiar enlace', function() { window.melonCopyLink('cancion', state.videoId); }, noTrack || !state.videoId, sub);
+        if (md.mini && md.mini.compartir) menuItem('🔗 Compartir…', function() { cmd('share'); }, noTrack || !state.videoId, sub);
+        else if (window.melonCopyLink) menuItem('🔗 Copiar enlace', function() { window.melonCopyLink('cancion', state.videoId); }, noTrack || !state.videoId, sub);
         menuItem('🎵 Añadir a mi perfil', function() { cmd('add-profile'); }, noTrack, sub);
         placeMenu(e);
     });

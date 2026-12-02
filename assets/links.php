@@ -7,8 +7,11 @@
 
        enlace.php?perfil=<user_key>     perfil de alguien
        enlace.php?cancion=<videoId>     pone la canción
+       enlace.php?cancion=<id>&t=<s>    … desde el segundo <s> ("Empezar en" de
+                                        Compartir); dentro va como "cancion:<id>@<s>"
        enlace.php?album=<albumKey>      visor del álbum (itunes:… deezer:… spotify:…)
        enlace.php?playlist=<id>         playlist (cualquiera con sesión puede verla)
+       enlace.php?mix=<código>          copia de un mix de Para ti (api.php share-mix)
        enlace.php?escuchar=<user_key>   "Escuchar conmigo" (presencia de Discord)
        enlace.php?torneo=<id>           torneo de ajedrez (el anuncio del bot en
                                         Discord y "Copiar enlace" del torneo)
@@ -34,8 +37,8 @@ function melonParseLink(string $tipo, string $valor): ?string {
         case 'escuchar':
             $ok = preg_match('/^[A-Za-z0-9_-]{1,50}$/', $valor);
             break;
-        case 'cancion':
-            $ok = preg_match('/^[A-Za-z0-9_-]{11}$/', $valor);
+        case 'cancion':  /* <videoId> o <videoId>@<segundo> */
+            $ok = preg_match('/^[A-Za-z0-9_-]{11}(@[0-9]{1,5})?$/', $valor);
             break;
         case 'album':
             $ok = preg_match('/^[a-z]{2,12}:[A-Za-z0-9_-]{1,80}$/', $valor);
@@ -43,6 +46,9 @@ function melonParseLink(string $tipo, string $valor): ?string {
         case 'playlist':
         case 'torneo':   /* torneo de ajedrez (anuncio de Discord, ajedrez-torneos.php) */
             $ok = preg_match('/^[0-9]{1,10}$/', $valor);
+            break;
+        case 'mix':      /* mix compartido (código de music_shared_mixes) */
+            $ok = preg_match('/^[a-f0-9]{10}$/', $valor);
             break;
         case 'reto':     /* reto de ajedrez por enlace (código de ajz_retarEnlace) */
             $ok = preg_match('/^[a-z0-9]{10}$/', $valor);

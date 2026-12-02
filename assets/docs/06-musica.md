@@ -7,7 +7,7 @@ Reproductor con disco de vinilo girando, playlists multi-fuente y modo "Listen-T
 | Fuente | Cómo se reproduce | Cómo se importa |
 |---|---|---|
 | YouTube | IFrame API embedida. | URL, link de playlist, ID. |
-| Spotify | Vista previa (30 s) vía Web API. No reproducción full por restricciones. | Importar playlist pública via API client credentials. |
+| Spotify | Vista previa (30 s) vía Web API. No reproducción full por restricciones. | Importar playlists con el CSV de exportify.net (en la app, sin descargar nada). |
 | Tidal | Similar a Spotify, preview de 30 s + metadata. | Importar via API oficial. |
 | Local/upload | No soportado (intencional, sin storage propio). | — |
 
@@ -140,7 +140,12 @@ SPOTIFY_CLIENT_ID=...
 SPOTIFY_CLIENT_SECRET=...
 ```
 
-Client Credentials flow (no user OAuth). Suficiente para playlists públicas y metadata. Tokens cacheados en `app_cache` por 50 min.
+Client Credentials flow para metadata (álbumes, artistas). Tokens cacheados en `app_cache` por 50 min.
+
+**Importar playlists de Spotify**: con el CSV de exportify.net (Spotify ya no da apps de desarrollo
+sin Premium y con más de 5 usuarios). Playlists → Importar → De Spotify. En la app de escritorio
+exportify se abre en una ventana propia (`electron/exportify.js`) y la descarga se recoge sola; en la
+web se suelta el `.csv` o el `.zip` de "Export All".
 
 ### Tidal
 

@@ -716,6 +716,8 @@ html.lcd-filter-top body::after {
    Lo marcado "solo-beta" solo se ve con <html class="mh-beta"> (suscritos).
    La etiqueta BETA, con el acento del tema. */
 html:not(.mh-beta) .solo-beta { display: none !important; }
+/* Y al revés: lo de antes que la beta sustituye (p. ej. la vista de playlist). */
+html.mh-beta .sin-beta { display: none !important; }
 .beta-tag {
     display: inline-block;
     padding: 0 3px;

@@ -3039,3 +3039,88 @@
 .pf2-fr-est { font-size: 9px; color: var(--text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pf2-fr-on .pf2-fr-nom, .pf2-fr-np .pf2-fr-nom, .pf2-fr-on .pf2-fr-est, .pf2-fr-np .pf2-fr-est { color: var(--accent); }
 .pf2-fr-lvl { width: 26px; height: 26px; font-size: 11px; }
+
+/* Premios de una reseña (assets/js/melon-premios.js): fila con los que
+   tiene y botón "Dar premio" si no es mía. */
+.melon-detail-premios { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.melon-detail-premios .mp-fila:empty { display: none; }
+.melon-detail-premios .button { min-height: 20px; padding: 0 8px; font-size: 10px; margin-left: auto; }
+/* La misma fila en la ventana de una reseña suelta (showReviewView). */
+#profile-review-view-premios { margin-top: 10px; padding-top: 8px; border-top: 1px dotted var(--border); }
+
+/* Premios recibidos (perfil-v2.js renderSide): la rejilla de las medallas
+   con el dibujo del premio y cuántos tiene en la esquina. */
+.pf2-premio .mp-svg { width: 100%; max-width: 34px; height: auto; aspect-ratio: 1; }
+.pf2-premio-n {
+    position: absolute; right: 2px; bottom: -2px; min-width: 14px; padding: 0 3px; box-sizing: border-box;
+    font-size: 9px; font-weight: bold; line-height: 13px; text-align: center;
+    background: var(--accent); color: var(--accent-text);
+}
+
+/* ── Expositores de la Galería (perfil-v2.js: gal_obras, gal_feat,
+   gal_artista). Diseño: electron/.e2e/galeria-mockup/out/4-expositores-perfil.png.
+   Cajas hundidas con --input-bg como el resto de "pozos" del tema. */
+.pf2-gobras { display: flex; justify-content: center; gap: 6px; }
+.pf2-gobra {
+    width: calc((100% - 24px) / 5); flex: 0 0 auto; box-sizing: border-box;
+    background: var(--input-bg); color: var(--input-text, var(--text)); padding: 3px;
+    display: flex; flex-direction: column; cursor: pointer;
+    box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+}
+.pf2-gobra-im { aspect-ratio: 4 / 5; overflow: hidden; background: var(--inset-bg, #808080); }
+.pf2-gobra-im img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf2-gobra > b { font-size: 11px; margin: 4px 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf2-gobra-pr { min-height: 16px; margin: 3px 2px 2px; }
+.pf2-gobra-pr .mp-fila { flex-wrap: wrap; }
+.pf2-gobra:hover > b { text-decoration: underline; }
+.pf2-gfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; color: var(--text-muted); font-size: 11px; }
+.pf2-gfoot .button { flex-shrink: 0; }
+.pf2-gfaint { color: var(--text-faint); font-size: 10px; }
+
+.pf2-gfeat { display: flex; gap: 10px; align-items: stretch; }
+.pf2-gfeat-big {
+    width: 250px; aspect-ratio: 5 / 6; flex-shrink: 0; background: var(--inset-bg, #808080); cursor: pointer; overflow: hidden;
+    box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+}
+.pf2-gfeat-big img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf2-gfeat-inf { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.pf2-gfeat-t { font-weight: bold; font-size: 16px; word-break: break-word; }
+.pf2-gfeat-meta { color: var(--text-muted); font-size: 11px; }
+.pf2-gfeat-desc { font-size: 11px; line-height: 1.45; white-space: pre-line; word-break: break-word; }
+.pf2-gp7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.pf2-gp {
+    display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 1px;
+    background: var(--btn-bg); color: var(--btn-text, var(--text)); font-size: 9px; text-align: center; line-height: 1.1;
+    box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff),
+                inset -2px -2px var(--bezel-dark-2, #808080), inset 2px 2px var(--bezel-light-2, #dfdfdf);
+}
+.pf2-gp .mp-svg { width: 26px; height: 26px; }
+.pf2-gp b { font-size: 12px; }
+.pf2-gp.zero { opacity: .4; }
+.pf2-gcom {
+    display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px;
+    background: var(--input-bg); color: var(--input-text, var(--text));
+    box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+}
+.pf2-gcom > div { min-width: 0; }
+.pf2-gcom-txt { font-size: 11px; white-space: pre-line; word-break: break-word; }
+.pf2-gcom [data-perfil] { cursor: pointer; }
+.pf2-gcom b[data-perfil]:hover { text-decoration: underline; }
+.pf2-gfeat-btns { display: flex; gap: 4px; align-items: center; margin-top: auto; }
+.pf2-gfeat-btns .pf2-gfaint { margin-left: auto; }
+/* Botón de acento: 98.css pinta el texto con text-shadow, así que se
+   cambia también la sombra. Con id de por medio para ganar a Kawaii. */
+#profile-view-default .button.pf2-gacc, .button.pf2-gacc {
+    background: var(--accent) !important; color: var(--accent-text) !important;
+    text-shadow: 0 0 var(--accent-text);
+}
+
+.pf2-gstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pf2-gstats > div {
+    background: var(--input-bg); color: var(--input-text, var(--text)); padding: 6px 8px; min-width: 0;
+    box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+}
+.pf2-gstats b { display: block; font-size: 20px; font-weight: bold; }
+.pf2-gstats span { color: var(--text-muted); font-size: 10px; }
+/* En Personalizar no se abre nada al pulsar. */
+.pf2-editing .pf2-gobra, .pf2-editing .pf2-gfeat-big { cursor: default; }

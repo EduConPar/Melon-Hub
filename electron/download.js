@@ -303,7 +303,33 @@ async function download(info, progress) {
     }
 }
 
+/* ── Audio para el vídeo de "Compartir canción" (melon-share.js) ──
+   La web pide los 15 s que siguen al minuto marcado: aquí se baja el
+   audio entero (como al descargar, sin ffmpeg no se puede cortar antes)
+   y la página lo decodifica y se queda con el trozo. Va en un temporal
+   que se borra al terminar. */
+async function audioClip(videoId) {
+    if (!/^[\w-]{11}$/.test(videoId || '')) throw new Error('Canción no válida');
+    const job = { videoId, cancelled: false, child: null };
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'melonhub-clip-'));
+    try {
+        await ensureYtdlp(() => {});
+        const audio = await fetchAudio(job, dir, () => {});
+        return { ok: true, data: new Uint8Array(await fsp.readFile(audio)), ext: path.extname(audio).slice(1) };
+    } finally {
+        fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
+}
+
 function init() {
+    ipcMain.handle('melon:audio-clip', async (_e, videoId) => {
+        try {
+            return await audioClip(videoId);
+        } catch (err) {
+            console.warn('[audio-clip]', String((err && err.message) || err));
+            return { ok: false, error: String((err && err.message) || err) };
+        }
+    });
     ipcMain.handle('melon:download', async (e, info) => {
         const send = (stage, percent) => {
             if (!e.sender.isDestroyed()) e.sender.send('melon:download-progress', { id: info.id, stage, percent });
@@ -325,4 +351,4 @@ function init() {
     });
 }
 
-module.exports = { init, download, convert, tagM4a, id3 };
+module.exports = { init, download, audioClip, convert, tagM4a, id3 };

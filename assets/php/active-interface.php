@@ -155,3 +155,104 @@ function emitInterfaceCss(string $relPrefix = ''): void {
         echo "\n    " . '<script src="' . htmlspecialchars($jsRel) . '?v=' . $jsV . '"></script>';
     }
 }
+
+/* ──────────────────────────────────────────────────────────────────────
+   VISTA PREVIA desde la tienda (escritorio y móvil; decidido así)
+   ──────────────────────────────────────────────────────────────────────
+   El botón "Vista previa" de las interfaces y fuentes que no tienes pone
+   la cookie `melonVistaPrevia` ("interfaz.<slug>" o "fuente.<slug>") y
+   recarga. Mientras exista, desktop-base.php / mobile.php ponen esa
+   interfaz o fuente en activeInterface / melonFuente EN VEZ de la de la
+   BD (así todo lo que lee esas cookies, PHP y JS, la ve sin más cambios),
+   y enseñan la barra "Vista previa: X" con Comprar y Salir. No se guarda
+   nada en la BD: Salir borra la cookie y recarga, y el sync de la carcasa
+   vuelve a poner las tuyas. Elegir interfaz o fuente en Temas también la
+   quita (personalize api set-active-interface-slug / set-font). */
+const MELON_VISTA_PREVIA_COOKIE = 'melonVistaPrevia';
+
+/* La vista previa en curso: ['tipo' => 'interfaz'|'fuente', 'slug', 'nombre']
+   o null si no hay o no es válida (interfaz sin carpeta, fuente que no
+   está en el catálogo). */
+function melonVistaPrevia(): ?array {
+    static $cache = false;
+    if ($cache !== false) return $cache;
+    $cache = null;
+    $raw = (string)($_COOKIE[MELON_VISTA_PREVIA_COOKIE] ?? '');
+    if (!preg_match('/^(interfaz|fuente)\.([a-z0-9_-]+)$/', $raw, $m)) return null;
+    [, $tipo, $slug] = $m;
+    if ($tipo === 'interfaz') {
+        if (!is_file(_interfacesDir() . '/' . $slug . '/style.css')) return null;
+        /* Nombre: el de la tienda (catalogo.json); si no, el del meta.json. */
+        $nombre = '';
+        require_once dirname(__DIR__) . '/tienda/catalogo.php';
+        foreach ((tiendaCatalogo()['objetos'] ?? []) as $o) {
+            if ($o['categoria'] === 'interfaces' && $o['slug'] === $slug && empty($o['fuente'])) { $nombre = $o['nombre']; break; }
+        }
+        if ($nombre === '') {
+            foreach (listInterfaces() as $p) if ($p['name'] === $slug) { $nombre = $p['label']; break; }
+        }
+        $cache = ['tipo' => 'interfaz', 'slug' => $slug, 'nombre' => $nombre ?: $slug];
+    } else {
+        require_once __DIR__ . '/fuentes.php';
+        $todas = melonFuentes();
+        if (!isset($todas[$slug])) return null;
+        $cache = ['tipo' => 'fuente', 'slug' => $slug, 'nombre' => $todas[$slug]['nombre']];
+    }
+    return $cache;
+}
+
+/* Quita la vista previa (al elegir interfaz o fuente en Temas). */
+function melonVistaPreviaQuitar(): void {
+    if (!isset($_COOKIE[MELON_VISTA_PREVIA_COOKIE])) return;
+    setcookie(MELON_VISTA_PREVIA_COOKIE, '', [
+        'expires'  => time() - 3600,
+        'path'     => '/',
+        'secure'   => !empty($_SERVER['HTTPS']),
+        'samesite' => 'Lax',
+    ]);
+    unset($_COOKIE[MELON_VISTA_PREVIA_COOKIE]);
+}
+
+/* Barra de la carcasa (desktop-base.php / mobile.php) mientras dura la
+   vista previa: "Vista previa: <nombre>" + Comprar (abre la tienda en la
+   pestaña Interfaces; $comprarJs lo pone cada carcasa) + Salir (borra la
+   cookie y recarga). Arriba y centrada, con los colores del tema. */
+function melonVistaPreviaBarra(string $comprarJs): void {
+    $vp = melonVistaPrevia();
+    if (!$vp) return;
+    $que = $vp['tipo'] === 'fuente' ? 'fuente' : 'interfaz';
+    ?>
+<style>
+    /* .window: cada interfaz la pinta a su manera (bordes, esquinas…). */
+    #mh-vista-previa.window {
+        position: fixed; top: calc(env(safe-area-inset-top, 0px) + 6px); left: 50%; transform: translateX(-50%);
+        z-index: 2147483000; display: flex; align-items: center; gap: 8px;
+        max-width: calc(100vw - 16px); box-sizing: border-box; margin: 0;
+        padding: 4px 6px 4px 10px; font-size: 12px;
+        background: var(--win-bg); color: var(--text);
+    }
+    #mh-vista-previa .mh-vp-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #mh-vista-previa button { flex: 0 0 auto; min-width: 0; min-height: 22px; padding: 0 10px; }
+</style>
+<div id="mh-vista-previa" class="window" role="status">
+    <span class="mh-vp-txt">Vista previa (<?= $que ?>): <b><?= htmlspecialchars($vp['nombre']) ?></b></span>
+    <button type="button" class="button" id="mh-vp-comprar">Comprar</button>
+    <button type="button" class="button" id="mh-vp-salir">Salir</button>
+</div>
+<script>
+(function () {
+    /* En el móvil, debajo de la barra de título de la ventana principal
+       (si no, tapa su ✕). */
+    document.addEventListener('DOMContentLoaded', function () {
+        var tb = document.querySelector('#melonWindow > .title-bar');
+        if (tb) document.getElementById('mh-vista-previa').style.top = (tb.getBoundingClientRect().bottom + 4) + 'px';
+    });
+    document.getElementById('mh-vp-comprar').addEventListener('click', function () { <?= $comprarJs ?> });
+    document.getElementById('mh-vp-salir').addEventListener('click', function () {
+        document.cookie = '<?= MELON_VISTA_PREVIA_COOKIE ?>=; path=/; max-age=0; SameSite=Lax';
+        location.reload();
+    });
+})();
+</script>
+    <?php
+}
