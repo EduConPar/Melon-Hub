@@ -6,7 +6,8 @@
    de diciembre. Lo usan:
      · desktop-base.php → "Melon Wrapped AAAA..." en el menú Inicio y el
        aviso del haro (una vez por año y usuario);
-     · assets/push/cron.php → aviso push del móvil (una vez por año).
+     · assets/push/cron.php → aviso push del móvil (una vez por año);
+     · mobile.php → "Melon Wrapped AAAA" en Ajustes.
    El Wrapped en sí (apps/wrapped.php) se puede abrir siempre: esto solo
    decide si se anuncia y si sale en el menú.
    ────────────────────────────────────────────────────────────────────── */
@@ -21,5 +22,18 @@ if (!function_exists('melon_wrappedAhora')) {
     /* Año del Wrapped que se anuncia (el de este diciembre). */
     function melon_wrappedAnio(): int {
         return (int)melon_wrappedAhora()->format('Y');
+    }
+    /* El aviso push del Wrapped: lo usan el cron y el botón de dev
+       "Reenviar aviso del Wrapped" de Ajustes del móvil (wrapped-api.php
+       ?action=dev-push), para que el de prueba sea idéntico. $base =
+       "<raíz>mobile.php?pwa=1#abrir=". */
+    function melon_wrappedPushDatos(int $anio, string $base): array {
+        return [
+            'type'  => 'wrapped',
+            'title' => '🎁 Tu Melon Wrapped ' . $anio . ' ya está aquí',
+            'body'  => 'Repasa tu año en música: tus canciones, artistas y mucho más.',
+            'tag'   => 'wrapped-' . $anio,
+            'url'   => $base . 'wrapped',
+        ];
     }
 }

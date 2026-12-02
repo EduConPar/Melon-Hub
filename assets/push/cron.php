@@ -18,7 +18,9 @@
        todos los que tienen avisos y escucharon algo este año; tocarlo
        abre el Wrapped en el móvil (mobile.php #abrir=wrapped). Solo en
        la Melon Hub normal: en la build de dev no sale (pedido: que salga
-       al subirlo a main).
+       al subirlo a main; dev y main comparten BD y push_diarios, así que
+       si lo mandara dev, main ya no lo mandaría). Para probarlo en dev:
+       "Reenviar aviso del Wrapped" en Ajustes del móvil.
    Cada uno sale una vez al día: la tabla push_diarios guarda qué día se
    ha mandado cada cosa (INSERT IGNORE: si dos ejecuciones se pisan, solo
    una lo manda). Si el cron se para unas horas, al volver manda lo que
@@ -135,13 +137,7 @@ if (melon_wrappedDisponible() && $hora >= 10 && $hora < 22
                                             WHERE p.user_id = s.user_id AND p.played_at >= ? AND p.played_at < ?)");
         $st->execute([$wAnio . '-01-01', ($wAnio + 1) . '-01-01']);
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
-            sendPushToUser($pdo, (int)$uid, [
-                'type'  => 'wrapped',
-                'title' => '🎁 Tu Melon Wrapped ' . $wAnio . ' ya está aquí',
-                'body'  => 'Repasa tu año en música: tus canciones, artistas y mucho más.',
-                'tag'   => 'wrapped-' . $wAnio,
-                'url'   => $base . 'wrapped',
-            ]);
+            sendPushToUser($pdo, (int)$uid, melon_wrappedPushDatos($wAnio, $base));
             $enviados++;
         }
     } catch (Throwable $e) { error_log('[cron push] wrapped: ' . $e->getMessage()); }

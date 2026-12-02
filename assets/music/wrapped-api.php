@@ -76,6 +76,7 @@ try {
         case 'log':       actionLog();      break;
         case 'log-album': actionLogAlbum(); break;
         case 'stats':     actionStats();    break;
+        case 'dev-push':  actionDevPush();  break;
         default:
             http_response_code(400);
             echo json_encode(['error' => 'Acción desconocida']);
@@ -83,6 +84,28 @@ try {
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode(['error' => $e->getMessage()]);
+}
+
+/** Solo dev (build de dev o modo dev): manda YA a quien lo pide el aviso
+ *  push del Wrapped, el mismo que manda el cron en diciembre (botón
+ *  "Reenviar aviso del Wrapped" de Ajustes del móvil). Sirve para
+ *  probarlo en dev, donde el cron no lo manda. Responde cuántos
+ *  dispositivos tiene con avisos (0 → no llegará a ninguno). */
+function actionDevPush() {
+    global $pdo, $userKey, $userId;
+    require_once dirname(__DIR__) . '/php/modo-dev.php';
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !melon_funcionesDev($pdo, $userKey)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Solo dev']);
+        return;
+    }
+    require_once dirname(__DIR__) . '/push/send-push.php';
+    require_once __DIR__ . '/wrapped-fechas.php';
+    $st = $pdo->prepare("SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?");
+    $st->execute([$userId]);
+    $disp = (int)$st->fetchColumn();
+    sendPushToUser($pdo, (int)$userId, melon_wrappedPushDatos(melon_wrappedAnio(), pushNotifBaseUrl() . 'mobile.php?pwa=1#abrir='));
+    echo json_encode(['ok' => true, 'dispositivos' => $disp]);
 }
 
 /** Registra una reproducción. Anti-spam: ignora si la misma canción

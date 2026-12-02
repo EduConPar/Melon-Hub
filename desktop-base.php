@@ -1046,6 +1046,10 @@ window.DesktopState.whenReady = function(cb){
             <!-- Melon Wrapped (diciembre, assets/music/wrapped-fechas.php): volver a abrirlo cuando se quiera. -->
             <a class="menu-item" href="#" id="menu-wrapped">Melon Wrapped <?= $wrappedAnio ?>...</a>
             <?php endif; ?>
+            <?php if ($funcionesDev): ?>
+            <!-- Solo dev (build de dev o modo dev): vuelve a sacar el aviso del haro del Wrapped para probarlo. -->
+            <a class="menu-item" href="#" id="menu-wrapped-aviso">Reenviar aviso del Wrapped</a>
+            <?php endif; ?>
             <div class="menu-sep"></div>
             <a class="menu-item" href="#" id="menu-changelog">Changelog...</a>
             <a class="menu-item" href="#" id="menu-reports">Reportes...</a>
@@ -4817,29 +4821,41 @@ window.notifSystem = (function() {
         wrappedVisto();
         openWrappedWindow(false);
     });
+    /* El aviso en sí. `id` aparte porque notifSystem no repite un id ya
+       enseñado: el reenvío de dev lleva uno nuevo en cada pulsación. */
+    function mostrarAvisoWrapped(id) {
+        var year = <?= (int)$wrappedAnio ?>;
+        if (!window.notifSystem) return;
+        window.notifSystem.show({
+            id:            id,
+            type:          'action',
+            cardClass:     'notif-card-especial',
+            title:         'Melon Wrapped ' + year,
+            bannerHtml:    '<div class="nb-estrellas" aria-hidden="true">★ ✦ ★ ✦ ★</div>' +
+                           '<div class="nb-titulo">WRAPPED ' + year + '</div>' +
+                           '<div class="nb-sub">Tu año en música ya está aquí</div>',
+            message:       'Tus canciones, tus artistas, tu tribu y mucho más. ¿Lo abrimos?',
+            sentAt:        Math.floor(Date.now() / 1000),
+            rejectLabel:   'Más tarde',
+            acceptLabel:   'Abrir',
+            acceptPrimary: true,
+            onAccept:      function () { wrappedVisto(); openWrappedWindow(false); },
+        });
+    }
     (function avisoWrapped() {
         if (!<?= $wrappedDisponible ? 'true' : 'false' ?>) return;
-        var year = <?= (int)$wrappedAnio ?>;
         try { if (localStorage.getItem(wrappedAvisoKey)) return; } catch (_) {}
-        setTimeout(function () {
-            if (!window.notifSystem) return;
-            window.notifSystem.show({
-                id:            'wrapped-' + year,
-                type:          'action',
-                cardClass:     'notif-card-especial',
-                title:         'Melon Wrapped ' + year,
-                bannerHtml:    '<div class="nb-estrellas" aria-hidden="true">★ ✦ ★ ✦ ★</div>' +
-                               '<div class="nb-titulo">WRAPPED ' + year + '</div>' +
-                               '<div class="nb-sub">Tu año en música ya está aquí</div>',
-                message:       'Tus canciones, tus artistas, tu tribu y mucho más. ¿Lo abrimos?',
-                sentAt:        Math.floor(Date.now() / 1000),
-                rejectLabel:   'Más tarde',
-                acceptLabel:   'Abrir',
-                acceptPrimary: true,
-                onAccept:      function () { wrappedVisto(); openWrappedWindow(false); },
-            });
-        }, 4000);
+        setTimeout(function () { mostrarAvisoWrapped('wrapped-<?= (int)$wrappedAnio ?>'); }, 4000);
     })();
+    /* Solo dev: "Reenviar aviso del Wrapped" del menú Inicio lo saca ya,
+       aunque se haya visto o no sea diciembre (para probarlo). */
+    var menuWrappedAviso = document.getElementById('menu-wrapped-aviso');
+    if (menuWrappedAviso) menuWrappedAviso.addEventListener('click', function (e) {
+        e.preventDefault();
+        document.getElementById('start-menu').style.display = 'none';
+        document.getElementById('start-btn').classList.remove('active');
+        mostrarAvisoWrapped('wrapped-dev-' + Date.now());
+    });
 
     /* Click sobre cualquier botón de alimento → POST feed con su slug. */
     document.querySelectorAll('.alimentar-btn').forEach(function (btn) {

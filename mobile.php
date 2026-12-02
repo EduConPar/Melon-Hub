@@ -175,6 +175,12 @@ $betaSuscrito = melon_betaSuscrito($pdo, $userKey);   /* Ajustes; en dev $esBeta
 require_once __DIR__ . '/assets/php/modo-dev.php';
 [$esDevUsuario, $modoDev] = melon_estadoDev($pdo, $userKey);
 $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD);
+$funcionesDev = melon_funcionesDev($pdo, $userKey);
+/* Melon Wrapped (assets/music/wrapped-fechas.php): en diciembre, entrada
+   en Ajustes para volver a abrirlo (el aviso push solo sale una vez). */
+require_once __DIR__ . '/assets/music/wrapped-fechas.php';
+$wrappedDisponible = melon_wrappedDisponible();
+$wrappedAnio = melon_wrappedAnio();
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
@@ -1530,6 +1536,25 @@ melonVistaPreviaBarra("if (window.mOpenApp) window.mOpenApp('apps/mobile/tienda-
             </div>
         </div>
         <div class="window-body">
+            <?php if ($wrappedDisponible): ?>
+            <!-- Melon Wrapped (diciembre): volver a abrirlo cuando se quiera. -->
+            <button class="mh-set-btn" type="button" id="mh-set-wrapped">
+                <span class="mh-set-emoji">🎁</span>
+                <span class="mh-set-text">Melon Wrapped <?= (int)$wrappedAnio ?>
+                    <small>Tu año en música</small>
+                </span>
+            </button>
+            <?php endif; ?>
+            <?php if ($funcionesDev): ?>
+            <!-- Solo dev: manda ya el aviso push del Wrapped a este usuario
+                 (en la build de dev el cron no lo manda). -->
+            <button class="mh-set-btn" type="button" id="mh-set-wrapped-aviso">
+                <span class="mh-set-emoji">🔔</span>
+                <span class="mh-set-text">Reenviar aviso del Wrapped
+                    <small id="mh-set-wrapped-aviso-sub">Solo dev: te manda el push del Wrapped</small>
+                </span>
+            </button>
+            <?php endif; ?>
             <button class="mh-set-btn" type="button" id="mh-set-notifications">
                 <span class="mh-set-emoji"><img src="assets/img/appIcons/bellIcon.png" alt="" style="width:16px;height:16px;object-fit:contain;image-rendering:pixelated;"></span>
                 <span class="mh-set-text" id="mh-set-notif-text">Notificaciones
@@ -2438,6 +2463,8 @@ if ('serviceWorker' in navigator) {
     }
     dispatchAbrirHash();
     window.addEventListener('hashchange', dispatchAbrirHash);
+    /* "Melon Wrapped AAAA" de Ajustes (otro script) abre lo mismo que el aviso. */
+    window.mOpenWrapped = function(){ openApp('apps/wrapped.php?movil=1', 'Wrapped'); };
 
     /* Deep-link directo desde el SW (tap en notificación push).
        El SW envía postMessage({type:'sw:deep-link', url:'/scrapbookOnline/mobile.php?pwa=1#chat=user1'}).
@@ -5587,6 +5614,31 @@ window.MuShell = (function(){
                 ocupado = false;
                 document.getElementById('mh-set-modo-dev-sub').textContent = 'No se ha podido guardar. Inténtalo otra vez.';
             });
+        });
+    })();
+
+    /* Melon Wrapped en Ajustes: cierra el panel y lo abre. Y, solo dev,
+       "Reenviar aviso del Wrapped" (wrapped-api.php?action=dev-push). */
+    (function(){
+        var abrir = document.getElementById('mh-set-wrapped');
+        if (abrir) abrir.addEventListener('click', function(){
+            closeSettings();
+            if (window.mOpenWrapped) window.mOpenWrapped();
+        });
+        var aviso = document.getElementById('mh-set-wrapped-aviso');
+        if (!aviso) return;
+        var sub = document.getElementById('mh-set-wrapped-aviso-sub');
+        aviso.addEventListener('click', function(){
+            sub.textContent = 'Enviando…';
+            fetch('assets/music/wrapped-api.php?action=dev-push', { method: 'POST', credentials: 'same-origin' })
+                .then(function(r){ return r.json(); })
+                .then(function(d){
+                    if (!d || !d.ok) throw new Error(d && d.error || 'error');
+                    sub.textContent = d.dispositivos > 0
+                        ? 'Enviado a ' + d.dispositivos + (d.dispositivos === 1 ? ' dispositivo' : ' dispositivos')
+                        : 'No tienes avisos activados en ningún dispositivo';
+                })
+                .catch(function(){ sub.textContent = 'No se ha podido enviar. Inténtalo otra vez.'; });
         });
     })();
 
