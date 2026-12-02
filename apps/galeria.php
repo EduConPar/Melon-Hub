@@ -55,6 +55,10 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
     <script src="../assets/js/interface-loader.js?v=fs1"></script>
     <link rel="stylesheet" href="../assets/css/themes.css?v=<?php echo filemtime(dirname(__DIR__) . '/assets/css/themes.css'); ?>">
     <link rel="stylesheet" href="../assets/css/galeria.css?v=<?php echo filemtime(dirname(__DIR__) . '/assets/css/galeria.css'); ?>">
+    <!-- Explorar: fotos con marco, premios y el muro. -->
+    <link rel="stylesheet" href="../assets/css/marcos.css?v=<?php echo filemtime(dirname(__DIR__) . '/assets/css/marcos.css'); ?>">
+    <link rel="stylesheet" href="../assets/css/premios.css?v=<?php echo filemtime(dirname(__DIR__) . '/assets/css/premios.css'); ?>">
+    <link rel="stylesheet" href="../assets/css/galeria-explorar.css?v=<?php echo filemtime(dirname(__DIR__) . '/assets/css/galeria-explorar.css'); ?>">
     <?php if ($activeThemeCss): ?>
     <link rel="stylesheet" id="active-theme-link" href="<?php echo htmlspecialchars($activeThemeCss); ?>">
     <?php endif; ?>
@@ -64,32 +68,34 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
 </head>
 <body class="<?php echo htmlspecialchars($activeThemeClass); ?>">
 
-<!-- Vista DESCONECTADA -->
-<div id="gal-connect-view">
-    <div class="gal-connect-box window">
-        <div class="title-bar"><div class="title-bar-text"><img src="../assets/img/appIcons/galeriaIcon.png" alt="" style="width:16px;height:16px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;margin-right:4px;">Galería</div></div>
-        <div class="window-body" style="text-align:center;padding:24px;">
-            <div><img src="../assets/img/appIcons/galeriaIcon.png" alt="" style="width:48px;height:48px;object-fit:contain;image-rendering:pixelated;"></div>
-            <h2 style="margin:10px 0 4px;">Galería</h2>
-            <p style="margin:0 0 14px;font-size:11px;color:var(--text-muted);">
-                Conecta tu Google Drive para guardar y ver tus imágenes en la nube.
-            </p>
-            <button class="button default" id="gal-connect-btn">☁ Conectar con Google Drive</button>
-            <p id="gal-connect-status" style="margin:10px 0 0;font-size:10px;color:var(--text-faint);min-height:13px;"></p>
-        </div>
-    </div>
-</div>
-
-<!-- Vista CONECTADA -->
-<div id="gal-main" style="display:none;">
+<!-- Galería: Explorar (comunidad), Mi galería (Google Drive) y OCs. -->
+<div id="gal-main">
     <!-- Sidebar UNIFICADO: contiene tanto los filtros de Galería como
          los de OCs en bloques separados. El handler de tabs cambia
          cuál bloque está visible. Esto mantiene el sidebar SIEMPRE en
          su posición (220px a la izquierda) → los tabs nunca se mueven
          y el sidebar de OCs aparece exactamente donde debería estar. -->
     <aside id="gal-sidebar">
+        <!-- ── Explorar ── -->
+        <div class="gal-sidebar-section" data-for-tab="explorar">
+            <div class="gal-side-head">Buscar</div>
+            <div class="gal-side-pad">
+                <input type="text" id="gx-buscar" placeholder="Obra, artista o #etiqueta…">
+            </div>
+            <div class="gx-side-scroll">
+                <div class="gal-side-head">✨ Descubrir</div>
+                <div id="gx-descubrir"></div>
+                <div class="gal-side-head">🏷 Categorías</div>
+                <div id="gx-cats"></div>
+                <div class="gal-side-head">👑 Más premiados · semana</div>
+                <div id="gx-top"></div>
+            </div>
+            <div class="gx-side-foot">
+                <button class="button" id="gx-mi-perfil"><img src="../assets/img/appIcons/profileIcon.png" alt="" class="gx-ic14">Mi perfil de artista</button>
+            </div>
+        </div>
         <!-- ── Filtros de Galería ── -->
-        <div class="gal-sidebar-section" data-for-tab="galeria">
+        <div class="gal-sidebar-section" data-for-tab="galeria" style="display:none;">
             <div class="gal-side-head">Buscar</div>
             <div class="gal-side-pad">
                 <input type="text" id="gal-search" placeholder="Nombre de archivo...">
@@ -103,7 +109,7 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
             <div id="gal-sidebar-footer">
                 <button class="button" id="gal-clear-filters">Limpiar filtros</button>
                 <button class="button" id="gal-discord-settings" title="Webhook de Discord"><img src="../assets/img/appIcons/discordIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;margin-right:4px;">Discord</button>
-                <button class="button" id="gal-disconnect" title="Cerrar sesión de Drive">🔌 Desconectar</button>
+                <button class="button" id="gal-disconnect" title="Cerrar sesión de Drive" style="display:none;">🔌 Desconectar</button>
             </div>
         </div>
         <!-- ── Filtros de OCs (ocultos hasta cambiar de tab) ── -->
@@ -126,16 +132,55 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
     <!-- Área principal -->
     <main id="gal-main-area">
         <div id="gal-tabs">
-  <button class="button gal-tab active" data-tab="galeria"><img src="../assets/img/appIcons/galeriaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;margin-right:3px;">Galería</button>
+  <button class="button gal-tab active" data-tab="explorar">✨ Explorar<span class="gx-nuevo">NUEVO</span></button>
+  <button class="button gal-tab" data-tab="galeria"><img src="../assets/img/appIcons/folderIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;margin-right:3px;">Mi galería (Drive)</button>
   <button class="button gal-tab" data-tab="ocs"><img src="../assets/img/appIcons/profileIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;margin-right:3px;">OCs</button>
 </div>
-        <div id="gal-toolbar">
+        <div id="gal-toolbar" style="display:none;">
             <button class="button" id="gal-upload">⬆ Subir imagen</button>
             <span id="gal-status"></span>
             <span id="gal-count"></span>
             <button class="button" id="gal-refresh" title="Recargar">↻</button>
         </div>
-        <div id="gal-grid"></div>
+        <div id="gal-grid" style="display:none;"></div>
+        <div id="gal-connect-view" style="display:none;">
+            <div class="gal-connect-box window">
+                <div class="title-bar"><div class="title-bar-text"><img src="../assets/img/appIcons/galeriaIcon.png" alt="" style="width:16px;height:16px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;margin-right:4px;">Galería</div></div>
+                <div class="window-body" style="text-align:center;padding:24px;">
+                    <div><img src="../assets/img/appIcons/galeriaIcon.png" alt="" style="width:48px;height:48px;object-fit:contain;image-rendering:pixelated;"></div>
+                    <h2 style="margin:10px 0 4px;">Mi galería</h2>
+                    <p style="margin:0 0 14px;font-size:11px;color:var(--text-muted);">
+                        Conecta tu Google Drive para guardar y ver tus imágenes en la nube. Para ver lo que publica la gente no hace falta: está en «Explorar».
+                    </p>
+                    <button class="button default" id="gal-connect-btn">☁ Conectar con Google Drive</button>
+                    <p id="gal-connect-status" style="margin:10px 0 0;font-size:10px;color:var(--text-faint);min-height:13px;"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══════════ EXPLORAR (assets/js/galeria-explorar.js) ══════════ -->
+        <div id="gx-panel">
+            <div id="gx-toolbar">
+                <button class="button gx-acc" id="gx-publicar">📤 Publicar obra</button>
+                <span id="gx-seg">
+                    <button class="button gx-press" data-modo="parati">Para ti</button><button class="button" data-modo="amigos">Amigos</button><button class="button" data-modo="tendencias">Tendencias</button><button class="button" data-modo="recientes">Recientes</button>
+                </span>
+                <span class="gx-flex"></span>
+                <label for="gx-premio" class="gx-muted">Premio:</label>
+                <span class="gx-sel"><select id="gx-premio">
+                    <option value="">Todos</option><option value="gracioso">Gracioso</option><option value="profundo">Pensamientos profundos</option><option value="triste">Triste</option><option value="encanta">Me encanta</option><option value="hottake">Hot take</option><option value="lectora">Falta de comprensión lectora</option><option value="genio">GENIO</option>
+                </select></span>
+                <button class="button gx-ic" id="gx-recargar" title="Recargar">↻</button>
+            </div>
+            <div id="gx-filtro" style="display:none;"></div>
+            <div id="gx-grid-wrap"><div id="gx-grid"></div></div>
+            <div id="gx-status">
+                <div id="gx-st-total"></div>
+                <div><img src="../assets/img/appIcons/puntosAutismo.png" alt="" class="gx-ic13"><span id="gx-st-puntos"></span></div>
+                <div>🏆 <span id="gx-st-dados"></span></div>
+                <div id="gx-estado"></div>
+            </div>
+        </div>
         <div id="gal-grid-empty" style="display:none;">
             <p>No hay imágenes en la galería todavía.</p>
             <p><small>Pulsa <strong>⬆ Subir imagen</strong> para empezar.</small></p>
@@ -244,26 +289,60 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
     </div>
 </div>
 
-<!-- Diálogo PUBLICAR — solo Discord (el perfil ya no tiene posts). -->
-<div class="window gal-dialog" id="gal-publish-dialog" style="display:none;">
-    <div class="title-bar">
-        <div class="title-bar-text">📤 Publicar</div>
-        <div class="title-bar-controls">
-            <button aria-label="Close" id="gal-pub-close"></button>
-        </div>
-    </div>
+<!-- Diálogo PUBLICAR OBRA (Explorar): una imagen del Drive, copiada al
+     servidor. "Avisar también en Discord" hace lo que hacía antes el
+     "Publicar" de la galería (webhook de Melon Hub). -->
+<div class="window gx-dlg" id="gx-pub" style="display:none;">
+    <div class="title-bar"><div class="title-bar-text">📤 Publicar obra</div>
+        <div class="title-bar-controls"><button aria-label="Close" id="gx-pub-x"></button></div></div>
     <div class="window-body">
-        <div id="gal-pub-preview"></div>
-        <div class="field-row-stacked" style="margin-top:6px;">
-            <label for="gal-pub-text">Texto adjunto <small style="color:var(--text-muted);">(opcional, máx 1000)</small></label>
-            <textarea id="gal-pub-text" maxlength="1000" rows="3" placeholder="Escribe algo sobre la imagen…" style="resize:vertical;min-height:60px;"></textarea>
+        <span class="gx-lbl" style="margin-top:0">1. Elige una imagen de tu Drive</span>
+        <div id="gx-pub-pick"></div>
+        <div class="gx-two">
+            <div><label class="gx-lbl" for="gx-pub-titulo">Título</label><input type="text" id="gx-pub-titulo" maxlength="100"></div>
+            <div><label class="gx-lbl" for="gx-pub-cat">Categoría</label><span class="gx-sel gx-sel-w"><select id="gx-pub-cat">
+                <option value="ilustracion">Ilustración</option><option value="pixelart">Pixel art</option><option value="ocs">OCs</option><option value="fanart">Fanart</option><option value="bocetos">Bocetos</option><option value="paisaje">Paisaje</option><option value="animacion">Animación</option><option value="fotografia">Fotografía</option>
+            </select></span></div>
         </div>
-        <p style="font-size:10px;color:var(--text-faint);margin:8px 0 0;">Se publicará en Discord (Melon Hub).</p>
-        <p id="gal-pub-status" style="font-size:11px;margin:6px 0 0;min-height:14px;"></p>
-        <div class="field-row" style="justify-content:flex-end;gap:4px;margin-top:8px;">
-            <button class="button" id="gal-pub-cancel">Cancelar</button>
-            <button class="button default" id="gal-pub-submit">Publicar</button>
+        <label class="gx-lbl" for="gx-pub-desc">Descripción</label>
+        <textarea id="gx-pub-desc" maxlength="2000" rows="3"></textarea>
+        <div class="gx-two">
+            <div><label class="gx-lbl" for="gx-pub-tags">Etiquetas</label><input type="text" id="gx-pub-tags" maxlength="300" placeholder="#espacio #melon"></div>
+            <div><label class="gx-lbl" for="gx-pub-oc">OC vinculado</label><span class="gx-sel gx-sel-w"><select id="gx-pub-oc"><option value="0">Ninguno</option></select></span></div>
         </div>
+        <span class="gx-lbl">¿Quién puede verla?</span>
+        <div class="field-row gx-rad">
+            <input type="radio" name="gx-pub-vis" id="gx-pub-vis-todos" checked><label for="gx-pub-vis-todos">Todo Melon Hub</label>
+            <input type="radio" name="gx-pub-vis" id="gx-pub-vis-amigos"><label for="gx-pub-vis-amigos">Solo amigos</label>
+        </div>
+        <div class="field-row"><input type="checkbox" id="gx-pub-discord" checked><label for="gx-pub-discord">Avisar también en Discord</label></div>
+        <div class="field-row"><input type="checkbox" id="gx-pub-coms" checked><label for="gx-pub-coms">Permitir comentarios</label></div>
+        <p id="gx-pub-st"></p>
+        <div class="gx-footer"><button class="button" id="gx-pub-no">Cancelar</button><button class="button default gx-acc" id="gx-pub-ok">📤 Publicar</button></div>
+    </div>
+</div>
+
+<!-- Ventana de una OBRA (Explorar). -->
+<div class="window" id="gx-obra" style="display:none;">
+    <div class="title-bar"><div class="title-bar-text"><img src="../assets/img/appIcons/galeriaIcon.png" alt="" class="gx-ic14"><span id="gx-obra-titulo">Galería</span></div>
+        <div class="title-bar-controls"><button aria-label="Close" id="gx-obra-x"></button></div></div>
+    <div class="gx-obra-body">
+        <div id="gx-obra-view">
+            <div id="gx-obra-pic" class="gx-ajustar"></div>
+            <button class="button gx-nav gx-nav-l" id="gx-obra-ant" title="Anterior">‹</button>
+            <button class="button gx-nav gx-nav-r" id="gx-obra-sig" title="Siguiente">›</button>
+            <div class="gx-zoom"><button class="button" id="gx-zoom-menos">−</button><button class="button" id="gx-zoom-pct">100%</button><button class="button" id="gx-zoom-mas">+</button><button class="button" id="gx-zoom-ajustar">Ajustar</button></div>
+            <span id="gx-obra-idx"></span>
+        </div>
+        <div id="gx-obra-panel"></div>
+    </div>
+</div>
+<div id="gx-menu" style="display:none;"></div>
+<div class="window gx-dlg" id="gx-confirmar" style="display:none;">
+    <div class="title-bar"><div class="title-bar-text">Despublicar</div></div>
+    <div class="window-body">
+        <p>¿Quitar esta obra de Explorar? Sus premios se quedan, pero nadie podrá verla. La imagen de tu Drive no se toca.</p>
+        <div class="gx-footer"><button class="button" id="gx-cf-no">Cancelar</button><button class="button default" id="gx-cf-si">Despublicar</button></div>
     </div>
 </div>
 
@@ -303,7 +382,7 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
 <div id="gal-ctx-menu" data-no-auto-z="" style="display:none;">
     <div class="gal-ctx-opt" data-act="preview"><img src="../assets/img/appIcons/galeriaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;margin-right:3px;">Ver</div>
     <div class="gal-ctx-opt" data-act="download">📥 Descargar</div>
-    <div class="gal-ctx-opt" data-act="publish">📤 Publicar</div>
+    <div class="gal-ctx-opt" data-act="publish">📤 Publicar en Explorar</div>
     <div class="gal-ctx-opt" data-act="edit">✏ Renombrar / etiquetas</div>
     <div class="gal-ctx-opt gal-ctx-danger" data-act="delete"><img src="../assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">Eliminar</div>
 </div>
@@ -1009,15 +1088,23 @@ function setStatus(msg, isErr) {
     if (cs) { cs.textContent = msg || ''; cs.style.color = isErr ? 'var(--error-text)' : ''; }
 }
 
+/* El Drive solo hace falta en "Mi galería" (y para elegir imagen al
+   publicar o la foto de un OC): Explorar funciona sin él. galDriveOn lo
+   miran el cambio de pestaña y Explorar (assets/js/galeria-explorar.js). */
+window.galDriveOn = false;
 function showConnected() {
-    document.getElementById('gal-connect-view').style.display = 'none';
-    document.getElementById('gal-main').style.display = '';   // → flex (CSS)
+    window.galDriveOn = true;
+    document.getElementById('gal-disconnect').style.display = '';
+    if (window.galMostrarPestana && window.galPestanaActual() === 'galeria') window.galMostrarPestana('galeria');
+    if (window.galDriveCambio) window.galDriveCambio();
     setStatus('');
     reload();
 }
 function showDisconnected() {
-    document.getElementById('gal-connect-view').style.display = '';
-    document.getElementById('gal-main').style.display = 'none';
+    window.galDriveOn = false;
+    document.getElementById('gal-disconnect').style.display = 'none';
+    if (window.galMostrarPestana && window.galPestanaActual() === 'galeria') window.galMostrarPestana('galeria');
+    if (window.galDriveCambio) window.galDriveCambio();
     setStatus('');
 }
 
@@ -1134,7 +1221,8 @@ function renderGrid() {
               '</div>'
             : '<div class="gal-thumb-ph">…</div>';
         card.innerHTML =
-            '<div class="gal-thumb">' + thumbInner + _wipBadgeOverlay(f) + '</div>' +
+            '<div class="gal-thumb">' + thumbInner + _wipBadgeOverlay(f) +
+                (window.galPublicadas && window.galPublicadas[f.id] ? '<span class="gal-pub-badge" title="Está en Explorar">Publicada</span>' : '') + '</div>' +
             '<div class="gal-name" title="' + escapeAttr(f.name) + '">' + escapeHtml(f.name) + '</div>' +
             (ts.length ? '<div class="gal-card-tags">' +
                 ts.map(function(t) { return '<span class="gal-chip">#' + escapeHtml(t) + '</span>'; }).join('') +
@@ -1417,7 +1505,8 @@ async function reload() {
         _files = await listDriveFiles();
         setStatus('');
         renderTagSidebar();
-        renderGrid();
+        if (window.galPestanaActual && window.galPestanaActual() === 'galeria') renderGrid();
+        if (window.galTrasListarDrive) window.galTrasListarDrive();
     } catch (e) {
         setStatus('Error: ' + e.message, true);
     }
@@ -1435,8 +1524,8 @@ function openCtxMenu(x, y, file) {
        silenciosamente, la opción se oculta en WIPs. */
     var prevOpt = menu.querySelector('[data-act="preview"]');
     if (prevOpt) prevOpt.style.display = isWip(file) ? 'none' : '';
-    /* "Publicar" solo para imágenes: para los WIP no podemos garantizar
-       que la URL pública de Drive renderice (es un .psd/.kra). */
+    /* "Publicar en Explorar" solo para imágenes: un .psd/.kra no se
+       puede enseñar en el muro. */
     var pubOpt = menu.querySelector('[data-act="publish"]');
     if (pubOpt) pubOpt.style.display = isWip(file) ? 'none' : '';
     /* Forzar visibilidad Y estética inline: blindado contra cache del CSS. */
@@ -1616,86 +1705,6 @@ async function submitEdit() {
     } catch (e) {
         stEl.textContent = 'Error: ' + e.message;
         stEl.style.color = 'var(--error-text)';
-    } finally {
-        btn.classList.remove('btn-busy'); btn.disabled = false;
-    }
-}
-
-/* ─── Publicar (en Discord) ─────────────────────────────────
-   El fichero NO se sube a nuestro servidor: se hace público en Drive
-   (permiso "anyone reader") y se manda su URL pública a Discord. Antes
-   también se publicaba como post del perfil; el perfil nuevo ya no tiene
-   posts (assets/profile/perfil2.php). */
-var _publishingFile = null;
-function openPublishDialog(f) {
-    if (isWip(f)) return;                                // por seguridad
-    _publishingFile = f;
-    var dlg = document.getElementById('gal-publish-dialog');
-    var prev = document.getElementById('gal-pub-preview');
-    var src = _thumbCache.get(f.id) || f.thumbnailLink || '';
-    prev.innerHTML = src
-        ? '<img src="' + escapeAttr(src) + '" alt="" style="max-width:100%;max-height:200px;object-fit:contain;display:block;margin:0 auto;">'
-        : '<div style="text-align:center;padding:20px;color:var(--text-muted);">Cargando preview…</div>';
-    document.getElementById('gal-pub-text').value = '';
-    var st = document.getElementById('gal-pub-status');
-    st.textContent = ''; st.style.color = '';
-    dlg.style.display = 'block';
-    centerDialog(dlg);
-}
-function closePublishDialog() {
-    document.getElementById('gal-publish-dialog').style.display = 'none';
-    _publishingFile = null;
-}
-
-/* Hace el fichero "anyone reader" si no lo es ya. Tolera errores tipo
-   "duplicate" / "already exists" porque significa que ya está público. */
-async function _ensureDrivePublic(fileId) {
-    try {
-        await driveFetch('https://www.googleapis.com/drive/v3/files/' + fileId + '/permissions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ role: 'reader', type: 'anyone' })
-        });
-    } catch (e) {
-        if (!/duplicate|alreadyExists|exists|already.+public/i.test(e.message)) throw e;
-    }
-}
-
-async function submitPublish() {
-    if (!_publishingFile) return;
-    var f = _publishingFile;
-    var btn = document.getElementById('gal-pub-submit');
-    var st  = document.getElementById('gal-pub-status');
-    var text = document.getElementById('gal-pub-text').value.trim();
-    btn.classList.add('btn-busy'); btn.disabled = true;
-    st.style.color = ''; st.textContent = 'Configurando permisos…';
-    try {
-        await _ensureDrivePublic(f.id);
-        var publicUrl = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(f.id) + '&sz=w1920';
-        st.textContent = 'Publicando…';
-        var r = await fetch('../assets/profile/api.php?action=discord-publish', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image_url: publicUrl, caption: text })
-        });
-        var d = await r.json();
-        if (d.error) {
-            /* Sin Discord vinculado, ofrecemos vincularlo directamente:
-               más útil que dejar al usuario adivinar dónde se hace. */
-            if (d.code === 'needsDiscordLink') {
-                setTimeout(function() {
-                    if (confirm('Para publicar en Discord necesitas vincular tu cuenta. ¿Vincular ahora?')) {
-                        openDiscordSettings();
-                    }
-                }, 200);
-            }
-            throw new Error(d.code === 'discordNotConfigured' ? 'Discord no está configurado en la web.' : d.error);
-        }
-        st.style.color = ''; st.textContent = '✔ Publicado en Discord.';
-        setTimeout(closePublishDialog, 1100);
-    } catch (e) {
-        st.textContent = 'Error: ' + e.message;
-        st.style.color = 'var(--error-text)';
     } finally {
         btn.classList.remove('btn-busy'); btn.disabled = false;
     }
@@ -1916,10 +1925,6 @@ document.getElementById('gal-ed-close').addEventListener('click', closeEditDialo
 document.getElementById('gal-ed-cancel').addEventListener('click', closeEditDialog);
 document.getElementById('gal-ed-submit').addEventListener('click', submitEdit);
 
-/* Diálogo de publicación */
-document.getElementById('gal-pub-close').addEventListener('click', closePublishDialog);
-document.getElementById('gal-pub-cancel').addEventListener('click', closePublishDialog);
-document.getElementById('gal-pub-submit').addEventListener('click', submitPublish);
 
 /* Diálogo de Discord */
 
@@ -1940,7 +1945,7 @@ document.getElementById('gal-ctx-menu').addEventListener('click', function(e) {
     closeCtxMenu();
     if      (act === 'preview')  openPreview(f);
     else if (act === 'download') downloadToUser(f);
-    else if (act === 'publish')  openPublishDialog(f);
+    else if (act === 'publish')  { if (window.galAbrirPublicar) window.galAbrirPublicar(f); }
     else if (act === 'edit')     openEditDialog(f);
     else if (act === 'delete')   confirmDelete(f);
 });
@@ -1959,7 +1964,6 @@ document.getElementById('gal-preview').addEventListener('click', function(e) {
 document.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape') return;
     if (document.getElementById('gal-ctx-menu').style.display !== 'none')     { closeCtxMenu(); return; }
-    if (document.getElementById('gal-publish-dialog').style.display !== 'none') { closePublishDialog(); return; }
     if (document.getElementById('gal-discord-settings-dialog').style.display !== 'none') { closeDiscordSettings(); return; }
     if (document.getElementById('gal-edit-dialog').style.display !== 'none')  { closeEditDialog(); return; }
     if (document.getElementById('gal-preview').style.display !== 'none')      { closePreview(); return; }
@@ -2516,57 +2520,16 @@ function thumbUrl(driveId) {
   return 'https://drive.google.com/thumbnail?id='+encodeURIComponent(driveId)+'&sz=w400';
 }
 
-/* ═══ TABS ═══ */
-document.addEventListener('click', function(e) {
-  var tab = e.target.closest('.gal-tab');
-  if (!tab) return;
-  document.querySelectorAll('.gal-tab').forEach(function(t){ t.classList.remove('active'); });
-  tab.classList.add('active');
-  var isOcs = tab.dataset.tab === 'ocs';
-  /* Cambio de vista COMPLETO: la barra lateral de la galería (buscar +
-     etiquetas) solo aplica al modo galería; en OCs se oculta para que la
-     vista de OCs ocupe todo el ancho. */
-  /* Sidebar UNIFICADO con dos bloques: mostrar solo el del tab activo.
-     El wrapper #gal-sidebar siempre queda visible (220px) → los tabs
-     y el contenido del panel OCs no se desplazan. */
-  var tabKey = isOcs ? 'ocs' : 'galeria';
-  document.querySelectorAll('.gal-sidebar-section').forEach(function(sec) {
-    sec.style.display = (sec.dataset.forTab === tabKey) ? '' : 'none';
-  });
-  /* gal-grid y gal-grid-empty se TOGGLEAN mutuamente según haya o no
-     archivos — renderGrid() es quien decide cuál mostrar. Si limpiamos
-     el inline display de AMBOS al volver de OCs, los dos se vuelven
-     visibles (cada uno con su display CSS por defecto) → comparten
-     flex space y los thumbs salen rectangulares.
-     Por eso: al OCULTAR (isOcs=true) ponemos display:none en ambos;
-     al MOSTRAR (isOcs=false) reseteamos solo gal-toolbar y llamamos
-     a renderGrid() para que reaplique la visibilidad correcta. */
-  var toolbar = document.getElementById('gal-toolbar');
-  var grid    = document.getElementById('gal-grid');
-  var empty   = document.getElementById('gal-grid-empty');
-  if (isOcs) {
-    if (toolbar) toolbar.style.display = 'none';
-    if (grid)    grid.style.display    = 'none';
-    if (empty)   empty.style.display   = 'none';
-  } else {
-    if (toolbar) toolbar.style.display = '';
-    /* Reseteamos display de gal-grid ANTES de llamar a renderGrid:
-       renderGrid solo modifica innerHTML y gal-grid-empty.style.display,
-       NUNCA toca gal-grid.style.display. Si lo dejamos en 'none' (que
-       se queda del switch a OCs), los items se renderizan en un grid
-       oculto → galería en blanco. Reseteándolo aquí queda con el
-       display:grid que define el CSS. */
-    if (grid)  grid.style.display  = '';
-    if (empty) empty.style.display = 'none';
-    if (typeof renderGrid === 'function') renderGrid();
-  }
-  var panel=document.getElementById('ocs-panel');
-  if (panel) {
-    panel.classList.toggle('is-active', isOcs);
-    panel.style.display = isOcs ? 'flex' : 'none';
-  }
-  if (isOcs && !_ocs.length && !_categorias.length) loadAll();
-});
+/* ═══ PESTAÑAS ═══
+   El cambio de pestaña lo hace assets/js/galeria-explorar.js
+   (galMostrarPestana); al entrar en OCs llama a esto. */
+window.__ocsMostrar = function() {
+  if (!_ocs.length && !_categorias.length) loadAll();
+};
+/* Desde la ventana de una obra de Explorar: la ficha de su OC. */
+window.__ocsAbrirFicha = function(id) {
+  (_allUsers.length ? Promise.resolve() : loadAll()).then(function(){ openFicha(id); });
+};
 
 /* ═══ CARGA ═══ */
 async function loadAll() {
@@ -3065,6 +3028,8 @@ document.addEventListener('keydown',function(e){
 })();
 </script>
 
-
+<script src="../assets/js/melon-marcos.js?v=<?php echo filemtime(dirname(__DIR__) . '/assets/js/melon-marcos.js'); ?>"></script>
+<script src="../assets/js/melon-premios.js?v=<?php echo filemtime(dirname(__DIR__) . '/assets/js/melon-premios.js'); ?>"></script>
+<script src="../assets/js/galeria-explorar.js?v=<?php echo filemtime(dirname(__DIR__) . '/assets/js/galeria-explorar.js'); ?>"></script>
 </body>
 </html>

@@ -165,6 +165,7 @@ if ($_perfilStandalone) {
     <link rel="stylesheet" href="assets/css/perfil.css?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/css/perfil.css'); ?>">
     <link rel="stylesheet" href="assets/css/themes.css">
     <link rel="stylesheet" href="assets/css/marcos.css?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/css/marcos.css'); ?>">
+    <link rel="stylesheet" href="assets/css/premios.css?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/css/premios.css'); ?>">
     <?php if ($activeThemeCss): ?>
     <?php /* $activeThemeCss ya es root-relative (themeCssRelPath
               devuelve "assets/themes/..."). Con <base href="../"> se
@@ -1007,6 +1008,8 @@ if ($_perfilStandalone) {
 window.__GOOGLE_CLIENT_ID = <?php echo json_encode(defined('GOOGLE_CLIENT_ID') ? GOOGLE_CLIENT_ID : ''); ?>;
 </script>
 <script src="assets/js/melon-marcos.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/melon-marcos.js'); ?>"></script>
+<?php /* Premios de reseñas y aviso de premio en la campana (Galería). */ ?>
+<script src="assets/js/melon-premios.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/melon-premios.js'); ?>"></script>
 <?php /* En la app de escritorio, el "Conectar Google Drive" de las capturas va por el navegador del sistema. */ ?>
 <script src="assets/js/gdrive-desktop.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/gdrive-desktop.js'); ?>"></script>
 <script src="assets/js/perfil-v2.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/perfil-v2.js'); ?>"></script>
@@ -3068,6 +3071,16 @@ var PROFILE_USERS = <?php
                 msg.innerHTML = '<strong>' + escHtml(u.label) + '</strong> ha reseñado '
                     + (noun ? noun + ' ' : '')
                     + '<em>"' + escHtml(itemT) + '"</em>';
+            } else if (n.type === 'premio') {
+                /* Premio de la Galería o de una reseña (assets/galeria/api.php
+                   ?action=premiar): el que lo da paga 100 puntos y los recibe
+                   quien lo tiene. */
+                var premNom = (window.MelonPremios && n.tipo) ? MelonPremios.nombre(n.tipo) : (n.tipo || 'un premio');
+                var premIco = (window.MelonPremios && n.tipo) ? MelonPremios.svg(n.tipo) : '';
+                msg.innerHTML = premIco.replace('class="mp-svg"', 'class="mp-svg" style="display:inline-block;vertical-align:-4px;margin-right:3px"')
+                    + '<strong>' + escHtml(u.label) + '</strong> te ha dado «' + escHtml(premNom) + '» en tu '
+                    + (n.objetivo === 'resena' ? 'reseña de' : 'obra') + ' <em>«' + escHtml(n.titulo || n.itemTitle || '') + '»</em>: +'
+                    + (n.puntos || 100) + ' puntos';
             } else {
                 msg.textContent = u.label;
             }
@@ -3099,6 +3112,22 @@ var PROFILE_USERS = <?php
             (function(uk, notif) {
                 row.addEventListener('click', function() {
                     closeNotifsWindow();
+                    /* Premio: a la obra en la Galería, o a MI reseña premiada
+                       (la reseña es mía, no de quien da el premio). */
+                    if (notif.type === 'premio') {
+                        var topW = window.top || window;
+                        if (notif.objetivo === 'obra' && notif.obraId) {
+                            if (typeof topW.melonOpenGaleria === 'function') topW.melonOpenGaleria(notif.obraId);
+                            return;
+                        }
+                        if (notif.objetivo === 'resena' && notif.category && notif.itemTitle) {
+                            var miKey = <?php echo json_encode($desktopUserKey); ?>;
+                            var ropts = { reviewCategory: notif.category, reviewTitle: notif.itemTitle, reviewMtype: notif.mtype || '' };
+                            if (typeof window.openProfileAtUser === 'function') window.openProfileAtUser(miKey, ropts);
+                            else viewOtherUser(miKey, ropts);
+                            return;
+                        }
+                    }
                     /* Si es notif de reseña, deep-link a la reseña
                        concreta del visitado (categoría + título del
                        item). El perfil destino abre la ventana de
@@ -4799,6 +4828,38 @@ var PROFILE_USERS = <?php
             t.className = 'melon-detail-time';
             t.textContent = rev.reviewedAt ? relTime(rev.reviewedAt) : '';
             body.appendChild(t);
+            /* Premios de la reseña (assets/js/melon-premios.js): los que
+               tiene y, si no es mía, el botón para dar uno (100 puntos que
+               se lleva quien la escribió). */
+            if (window.MelonPremios && rev.itemId) {
+                var prem = document.createElement('div');
+                prem.className = 'melon-detail-premios';
+                var pintarPrem = function() {
+                    prem.innerHTML = MelonPremios.fila(rev.premios || {});
+                    if (rev.user && rev.user !== <?php echo json_encode($desktopUserKey); ?>) {
+                        var pb = document.createElement('button');
+                        pb.className = 'button';
+                        pb.textContent = '🏆 Dar premio';
+                        pb.addEventListener('click', function(e) {
+                            e.stopPropagation();
+                            MelonPremios.abrir({
+                                objetivo: 'resena', id: rev.itemId, para: rev.user, paraLabel: rev.userLabel,
+                                titulo: item.title, subtitulo: 'Reseña de ' + rev.userLabel, mini: item.image,
+                                mios: rev.misPremios || [],
+                                onDado: function(tipo) {
+                                    rev.premios = rev.premios || {};
+                                    rev.premios[tipo] = (rev.premios[tipo] || 0) + 1;
+                                    rev.misPremios = (rev.misPremios || []).concat([tipo]);
+                                    pintarPrem();
+                                }
+                            });
+                        });
+                        prem.appendChild(pb);
+                    }
+                };
+                pintarPrem();
+                body.appendChild(prem);
+            }
             row.appendChild(body);
             list.appendChild(row);
         });

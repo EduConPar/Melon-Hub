@@ -2898,7 +2898,7 @@ case 'melon-reviews': {
                    i.spotify_album_id AS spotifyAlbumId,
                    r.stars AS stars, r.comment AS comment, i.runtime AS runtime,
                    UNIX_TIMESTAMP(COALESCE(r.reviewed_at, i.created_at)) AS reviewedAt,
-                   u.user_key AS userKey, u.label AS userLabel
+                   u.user_key AS userKey, u.label AS userLabel, r.user_id AS reviewerId
             FROM list_item_reviews r
             JOIN list_items i ON r.item_id = i.id
             JOIN usuarios u ON r.user_id = u.id
@@ -2946,8 +2946,30 @@ case 'melon-reviews': {
             'stars'      => $stars,
             'comment'    => (string)($r['comment'] ?? ''),
             'reviewedAt' => $rAt,
+            /* Premios de la reseña (reseña = item + autor): itemId + user
+               bastan para darle uno (assets/galeria/api.php premiar). */
+            'itemId'     => (int)$r['itemId'],
+            '_clave'     => (int)$r['itemId'] . ':' . (int)$r['reviewerId'],
         ];
     }
+
+    /* Premios de todas las reseñas de la lista, en dos consultas
+       (assets/galeria/premios.php). */
+    require_once dirname(__DIR__) . '/galeria/premios.php';
+    premios_esquema($pdo);
+    $claves = [];
+    foreach ($groups as $g) foreach ($g['reviews'] as $rv) $claves[] = $rv['_clave'];
+    $premiosRes = premios_resumen($pdo, 'resena', $claves);
+    $misPremios = premios_mios($pdo, (int)pf_uid($pdo, $userKey), 'resena', $claves);
+    foreach ($groups as &$g) {
+        foreach ($g['reviews'] as &$rv) {
+            $rv['premios']    = (object)($premiosRes[$rv['_clave']] ?? []);
+            $rv['misPremios'] = $misPremios[$rv['_clave']] ?? [];
+            unset($rv['_clave']);
+        }
+        unset($rv);
+    }
+    unset($g);
 
     /* Series: nº de capítulos + nº de temporadas + duración total
        (compartidos) por título. */

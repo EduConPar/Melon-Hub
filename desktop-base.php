@@ -387,6 +387,8 @@ $_isTablet = isTabletDevice();
          marcos.css solo está en su cabecera standalone. Sin esto el marco
          (data-marco, de melon-marcos.js) no se dibuja en el escritorio. -->
     <link rel="stylesheet" href="assets/css/marcos.css?v=<?php echo @filemtime(__DIR__ . '/assets/css/marcos.css'); ?>">
+    <!-- Ventana "Dar premio" (melon-premios.js, cargado por perfil.php): premios de reseñas. -->
+    <link rel="stylesheet" href="assets/css/premios.css?v=<?php echo @filemtime(__DIR__ . '/assets/css/premios.css'); ?>">
     <?php if ($_isTablet): ?>
     <!-- Overrides para tablets (taskbar, ventanas, hit-targets). Va DESPUÉS
          de themes.css para que sus reglas ganen sin !important. -->
@@ -2864,14 +2866,26 @@ window.notifSystem = (function() {
     var galIframe = document.getElementById('galeria-iframe');
     var galLoaded = false;
 
-    document.getElementById('galeria-icon').addEventListener('dblclick', function() {
-        if (!galLoaded) { galIframe.src = appSrc('apps/galeria.php'); galLoaded = true; }
+    /* obraId (opcional): abre esa obra de Explorar. Si la galería aún no
+       está cargada va en la URL (?obra=); si ya lo está, por postMessage
+       (galeria-explorar.js) para no recargarla. Lo usan el aviso del haro
+       y la campana del perfil cuando llega un premio. */
+    function openGaleria(obraId) {
+        if (!galLoaded) {
+            galIframe.src = appSrc('apps/galeria.php' + (obraId ? '?obra=' + encodeURIComponent(obraId) : ''));
+            galLoaded = true;
+        } else if (obraId && galIframe.contentWindow) {
+            galIframe.contentWindow.postMessage({ type: 'galeria-open-obra', id: obraId }, '*');
+        }
         if (taskbarManager.isRegistered('galeria-window')) {
             taskbarManager.restore('galeria-window');
         } else {
             taskbarManager.register('galeria-window', 'Galería', '<img src="assets/img/appIcons/galeriaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;">', 'flex');
         }
-    });
+    }
+    window.melonOpenGaleria = openGaleria;
+
+    document.getElementById('galeria-icon').addEventListener('dblclick', function() { openGaleria(); });
 
     document.getElementById('galeria-close').addEventListener('click', function() {
         taskbarManager.unregister('galeria-window');
@@ -3025,6 +3039,38 @@ window.notifSystem = (function() {
     }
     setTimeout(pollGifts, 6000);
     window.melonTimbre.on('regalo', pollGifts, 60000);
+
+    /* Premios recibidos (Galería o reseñas, assets/galeria/api.php): aviso
+       del haro por cada uno sin avisar. El timbre 'premio' lo toca quien
+       lo da; si no responde, cada 2 minutos. "Abrir" lleva a la obra. */
+    function pollPremios() {
+        if (!window.notifSystem) return;
+        fetch('assets/galeria/api.php?action=premio-avisos', { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                ((d && d.avisos) || []).forEach(function(a) {
+                    var ico = (window.MelonPremios && window.MelonPremios.svg(a.tipo)) || '🏆';
+                    var opts = {
+                        id:          'premio-' + a.id,
+                        type:        a.obraId ? 'action' : 'info',
+                        title:       ico.replace('class="mp-svg"', 'class="mp-svg" style="display:inline-block;width:14px;height:14px;vertical-align:-3px;margin-right:4px"') + 'Premio',
+                        message:     '¡' + a.de.label + ' te ha dado «' + a.nombre + '» en tu ' + (a.objetivo === 'obra' ? 'obra' : 'reseña de') + ' «' + a.titulo + '»! +' + a.puntos + ' puntos',
+                        senderImage: (a.de.img || '').replace(/^\.\.\//, ''),
+                        senderKey:   a.de.key,
+                        sentAt:      a.ts
+                    };
+                    if (a.obraId) {
+                        opts.rejectLabel = 'Cerrar';
+                        opts.acceptLabel = 'Abrir';
+                        opts.onAccept = function() { window.melonOpenGaleria(a.obraId); };
+                    }
+                    window.notifSystem.show(opts);
+                });
+            })
+            .catch(function() {});
+    }
+    setTimeout(pollPremios, 6500);
+    window.melonTimbre.on('premio', pollPremios, 120000);
 
     /* Racha encendida sola (assets/profile/racha.php, racha_auto): al
        escuchar, reseñar, jugar o escribir, el servidor la enciende y toca

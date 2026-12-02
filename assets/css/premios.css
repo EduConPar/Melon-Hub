@@ -1,0 +1,56 @@
+/* ──────────────────────────────────────────────
+   PREMIOS (assets/js/melon-premios.js): fila de premios recibidos y
+   ventana "Dar premio". Todo con los colores del tema.
+   ────────────────────────────────────────────── */
+.mp-svg { width: 16px; height: 16px; flex-shrink: 0; display: block; }
+.mp-fila { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mp-p { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; color: var(--text); }
+.mp-pts { width: 13px; height: 12px; image-rendering: pixelated; vertical-align: -2px; }
+
+/* Bisel Win98 con las variables del tema. */
+.mp-raised { box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1), inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2); }
+.mp-sunken { box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2), inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1); }
+
+.window.mp-dlg {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 5000; width: 560px; max-width: calc(100vw - 20px); max-height: calc(100vh - 20px);
+    flex-direction: column;
+}
+.mp-dlg .window-body { padding: 12px; overflow-y: auto; font-size: 11px; color: var(--text); }
+.mp-prev {
+    display: flex; gap: 10px; align-items: center; padding: 8px; background: var(--input-bg);
+    box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2), inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1);
+}
+.mp-prev-img { width: 64px; height: 64px; flex-shrink: 0; background: var(--inset-bg); }
+.mp-prev-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mp-prev-txt { min-width: 0; color: var(--text); }
+.mp-prev-txt b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-prev-txt span { color: var(--text-muted); }
+.mp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.mp-opt {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px;
+    background: var(--btn-bg); color: var(--btn-text, var(--text)); text-align: center; line-height: 1.15; cursor: pointer;
+    box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1), inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2);
+}
+.mp-opt .mp-svg { width: 40px; height: 40px; }
+.mp-opt b { font-size: 11px; }
+.mp-cost { display: flex; align-items: center; gap: 2px; font-size: 11px; color: var(--text-muted); }
+.mp-opt.mp-sel {
+    background: var(--accent); color: var(--accent-text);
+    outline: 2px dashed var(--accent-text); outline-offset: -6px;
+    box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-1), inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-2);
+}
+.mp-opt.mp-sel .mp-cost { color: var(--accent-text); }
+.mp-opt.mp-dado { opacity: .45; cursor: default; }
+.mp-lbl { display: block; margin: 12px 0 4px; font-weight: bold; color: var(--text); }
+.mp-lbl small { font-weight: normal; color: var(--text-muted); }
+.mp-dlg .mp-msg { width: 100%; box-sizing: border-box; resize: vertical; min-height: 46px; font-family: inherit; font-size: 11px; background: var(--input-bg); color: var(--input-text, var(--text)); }
+.mp-wallet {
+    display: flex; align-items: center; gap: 6px; margin-top: 12px; padding: 6px 8px; background: var(--input-bg); color: var(--text);
+    box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2), inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1);
+}
+.mp-wallet .mp-pts { width: 18px; height: 17px; }
+.mp-status { min-height: 14px; margin: 8px 0 0; color: var(--text-muted); }
+.mp-status.mp-err { color: var(--error-text, #c00); }
+.mp-footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.mp-footer .mp-svg { display: inline-block; vertical-align: -4px; margin-right: 4px; }
