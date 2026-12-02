@@ -2490,7 +2490,7 @@ function buildSlides(data) {
                     </div>
                     <div class="wc-footer">
                         <span><span class="wc-logo">♪</span> MELON HUB / WRAPPED ${YEAR}</span>
-                        <span class="wc-footer-right">www.melonhub.com</span>
+                        <span class="wc-footer-right">www.melonhub.es</span>
                     </div>
                 </div>
             </div>
@@ -3265,8 +3265,8 @@ async function renderCardManually(card) {
     ctx.fillStyle = fgrad;
     ctx.fillRect(bodyX, y, bodyW, footerH);
     drawText(data.footerL || '♪ MELON HUB / WRAPPED 2026', bodyX + 5, y + 6, { color: COLORS.titlebarText, size: 9, weight: 'bold' });
-    const rightW = ctx.measureText(data.footerR || 'www.melonhub.com').width;
-    drawText(data.footerR || 'www.melonhub.com', bodyX + bodyW - rightW - 5, y + 6, { color: COLORS.titlebarText, size: 9, weight: 'bold' });
+    const rightW = ctx.measureText(data.footerR || 'www.melonhub.es').width;
+    drawText(data.footerR || 'www.melonhub.es', bodyX + bodyW - rightW - 5, y + 6, { color: COLORS.titlebarText, size: 9, weight: 'bold' });
 
     /* === 12. Filtro LCD (scanlines + vignette) — replica
        body::before/::after del tema. Sólo si el usuario lo tiene
