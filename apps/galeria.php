@@ -172,16 +172,8 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
                 </select></span>
                 <button class="button gx-ic" id="gx-recargar" title="Recargar">↻</button>
             </div>
-            <!-- Perfil de artista (galeria-explorar.js, abrirArtista): ocupa el
-                 sitio de la barra de modos; la cabecera va encima del muro. -->
-            <div id="gx-art-bar" style="display:none;">
-                <button class="button" id="gx-art-volver">‹ Volver</button>
-                <span class="gx-muted">Explorar ›</span><b id="gx-art-nombre"></b>
-                <span class="gx-flex"></span>
-                <button class="button gx-acc" id="gx-art-publicar" style="display:none;">📤 Publicar obra</button>
-                <button class="button gx-ic" id="gx-art-recargar" title="Recargar">↻</button>
-            </div>
-            <div id="gx-grid-wrap"><div id="gx-art" style="display:none;"></div><div id="gx-grid"></div></div>
+            <div id="gx-filtro" style="display:none;"></div>
+            <div id="gx-grid-wrap"><div id="gx-grid"></div></div>
             <div id="gx-status">
                 <div id="gx-st-total"></div>
                 <div><img src="../assets/img/appIcons/puntosAutismo.png" alt="" class="gx-ic13"><span id="gx-st-puntos"></span></div>

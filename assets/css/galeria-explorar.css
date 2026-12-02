@@ -127,43 +127,7 @@ button.button.gx-acc:disabled { opacity: .55; }
 .gx-sel-w { display: block; }
 .gx-sel-w select, .gx-sel-w select:focus, .gx-sel-w select:hover { width: 100%; min-width: 0; }
 
-/* ─── Perfil de artista (sustituye al muro) ─── */
-#gx-art-bar { display: flex; align-items: center; gap: 6px; padding: 2px; font-size: 11px; color: var(--text); }
-#gx-art-bar b { font-size: 12px; }
-#gx-art { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 0; color: var(--text); font-size: 11px; }
-.gx-art-head {
-    display: flex; gap: 16px; align-items: center; padding: 12px 14px; background: var(--win-bg);
-    box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1),
-                inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2);
-}
-.gx-art-info { min-width: 0; flex: 1; }
-.gx-art-nm { font-weight: bold; font-size: 20px; line-height: 1.1; }
-.gx-art-meta { color: var(--text-muted); margin-top: 4px; }
-.gx-art-oro { display: block; color: var(--gold, #b8860b); font-weight: bold; margin-top: 4px; }
-.gx-art-frase { margin: 6px 0 0; max-width: 520px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
-.gx-art-side { align-self: flex-start; }
-#gx-art-perfil { display: flex; align-items: center; justify-content: center; min-width: 160px; }
-.gx-art-row { display: flex; gap: 6px; }
-.gx-art-row .gx-box { background: var(--win-bg); padding: 8px 10px; }
-.gx-art-prem { flex: 1; min-width: 0; }
-.gx-art-prem .gx-prem-p { background: var(--btn-bg); }
-.gx-art-best { width: 300px; flex-shrink: 0; }
-.gx-art-bx { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-.gx-art-bx:hover b { text-decoration: underline; }
-.gx-art-bx > div { min-width: 0; }
-.gx-art-bx b, .gx-art-bx .gx-muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gx-art-bx .mp-fila { margin-top: 4px; }
-.gx-art-th { width: 62px; height: 62px; flex-shrink: 0; background: var(--inset-bg); overflow: hidden; }
-.gx-art-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.gx-art-filtros { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
-.gx-art-seg { display: flex; margin-right: 6px; }
-.gx-art-seg .button { min-width: 84px; }
-.gx-art-chips { display: flex; gap: 4px; flex-wrap: wrap; }
-#gx-art .gx-sel select { min-width: 130px; }
-.gx-vis { position: absolute; left: 6px; top: 6px; padding: 1px 5px; font-size: 9px; background: var(--accent); color: var(--accent-text); }
-.gx-by[data-autor], .gx-autor-link { cursor: pointer; }
-.gx-by[data-autor]:hover > span:last-child, b.gx-autor-link:hover { text-decoration: underline; }
-#gx-art .gx-art-seg .button.gx-press { background-color: var(--button-blue, var(--btn-bg)) !important; }
+#gx-filtro { display: flex; align-items: center; gap: 8px; padding: 2px 4px; font-size: 11px; color: var(--text); }
 
 /* ─── Muro (mosaico con columnas CSS) ─── */
 #gx-grid-wrap { flex: 1; min-height: 0; overflow-y: auto; background: var(--input-bg); padding: 2px; }
@@ -344,3 +308,7 @@ button.button.gx-acc:disabled { opacity: .55; }
     background: var(--accent) !important; color: var(--accent-text) !important;
     text-shadow: 0 0 var(--accent-text);
 }
+
+/* Usuarios que abren su perfil al pulsarlos (galeria-explorar.js, verPerfil). */
+#gx-panel [data-perfil], #gx-obra [data-perfil], #gal-sidebar .gx-top { cursor: pointer; }
+.gx-by[data-perfil]:hover > span:last-child, #gx-obra b[data-perfil]:hover { text-decoration: underline; }

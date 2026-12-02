@@ -597,6 +597,17 @@
                     m.value.toLocaleString('es') + ' ' + esc(m.unit) + '<br>' + esc(nextTxt) +
                     '<div class="pf2-bar"><i style="width:' + m.progress + '%"></i></div>' + fecha + '</div></div>';
             }).join('') + '</div></div>';
+        /* Premios recibidos (Galería y reseñas): como las medallas, solo los
+           que tiene, y sin ninguno no sale la sección (como en Steam). Los
+           dibujos son los de melon-premios.js. */
+        var premios = (window.MelonPremios && S.v2.stats && S.v2.stats.premios) || [];
+        if (premios.length) {
+            html += '<div class="pf2-panel"><div class="profile-sidebar-heading pf2-panel-head">Premios recibidos</div><div class="pf2-panel-body pf2-medals pf2-premios">' +
+                premios.map(function (p) {
+                    return '<div class="pf2-medal pf2-premio">' + window.MelonPremios.svg(p.key) + '<span class="pf2-premio-n">' + p.n.toLocaleString('es') + '</span>' +
+                        '<div class="pf2-mtip"><b>' + esc(p.name) + '</b><br>' + (p.n === 1 ? 'Recibido 1 vez' : 'Recibido ' + p.n.toLocaleString('es') + ' veces') + '</div></div>';
+                }).join('') + '</div></div>';
+        }
         /* Amigos como en Steam: los 6 de más nivel (el servidor ya los manda
            ordenados), con su estado y su nivel. El título lleva a MI
            sección de amigos (bridge().openAmigos). Las solicitudes avisan
@@ -606,6 +617,7 @@
             '<div class="pf2-panel-body" id="pf2-friends-box"></div></div>';
         html += '<div class="pf2-panel"><div class="profile-sidebar-heading pf2-panel-head">Actividad</div><div class="pf2-panel-body pf2-counts">' +
             '<div>Reseñas <b>' + (c.reviews || 0) + '</b></div><div>Capturas <b>' + (c.shots || 0) + '</b></div>' +
+            '<div>Premios recibidos <b>' + (c.premios || 0).toLocaleString('es') + '</b></div>' +
             '<div>Horas escuchadas <b>' + (c.hours || 0).toLocaleString('es') + '</b></div><div>En Melon Hub <b>' + (c.days || 0) + ' días</b></div></div></div>';
         box.innerHTML = html;
         pintaAmigos();

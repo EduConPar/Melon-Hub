@@ -477,6 +477,18 @@ function pf2_stats(PDO $pdo, int $uid): array {
                      'desc' => 'Ayudó a probar Melon Hub', 'sprite' => PF2_TESTER_SPRITE,
                      'date' => $fechas['tester'] ? substr($fechas['tester'], 0, 10) : null]);
     }
+    /* Premios recibidos (Galería y reseñas, assets/galeria/premios.php):
+       como las medallas, solo los que tiene, en el orden de los tipos. Si
+       la tabla aún no existe (nadie ha abierto la Galería), ninguno. */
+    $premios = [];
+    try {
+        require_once dirname(__DIR__) . '/galeria/premios.php';
+        $porTipo = [];
+        $st = $pdo->prepare('SELECT tipo, COUNT(*) n FROM melon_premios WHERE para_id = ? GROUP BY tipo');
+        $st->execute([$uid]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $porTipo[$r['tipo']] = (int)$r['n'];
+        foreach (PREMIOS as $k => $nombre) if (!empty($porTipo[$k])) $premios[] = ['key' => $k, 'name' => $nombre, 'n' => $porTipo[$k]];
+    } catch (Throwable $e) {}
     [$level, $into] = pf2_nivel($xp);
     return [
         'level'   => $level,
@@ -489,7 +501,9 @@ function pf2_stats(PDO $pdo, int $uid): array {
             'shots'   => (int)pf2_one($pdo, "SELECT COUNT(*) FROM profile_screenshots WHERE user_id = ?", [$uid]),
             'hours'   => $vals['listen'],
             'days'    => $vals['days'],
+            'premios' => array_sum(array_column($premios, 'n')),
         ],
+        'premios' => $premios,
     ];
 }
 
