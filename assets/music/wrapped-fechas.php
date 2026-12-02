@@ -19,16 +19,15 @@ if (!function_exists('melon_wrappedAhora')) {
     function melon_wrappedDisponible(): bool {
         return melon_wrappedAhora()->format('n') === '12';
     }
-    /* ¿Lanzado para TODOS? (decidido el 2/12/2026: pasa a main SOLO DEV
-       hasta que se pruebe allí; luego se pone true y sale a todos al
-       subirlo). Mientras sea false:
+    /* ¿Lanzado para TODOS? (2/12/2026: primero en main solo para dev;
+       lanzado a todos el mismo 2/12). Con false:
          · menú Inicio, aviso del haro (desktop-base.php) y "Melon Wrapped
            AAAA" de Ajustes del móvil (mobile.php) solo con
            melon_funcionesDev() (build de dev, o main con "Modo dev");
          · el cron (assets/push/cron.php) no manda el push a nadie.
-       AL LANZAR: cambiar a true (y nada más). */
+       Para volver a esconderlo: false. */
     function melon_wrappedParaTodos(): bool {
-        return false;
+        return true;
     }
     /* Año del Wrapped que se anuncia (el de este diciembre). */
     function melon_wrappedAnio(): int {
