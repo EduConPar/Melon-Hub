@@ -11,9 +11,10 @@
 .mp-raised { box-shadow: inset -1px -1px var(--bezel-dark-1), inset 1px 1px var(--bezel-light-1), inset -2px -2px var(--bezel-dark-2), inset 2px 2px var(--bezel-light-2); }
 .mp-sunken { box-shadow: inset -1px -1px var(--bezel-light-1), inset 1px 1px var(--bezel-dark-2), inset -2px -2px var(--bezel-light-2), inset 2px 2px var(--bezel-dark-1); }
 
+/* Por encima de las ventanas del perfil (la de una reseña va a 10002). */
 .window.mp-dlg {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    z-index: 5000; width: 560px; max-width: calc(100vw - 20px); max-height: calc(100vh - 20px);
+    z-index: 20000; width: 560px; max-width: calc(100vw - 20px); max-height: calc(100vh - 20px);
     flex-direction: column;
 }
 .mp-dlg .window-body { padding: 12px; overflow-y: auto; font-size: 11px; color: var(--text); }

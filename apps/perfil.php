@@ -770,6 +770,7 @@ if ($_perfilStandalone) {
         <div style="padding:16px 18px 14px;min-width:0;overflow-wrap:anywhere;word-break:break-word;">
             <div id="profile-review-view-comment"></div>
             <div id="profile-review-view-header"></div>
+            <div id="profile-review-view-premios" class="melon-detail-premios" style="display:none;"></div>
         </div>
     </div>
 </div>
@@ -1881,6 +1882,55 @@ var PROFILE_USERS = <?php
         var newClose = closeBtn.cloneNode(true);
         closeBtn.parentNode.replaceChild(newClose, closeBtn);
         newClose.addEventListener('click', function() { win.style.display = 'none'; });
+        pintarPremiosReview(review, item, win);
+    }
+
+    /* Premios de la reseña que se está viendo (assets/js/melon-premios.js):
+       los que tiene y, si no es mía, "Dar premio". La reseña es del
+       perfil abierto (viewingUser) o la mía. Se piden aparte porque las
+       listas no los traen. */
+    function pintarPremiosReview(review, item, win) {
+        var box = document.getElementById('profile-review-view-premios');
+        if (!box) return;
+        box.style.display = 'none'; box.innerHTML = '';
+        if (!window.MelonPremios || !item || !item.id) return;
+        var miKey = <?php echo json_encode($desktopUserKey); ?>;
+        var autor = (typeof viewingUser !== 'undefined' && viewingUser) || window.__PERFIL_VIEWING_KEY || miKey;
+        var autorLabel = (document.getElementById('profile-username') || {}).textContent || autor;
+        var pedido = item.id + ':' + autor;
+        box.dataset.pedido = pedido;
+        fetch('assets/galeria/api.php?action=premios-resena&id=' + encodeURIComponent(item.id) + '&para=' + encodeURIComponent(autor), { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                /* Si mientras tanto se abrió otra reseña, esta respuesta ya no vale. */
+                if (box.dataset.pedido !== pedido || !d || !d.existe) return;
+                var premios = d.premios || {}, mios = d.misPremios || [];
+                var pintar = function() {
+                    box.innerHTML = MelonPremios.fila(premios);
+                    if (!d.mia) {
+                        var pb = document.createElement('button');
+                        pb.className = 'button';
+                        pb.textContent = '🏆 Dar premio';
+                        pb.addEventListener('click', function(e) {
+                            e.stopPropagation();
+                            MelonPremios.abrir({
+                                objetivo: 'resena', id: item.id, para: autor, paraLabel: autorLabel,
+                                titulo: item.title, subtitulo: 'Reseña de ' + autorLabel, mini: item.image,
+                                mios: mios,
+                                onDado: function(tipo) {
+                                    premios[tipo] = (premios[tipo] || 0) + 1;
+                                    mios = mios.concat([tipo]);
+                                    pintar();
+                                }
+                            });
+                        });
+                        box.appendChild(pb);
+                    }
+                    box.style.display = box.children.length && (box.querySelector('.mp-p') || box.querySelector('button')) ? 'flex' : 'none';
+                };
+                pintar();
+            })
+            .catch(function() {});
     }
 
     function showReviewWindow(cat, itemIdx) {

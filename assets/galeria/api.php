@@ -12,6 +12,8 @@
    GET   ?action=resumen[&desde=<ts>]     barra lateral y de estado
    GET   ?action=obra&id=N                ventana de la obra
    GET   ?action=mis-publicadas           drive_id → obra (marca "Publicada")
+   GET   ?action=artista&key=          perfil de artista (cabecera, premios, categorías)
+   GET   ?action=premios-resena&id=&para=  premios de una reseña
    GET   ?action=premio-avisos            premios recibidos sin avisar (haro)
    POST  ?action=publicar                 multipart: imagen, mini + campos
    POST  ?action=despublicar   { id }
@@ -88,6 +90,7 @@ function gal_tarjeta(array $r, array $premios): array {
         'ts'        => (int)$r['ts'],
         'autor'     => gal_autor($r),
         'premios'   => (object)($premios[(string)$r['id']] ?? []),
+        'visibilidad' => $r['visibilidad'] ?? 'todos',
     ];
 }
 
@@ -131,7 +134,7 @@ case 'muro': {
         case 'favoritas':  $orden = 'f.creado_en DESC'; break;
         default:           $orden = 'o.id DESC';
     }
-    $sql = "SELECT o.id, o.titulo, o.categoria, o.mini, o.archivo, o.ancho, o.alto, UNIX_TIMESTAMP(o.creado_en) ts,
+    $sql = "SELECT o.id, o.titulo, o.categoria, o.mini, o.archivo, o.ancho, o.alto, o.visibilidad, UNIX_TIMESTAMP(o.creado_en) ts,
                    u.user_key, u.label
             FROM galeria_obras o JOIN usuarios u ON u.id = o.user_id $join
             WHERE " . implode(' AND ', $where) . "
@@ -168,6 +171,57 @@ case 'resumen': {
     jsonResponse(['ok' => true, 'nuevasAmigos' => $nuevas, 'favoritas' => $favs, 'obras' => (int)$tot['n'],
                   'artistas' => (int)$tot['a'], 'top' => $top, 'dadosSemana' => $dados, 'puntos' => $puntos,
                   'yo' => $userKey]);
+}
+
+/* ── Perfil de artista (sustituye al muro en Explorar) ── */
+case 'artista': {
+    $st = $pdo->prepare('SELECT id, user_key, label FROM usuarios WHERE user_key = ?');
+    $st->execute([(string)($_GET['key'] ?? '')]);
+    $u = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$u) jsonError('Ese artista no existe', 404);
+    $uid = (int)$u['id'];
+    /* Solo cuenta lo que $me puede ver (las de "solo amigos" no, si no lo son). */
+    $st = $pdo->prepare("SELECT COUNT(*) n, COALESCE(SUM(o.vistas), 0) v, UNIX_TIMESTAMP(MIN(o.creado_en)) desde
+                         FROM galeria_obras o WHERE o.user_id = ? AND $VISIBLE");
+    $st->execute([$uid]);
+    $tot = $st->fetch(PDO::FETCH_ASSOC);
+    $st = $pdo->prepare("SELECT o.categoria, COUNT(*) n FROM galeria_obras o WHERE o.user_id = ? AND $VISIBLE GROUP BY o.categoria ORDER BY n DESC");
+    $st->execute([$uid]);
+    $cats = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $cats[$r['categoria']] = (int)$r['n'];
+    /* Premios recibidos (obras y reseñas, como en la ventana de la obra) y dados. */
+    $st = $pdo->prepare('SELECT tipo, COUNT(*) n FROM melon_premios WHERE para_id = ? GROUP BY tipo');
+    $st->execute([$uid]);
+    $porTipo = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $porTipo[$r['tipo']] = (int)$r['n'];
+    $st = $pdo->prepare('SELECT COUNT(*) FROM melon_premios WHERE de_id = ?');
+    $st->execute([$uid]);
+    $dados = (int)$st->fetchColumn();
+    $st = $pdo->prepare('SELECT COUNT(*) FROM melon_premios WHERE de_id = ? AND para_id = ?');
+    $st->execute([$me, $uid]);
+    $leHeDado = (int)$st->fetchColumn();
+    /* Su obra más premiada (de las que puedo ver). */
+    $np = "(SELECT COUNT(*) FROM melon_premios p WHERE p.objetivo = 'obra' AND p.objetivo_id = o.id)";
+    $st = $pdo->prepare("SELECT o.id, o.titulo, o.categoria, o.mini, o.archivo, o.ancho, o.alto, o.visibilidad,
+                                UNIX_TIMESTAMP(o.creado_en) ts, u.user_key, u.label, $np np
+                         FROM galeria_obras o JOIN usuarios u ON u.id = o.user_id
+                         WHERE o.user_id = ? AND $VISIBLE HAVING np > 0 ORDER BY np DESC, o.id DESC LIMIT 1");
+    $st->execute([$uid]);
+    $mejor = $st->fetch(PDO::FETCH_ASSOC);
+    if ($mejor) $mejor = gal_tarjeta($mejor, premios_resumen($pdo, 'obra', [$mejor['id']]));
+    /* Su frase del perfil de Melon Hub. */
+    $frase = '';
+    try {
+        $st = $pdo->prepare('SELECT quote FROM profile WHERE user_id = ?');
+        $st->execute([$uid]);
+        $frase = (string)$st->fetchColumn();
+    } catch (Throwable $e) {}
+    jsonResponse(['ok' => true, 'artista' => gal_autor($u) + [
+        'mio' => $uid === $me, 'frase' => $frase, 'obras' => (int)$tot['n'], 'vistas' => (int)$tot['v'],
+        'desde' => $tot['desde'] !== null ? (int)$tot['desde'] : null, 'categorias' => (object)$cats,
+        'premios' => (object)$porTipo, 'recibidos' => array_sum($porTipo), 'dados' => $dados,
+        'leHeDado' => $leHeDado, 'mejor' => $mejor ?: null,
+    ]]);
 }
 
 /* ── Una obra ─────────────────────────────────────────── */
@@ -419,6 +473,22 @@ case 'premiar': {
     $st = $pdo->prepare('SELECT autismo FROM usuarios WHERE id = ?');
     $st->execute([$me]);
     jsonResponse(['ok' => true, 'puntos' => (int)$st->fetchColumn()]);
+}
+
+/* Premios de UNA reseña (la ventana de la reseña de un perfil,
+   showReviewView en apps/perfil.php): los que tiene y los que le he dado. */
+case 'premios-resena': {
+    $id = (int)($_GET['id'] ?? 0);
+    $st = $pdo->prepare('SELECT id FROM usuarios WHERE user_key = ?');
+    $st->execute([(string)($_GET['para'] ?? '')]);
+    $para = (int)$st->fetchColumn();
+    $st = $pdo->prepare('SELECT 1 FROM list_item_reviews WHERE item_id = ? AND user_id = ? AND stars > 0');
+    $st->execute([$id, $para]);
+    if (!$para || !$st->fetchColumn()) jsonResponse(['ok' => true, 'existe' => false]);
+    $clave = "$id:$para";
+    jsonResponse(['ok' => true, 'existe' => true, 'mia' => $para === $me,
+                  'premios' => (object)(premios_resumen($pdo, 'resena', [$clave])[$clave] ?? []),
+                  'misPremios' => premios_mios($pdo, $me, 'resena', [$clave])[$clave] ?? []]);
 }
 
 /* Premios recibidos que aún no ha enseñado el haro (desktop-base.php,

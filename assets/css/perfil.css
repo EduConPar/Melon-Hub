@@ -3045,3 +3045,5 @@
 .melon-detail-premios { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .melon-detail-premios .mp-fila:empty { display: none; }
 .melon-detail-premios .button { min-height: 20px; padding: 0 8px; font-size: 10px; margin-left: auto; }
+/* La misma fila en la ventana de una reseña suelta (showReviewView). */
+#profile-review-view-premios { margin-top: 10px; padding-top: 8px; border-top: 1px dotted var(--border); }

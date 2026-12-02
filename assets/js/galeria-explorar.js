@@ -25,7 +25,9 @@
     var MODOS = { parati: 'Para ti', amigos: 'Amigos', tendencias: 'Tendencias', recientes: 'Recientes', premiadas: 'Más premiadas', favoritas: 'Mis favoritas' };
     var P = window.MelonPremios;
 
-    var S = { modo: 'parati', cat: '', q: '', premio: '', autor: null, pag: 0, obras: [], mas: false, cargando: false, resumen: null, publicadas: {} };
+    /* autor: perfil de artista abierto ({ key, label }); art: sus datos
+       (?action=artista); antes: modo y filtros del muro para "‹ Volver". */
+    var S = { modo: 'parati', cat: '', q: '', premio: '', autor: null, art: null, antes: null, pag: 0, obras: [], mas: false, cargando: false, resumen: null, publicadas: {} };
     window.galPublicadas = S.publicadas;
 
     function $(id) { return document.getElementById(id); }
@@ -101,6 +103,9 @@
     function amigosVisto() { return +(localStorage.getItem('gx-amigos-visto') || 0); }
     function pintarLateral() {
         var r = S.resumen || {};
+        /* Con un perfil de artista abierto, la barra lateral sigue
+           enseñando lo del muro (sus filtros van en la cabecera). */
+        var base = S.autor ? S.antes : S;
         $('gx-descubrir').innerHTML = Object.keys(MODOS).map(function (m) {
             var n = '';
             if (m === 'amigos' && r.nuevasAmigos) n = '<span class="gx-n">' + r.nuevasAmigos + (r.nuevasAmigos === 1 ? ' nueva' : ' nuevas') + '</span>';
@@ -108,8 +113,8 @@
             var ic = m === 'premiadas' ? '🏆 ' : m === 'favoritas' ? '⭐ ' : '';
             return '<div class="gx-it' + (S.modo === m && !S.autor ? ' on' : '') + '" data-modo="' + m + '">' + ic + MODOS[m] + n + '</div>';
         }).join('');
-        $('gx-cats').innerHTML = '<span class="gx-chip' + (S.cat === '' ? ' on' : '') + '" data-cat="">Todas</span>' +
-            CATS.map(function (c) { return '<span class="gx-chip' + (S.cat === c[0] ? ' on' : '') + '" data-cat="' + c[0] + '">' + c[1] + '</span>'; }).join('');
+        $('gx-cats').innerHTML = '<span class="gx-chip' + (base.cat === '' ? ' on' : '') + '" data-cat="">Todas</span>' +
+            CATS.map(function (c) { return '<span class="gx-chip' + (base.cat === c[0] ? ' on' : '') + '" data-cat="' + c[0] + '">' + c[1] + '</span>'; }).join('');
         var top = r.top || [];
         $('gx-top').innerHTML = top.length ? top.map(function (a, i) {
             return '<div class="gx-top" data-autor="' + esc(a.key) + '" data-label="' + esc(a.label) + '"><span class="gx-rk">' + (i + 1) + '</span>' + avatar(a, 30) +
@@ -118,6 +123,14 @@
     }
     function pintarEstado() {
         var r = S.resumen || {};
+        if (S.autor && S.art) {
+            var a = S.art;
+            $('gx-st-total').textContent = miles(a.obras) + (a.obras === 1 ? ' obra de ' : ' obras de ') + (a.mio ? 'ti' : a.label);
+            $('gx-st-puntos').textContent = 'Tus puntos: ' + miles(r.puntos);
+            $('gx-st-dados').textContent = a.mio ? (a.dados === 1 ? 'Has dado 1 premio' : 'Has dado ' + miles(a.dados) + ' premios')
+                : (a.leHeDado === 1 ? 'Le has dado 1 premio' : 'Le has dado ' + miles(a.leHeDado) + ' premios');
+            return;
+        }
         $('gx-st-total').textContent = miles(r.obras) + (r.obras === 1 ? ' obra publicada' : ' obras publicadas') + ' · ' + miles(r.artistas) + (r.artistas === 1 ? ' artista' : ' artistas');
         $('gx-st-puntos').textContent = 'Tus puntos: ' + miles(r.puntos);
         $('gx-st-dados').textContent = r.dadosSemana === 1 ? 'Has dado 1 premio esta semana' : 'Has dado ' + (r.dadosSemana | 0) + ' premios esta semana';
@@ -137,34 +150,39 @@
         if (deNuevo) $('gx-grid').innerHTML = '<div class="gal-empty gx-span">Cargando…</div>';
         var p = 'modo=' + S.modo + '&pag=' + S.pag + '&cat=' + encodeURIComponent(S.cat) + '&q=' + encodeURIComponent(S.q) +
             '&premio=' + encodeURIComponent(S.premio) + (S.autor ? '&autor=' + encodeURIComponent(S.autor.key) : '');
+        /* Al cambiar de vista (p. ej. abrir un perfil de artista) mientras
+           llega la anterior, esa respuesta ya no vale. */
+        var tok = S.tok = (S.tok || 0) + 1;
         return api('muro', p).then(function (d) {
+            if (tok !== S.tok) return;
             S.obras = S.obras.concat(d.obras);
             S.mas = d.mas;
             pintarMuro();
         }).catch(function (e) {
-            $('gx-grid').innerHTML = '<div class="gal-empty gx-span">No se pudo cargar: ' + esc(e.message) + '</div>';
-        }).then(function () { S.cargando = false; });
+            if (tok === S.tok) $('gx-grid').innerHTML = '<div class="gal-empty gx-span">No se pudo cargar: ' + esc(e.message) + '</div>';
+        }).then(function () { if (tok === S.tok) S.cargando = false; });
     }
     function tarjeta(o) {
         var tot = P.total(o.premios);
         var ratio = o.ancho && o.alto ? (o.ancho + ' / ' + o.alto) : '1';
         return '<div class="gx-card" data-id="' + o.id + '">' +
             '<div class="gx-card-img" style="aspect-ratio:' + ratio + '">' + imgObra(o.mini, 'loading="lazy"') +
-            '<span class="gx-cat">' + esc(catNombre(o.categoria)) + '</span></div>' +
+            '<span class="gx-cat">' + esc(catNombre(o.categoria)) + '</span>' +
+            (S.art && S.art.mio && o.visibilidad === 'amigos' ? '<span class="gx-vis">Solo amigos</span>' : '') + '</div>' +
             '<div class="gx-card-info"><div class="gx-t" title="' + esc(o.titulo) + '">' + esc(o.titulo) + '</div>' +
-            '<div class="gx-by">' + avatar(o.autor, 22) + '<span>' + esc(o.autor.label) + '</span></div>' +
+            /* En su perfil de artista no hace falta decir de quién es. */
+            (S.autor ? '' : '<div class="gx-by" data-autor="' + esc(o.autor.key) + '" data-label="' + esc(o.autor.label) + '" title="Ver su perfil de artista">' +
+                avatar(o.autor, 22) + '<span>' + esc(o.autor.label) + '</span></div>') +
             '<div class="gx-row">' + P.fila(o.premios) + '<span class="gx-tot">' + (tot ? tot + (tot === 1 ? ' premio' : ' premios') : '') + '</span></div>' +
             '</div></div>';
     }
     function pintarMuro() {
         var g = $('gx-grid');
-        var filtro = $('gx-filtro');
-        if (S.autor) {
-            filtro.style.display = '';
-            filtro.innerHTML = 'Obras de <b>' + esc(S.autor.label) + '</b> <button class="button" id="gx-filtro-x">✕ Quitar</button>';
-        } else filtro.style.display = 'none';
         if (!S.obras.length) {
-            var vacio = S.modo === 'favoritas' ? 'Todavía no tienes favoritas: pulsa ⭐ en una obra.'
+            var vacio = S.autor ? ((S.cat || S.premio) ? 'No hay obras con estos filtros.'
+                    : (S.art && S.art.mio) ? 'Todavía no has publicado nada. ¡Estrena tu perfil con «📤 Publicar obra»!'
+                    : 'No ha publicado nada que puedas ver.')
+                : S.modo === 'favoritas' ? 'Todavía no tienes favoritas: pulsa ⭐ en una obra.'
                 : S.modo === 'amigos' ? 'Tus amigos no han publicado nada todavía.'
                 : (S.q || S.cat || S.premio || S.autor) ? 'No hay obras con estos filtros.'
                 : 'Todavía no hay obras publicadas. ¡Sé quien estrena Explorar con «Publicar obra»!';
@@ -175,11 +193,103 @@
             (S.mas ? '<div class="gx-span gx-mas"><button class="button" id="gx-mas">Cargar más</button></div>' : '');
     }
     function elegirModo(m) {
-        S.modo = m; S.autor = null;
+        if (S.autor) salirArtista(false);
+        S.modo = m;
         if (m === 'amigos') { localStorage.setItem('gx-amigos-visto', String(Date.now())); if (S.resumen) S.resumen.nuevasAmigos = 0; }
         document.querySelectorAll('#gx-seg .button').forEach(function (b) { b.classList.toggle('gx-press', b.dataset.modo === m); });
         pintarLateral();
         cargarMuro(true);
+    }
+
+    /* ═══ Perfil de artista ═══
+       Ocupa el sitio del muro en Explorar (la barra lateral se queda):
+       cabecera, sus premios por tipo, su obra más premiada y sus obras con
+       sus propios filtros (orden, categoría, premio). "‹ Volver" deja el
+       muro como estaba. */
+    function abrirArtista(a) {
+        if (!a || !a.key) return;
+        if (!S.autor) S.antes = { modo: S.modo, cat: S.cat, q: S.q, premio: S.premio };
+        S.autor = { key: a.key, label: a.label || '' };
+        S.art = null;
+        S.modo = 'recientes'; S.cat = ''; S.q = ''; S.premio = '';
+        $('gx-toolbar').style.display = 'none';
+        $('gx-art-bar').style.display = '';
+        $('gx-art-nombre').textContent = a.label || '…';
+        $('gx-art-publicar').style.display = 'none';
+        $('gx-art').style.display = '';
+        $('gx-art').innerHTML = '<div class="gal-empty">Cargando…</div>';
+        $('gx-grid').classList.add('gx-grid-art');
+        $('gx-grid-wrap').scrollTop = 0;
+        pintarLateral();
+        cargarArtista();
+        cargarMuro(true);
+    }
+    window.galAbrirArtista = abrirArtista;
+    function salirArtista(restaurar) {
+        if (!S.autor) return;
+        var b = S.antes || { modo: 'parati', cat: '', q: '', premio: '' };
+        S.autor = null; S.art = null;
+        S.cat = b.cat; S.premio = b.premio; S.q = b.q;
+        if (restaurar) S.modo = b.modo;
+        $('gx-toolbar').style.display = '';
+        $('gx-art-bar').style.display = 'none';
+        $('gx-art').style.display = 'none';
+        $('gx-art').innerHTML = '';
+        $('gx-grid').classList.remove('gx-grid-art');
+        $('gx-premio').value = S.premio;
+        pintarLateral();
+        pintarEstado();
+    }
+    function cargarArtista() {
+        var key = S.autor.key;
+        return api('artista', 'key=' + encodeURIComponent(key)).then(function (d) {
+            if (!S.autor || S.autor.key !== key) return;
+            S.art = d.artista;
+            S.autor.label = d.artista.label;
+            $('gx-art-nombre').textContent = d.artista.label;
+            $('gx-art-publicar').style.display = d.artista.mio ? '' : 'none';
+            pintarArtista();
+            pintarEstado();
+            if (S.obras.length) pintarMuro();   /* marca "Solo amigos" en las mías */
+        }).catch(function (e) {
+            if (S.autor && S.autor.key === key) $('gx-art').innerHTML = '<div class="gal-empty">' + esc(e.message) + '</div>';
+        });
+    }
+    function pintarArtista() {
+        var a = S.art;
+        if (!a) return;
+        var meta = [];
+        if (a.desde) meta.push('Artista desde ' + new Date(a.desde * 1000).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }));
+        meta.push(miles(a.obras) + (a.obras === 1 ? ' obra' : ' obras'));
+        meta.push(miles(a.vistas) + (a.vistas === 1 ? ' vista' : ' vistas'));
+        var h = '<div class="gx-art-head">' + avatar(a, 84) +
+            '<div class="gx-art-info"><div class="gx-art-nm">' + esc(a.label) + '</div>' +
+            '<div class="gx-art-meta">' + esc(meta.join(' · ')) + '</div>' +
+            '<span class="gx-art-oro">🏆 ' + miles(a.recibidos) + (a.recibidos === 1 ? ' premio recibido' : ' premios recibidos') +
+            ' · ' + miles(a.dados) + (a.dados === 1 ? ' dado' : ' dados') + '</span>' +
+            (a.frase ? '<p class="gx-art-frase">' + esc(a.frase) + '</p>' : '') + '</div>' +
+            '<div class="gx-art-side"><button class="button default" id="gx-art-perfil"><img src="' + ROOT + 'assets/img/appIcons/profileIcon.png" alt="" class="gx-ic14">Ver perfil</button></div></div>';
+        h += '<div class="gx-art-row"><div class="gx-box gx-art-prem"><h4><span>Premios recibidos</span><span class="faint">' + miles(a.recibidos) + ' en total</span></h4><div class="gx-prem-g">' +
+            P.TIPOS.map(function (t) {
+                var n = a.premios[t[0]] || 0;
+                return '<div class="gx-prem-p' + (n ? '' : ' gx-zero') + '">' + P.svg(t[0]) + '<b>' + (n ? '×' + miles(n) : '—') + '</b>' + esc(t[1]) + '</div>';
+            }).join('') + '</div></div>';
+        var m = a.mejor;
+        h += '<div class="gx-box gx-art-best"><h4><span>🏆 ' + (a.mio ? 'Tu' : 'Su') + ' obra más premiada</span></h4>' +
+            (m ? '<div class="gx-art-bx" data-obra="' + m.id + '" title="Abrir la obra"><span class="gx-art-th">' + imgObra(m.mini) + '</span>' +
+                '<div><b>' + esc(m.titulo) + '</b><span class="gx-muted">' + esc(catNombre(m.categoria)) + ' · ' + hace(m.ts) + '</span>' + P.fila(m.premios) + '</div></div>'
+                : '<div class="faint">Todavía ninguna tiene premios.</div>') + '</div></div>';
+        var cats = a.categorias || {};
+        h += '<div class="gx-art-filtros"><span class="gx-art-seg">' +
+            '<button class="button' + (S.modo === 'recientes' ? ' gx-press' : '') + '" data-orden="recientes">Recientes</button>' +
+            '<button class="button' + (S.modo === 'premiadas' ? ' gx-press' : '') + '" data-orden="premiadas">Más premiadas</button></span>' +
+            '<span class="gx-art-chips"><span class="gx-chip' + (S.cat === '' ? ' on' : '') + '" data-art-cat="">Todas · ' + miles(a.obras) + '</span>' +
+            Object.keys(cats).map(function (k) { return '<span class="gx-chip' + (S.cat === k ? ' on' : '') + '" data-art-cat="' + esc(k) + '">' + esc(catNombre(k)) + ' · ' + miles(cats[k]) + '</span>'; }).join('') +
+            '</span><span class="gx-flex"></span><label for="gx-art-premio" class="gx-muted">Premio:</label>' +
+            '<span class="gx-sel"><select id="gx-art-premio"><option value="">Todos</option>' +
+            P.TIPOS.map(function (t) { return '<option value="' + t[0] + '"' + (S.premio === t[0] ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join('') +
+            '</select></span></div>';
+        $('gx-art').innerHTML = h;
     }
 
     /* ═══ Ventana de una obra ═══ */
@@ -228,8 +338,8 @@
         var nombres = quienes.slice(0, 3).map(function (q) { return q.label; });
         var resto = quienes.length - nombres.length;
         var h = '';
-        h += '<div class="gx-box gx-autor">' + avatar(o.autor, 54) +
-            '<div><b>' + esc(o.autor.label) + '</b><span class="muted">' + o.autor.obras + (o.autor.obras === 1 ? ' obra' : ' obras') + '</span>' +
+        h += '<div class="gx-box gx-autor"><span class="gx-autor-link" title="Ver su perfil de artista">' + avatar(o.autor, 54) + '</span>' +
+            '<div><b class="gx-autor-link" title="Ver su perfil de artista">' + esc(o.autor.label) + '</b><span class="muted">' + o.autor.obras + (o.autor.obras === 1 ? ' obra' : ' obras') + '</span>' +
             '<span class="gx-oro">🏆 ' + o.autor.premios + (o.autor.premios === 1 ? ' premio recibido' : ' premios recibidos') + '</span></div>' +
             (o.mia ? '' : '<button class="button" id="gx-ver-perfil">Ver perfil</button>') + '</div>';
         h += '<div class="gx-box"><h3 class="gx-ttl">' + esc(o.titulo) + '</h3>' +
@@ -283,6 +393,7 @@
                 cerrarObra();
                 cargarPublicadas();
                 cargarResumen();
+                if (S.autor) cargarArtista();
                 cargarMuro(true);
             }).catch(function (e) { setEstado(e.message, true); });
         };
@@ -429,7 +540,9 @@
             setEstado('¡Obra publicada!');
             if (discord) avisarDiscord(d.imagen, titulo, $('gx-pub-desc').value);
             cargarResumen();
-            elegirModo('recientes');
+            /* Desde mi perfil de artista me quedo en él; si no, a Recientes. */
+            if (S.autor && S.art && S.art.mio) { S.modo = 'recientes'; cargarArtista(); cargarMuro(true); }
+            else elegirModo('recientes');
             if (typeof renderGrid === 'function' && window.galPestanaActual() === 'galeria') renderGrid();
         }).catch(function (e) {
             st.textContent = e.message; st.classList.add('gx-err');
@@ -457,31 +570,50 @@
         $('gx-seg').addEventListener('click', function (e) { var b = e.target.closest('[data-modo]'); if (b) elegirModo(b.dataset.modo); });
         $('gx-cats').addEventListener('click', function (e) {
             var c = e.target.closest('[data-cat]'); if (!c) return;
+            salirArtista(true);
             S.cat = c.dataset.cat; pintarLateral(); cargarMuro(true);
         });
         $('gx-top').addEventListener('click', function (e) {
             var t = e.target.closest('[data-autor]'); if (!t) return;
-            S.autor = { key: t.dataset.autor, label: t.dataset.label }; S.modo = 'recientes'; pintarLateral(); cargarMuro(true);
+            abrirArtista({ key: t.dataset.autor, label: t.dataset.label });
         });
         $('gx-mi-perfil').addEventListener('click', function () {
             var yo = S.resumen && S.resumen.yo;
-            if (!yo) return;
-            S.autor = { key: yo, label: 'ti' }; S.modo = 'recientes'; pintarLateral(); cargarMuro(true);
+            if (yo) abrirArtista({ key: yo, label: '' });
         });
         var tq = null;
         $('gx-buscar').addEventListener('input', function () {
             var v = this.value;
-            clearTimeout(tq); tq = setTimeout(function () { S.q = v.trim(); cargarMuro(true); }, 300);
+            clearTimeout(tq); tq = setTimeout(function () { salirArtista(true); S.q = v.trim(); cargarMuro(true); }, 300);
         });
         $('gx-premio').addEventListener('change', function () { S.premio = this.value; cargarMuro(true); });
         $('gx-recargar').addEventListener('click', function () { cargarResumen(); cargarMuro(true); });
         $('gx-publicar').addEventListener('click', function () { abrirPublicar(null); });
         $('gx-grid').addEventListener('click', function (e) {
             if (e.target.closest('#gx-mas')) { S.pag++; cargarMuro(false); return; }
+            var by = e.target.closest('.gx-by[data-autor]');
+            if (by) { abrirArtista({ key: by.dataset.autor, label: by.dataset.label }); return; }
             var c = e.target.closest('.gx-card'); if (c) abrirObra(+c.dataset.id);
         });
-        $('gx-filtro').addEventListener('click', function (e) {
-            if (e.target.closest('#gx-filtro-x')) { S.autor = null; pintarLateral(); cargarMuro(true); }
+
+        /* Perfil de artista */
+        $('gx-art-volver').addEventListener('click', function () { salirArtista(true); cargarMuro(true); });
+        $('gx-art-recargar').addEventListener('click', function () { cargarResumen(); cargarArtista(); cargarMuro(true); });
+        $('gx-art-publicar').addEventListener('click', function () { abrirPublicar(null); });
+        $('gx-art').addEventListener('click', function (e) {
+            var t = e.target;
+            if (t.closest('#gx-art-perfil')) {
+                try { if (window.parent && window.parent.openProfileAtUser) window.parent.openProfileAtUser(S.autor.key); } catch (_) {}
+            } else if (t.closest('[data-obra]')) {
+                abrirObra(+t.closest('[data-obra]').dataset.obra);
+            } else if (t.closest('[data-orden]')) {
+                S.modo = t.closest('[data-orden]').dataset.orden; pintarArtista(); cargarMuro(true);
+            } else if (t.closest('[data-art-cat]')) {
+                S.cat = t.closest('[data-art-cat]').dataset.artCat; pintarArtista(); cargarMuro(true);
+            }
+        });
+        $('gx-art').addEventListener('change', function (e) {
+            if (e.target.id === 'gx-art-premio') { S.premio = e.target.value; cargarMuro(true); }
         });
 
         /* Ventana de la obra */
@@ -500,7 +632,7 @@
                     objetivo: 'obra', id: O.id, paraLabel: O.autor.label, titulo: O.titulo,
                     subtitulo: 'de ' + O.autor.label + ' · ' + P.total(O.premios) + ' premios', mini: ROOT + O.mini,
                     mios: O.misPremios,
-                    onDado: function () { abrirObra(O.id); cargarResumen(); cargarMuro(true); }
+                    onDado: function () { abrirObra(O.id); cargarResumen(); if (S.autor) cargarArtista(); cargarMuro(true); }
                 });
             } else if (t.closest('#gx-fav')) {
                 api('favorito', '', { id: O.id }).then(function (d) {
@@ -521,6 +653,11 @@
                 if (O.mia) items.push({ txt: 'Despublicar', peligro: true, fn: despublicar });
                 moverMenu(r.left, r.bottom + 2, items);
                 e.stopPropagation();
+            } else if (t.closest('.gx-autor-link')) {
+                var au = O.autor;
+                cerrarObra();
+                mostrarPestana('explorar');
+                abrirArtista(au);
             } else if (t.closest('#gx-ver-perfil')) {
                 var key = O.autor.key;
                 try { if (window.parent && window.parent.openProfileAtUser) window.parent.openProfileAtUser(key); } catch (_) {}
@@ -531,7 +668,8 @@
             } else if (t.closest('[data-tag]')) {
                 var tag = t.closest('[data-tag]').dataset.tag;
                 cerrarObra();
-                $('gx-buscar').value = '#' + tag; S.q = tag; S.autor = null; cargarMuro(true);
+                salirArtista(true);
+                $('gx-buscar').value = '#' + tag; S.q = tag; cargarMuro(true);
             } else if (t.closest('#gx-com-env')) {
                 enviarComentario();
             } else if (t.closest('[data-borrar]')) {
