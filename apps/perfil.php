@@ -1009,8 +1009,14 @@ if ($_perfilStandalone) {
 window.__GOOGLE_CLIENT_ID = <?php echo json_encode(defined('GOOGLE_CLIENT_ID') ? GOOGLE_CLIENT_ID : ''); ?>;
 </script>
 <script src="assets/js/melon-marcos.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/melon-marcos.js'); ?>"></script>
-<?php /* Premios de reseñas y aviso de premio en la campana (Galería). */ ?>
+<?php /* Premios de reseñas y aviso de premio en la campana (Galería).
+   SOLO DEV hasta lanzar la Galería con comunidad: sin MelonPremios no sale
+   nada de premios (reseñas, campana, perfil-v2: panel, Actividad, Obra
+   destacada). Al lanzarla, quitar la condición. */
+require_once dirname(__DIR__) . '/assets/php/modo-dev.php';
+if (melon_funcionesDev()): ?>
 <script src="assets/js/melon-premios.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/melon-premios.js'); ?>"></script>
+<?php endif; ?>
 <?php /* En la app de escritorio, el "Conectar Google Drive" de las capturas va por el navegador del sistema. */ ?>
 <script src="assets/js/gdrive-desktop.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/gdrive-desktop.js'); ?>"></script>
 <script src="assets/js/perfil-v2.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/perfil-v2.js'); ?>"></script>

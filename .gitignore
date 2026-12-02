@@ -125,3 +125,5 @@ CLAUDE.local.md
 
 # Paquete del bot de Discord (se sube a Discloud a mano): no va en la web.
 /nodejs.tar
+# Caché de lo de todos los usuarios del Wrapped (assets/music/wrapped-extras.php)
+/assets/music/cache/

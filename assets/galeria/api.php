@@ -32,6 +32,10 @@ melon_esquemaVigilar();
 $u       = requireAuth();
 $userKey = $u['key'];
 $action  = $_GET['action'] ?? '';
+/* SOLO DEV hasta lanzarla en main (como apps/galeria.php): sin funciones
+   de dev no se publica ni se dan premios. */
+require_once dirname(__DIR__) . '/php/modo-dev.php';
+if (!melon_funcionesDev($pdo, $userKey)) jsonError('Todavía no disponible', 403);
 premios_esquema($pdo);
 
 $st = $pdo->prepare('SELECT id FROM usuarios WHERE user_key = ?');

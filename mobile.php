@@ -2144,6 +2144,11 @@ if ('serviceWorker' in navigator) {
     function showMenu() {
         if (appShell.hidden) return;
         appShell.hidden = true;
+        /* El Wrapped lleva su música: oculto seguiría sonando. Se vacía
+           (replace no empuja historial). */
+        try {
+            if (/\/apps\/wrapped\.php/.test(appFrame.contentWindow.location.pathname)) appFrame.contentWindow.location.replace('about:blank');
+        } catch (_) {}
         if (launcherEl) launcherEl.style.visibility = '';
         moverBarraMusica(false);
     }
@@ -2323,7 +2328,7 @@ if ('serviceWorker' in navigator) {
     /* Apps embebidas → postMessage para volver atrás o lanzar otra. */
     window.addEventListener('message', function(ev){
         var d = ev.data || {};
-        if (d.type === 'shell:back')      goBack();
+        if (d.type === 'shell:back' || d.type === 'wrapped-close') goBack();
         /* Una mobile.php que se iba a cargar dentro del iframe (ver el
            principio de la cabecera): fuera la app y al menú. */
         else if (d.type === 'shell:menu') {
@@ -2413,7 +2418,8 @@ if ('serviceWorker' in navigator) {
     /* #abrir=<que> (avisos push de juegos y racha; assets/juegos/ajedrez.php
        ajz_push, assets/push/cron.php): partida:N / torneo:N / ajedrez /
        wordelon → Juegos; reto-aceptar:N → acepta el reto (botón Aceptar
-       del aviso de la app) y abre la partida; perfil → mi perfil (racha).
+       del aviso de la app) y abre la partida; perfil → mi perfil (racha);
+       wrapped → el Melon Wrapped.
        mOpenJuegos y mAjzAceptarReto se definen más abajo (mAjedrez): se
        espera a que la página acabe de cargar. */
     function dispatchAbrirHash(){
@@ -2425,6 +2431,8 @@ if ('serviceWorker' in navigator) {
             var r = /^reto-aceptar:(\d+)$/.exec(que);
             if (r) { if (window.mAjzAceptarReto) window.mAjzAceptarReto(+r[1]); return; }
             if (que === 'perfil') { openApp('apps/mobile/perfil-mobile.php', 'Perfil'); return; }
+            /* Aviso del Wrapped (assets/push/cron.php, diciembre). */
+            if (que === 'wrapped') { openApp('apps/wrapped.php?movil=1', 'Wrapped'); return; }
             if (/^(partida|torneo):\d+$|^ajedrez$|^wordelon$/.test(que) && window.mOpenJuegos) window.mOpenJuegos(que);
         }, document.readyState === 'complete' ? 0 : 600);
     }

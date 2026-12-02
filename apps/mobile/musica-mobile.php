@@ -51,9 +51,10 @@ require_once dirname(__DIR__, 2) . '/assets/php/beta.php';
 $esBeta = melon_esBeta(null, $userKey);
 /* Horas escuchadas (bajo "N playlists" en la cabecera), contadas como la
    medalla del perfil (pf2_stats): lo escuchado de verdad y 3 min si una
-   escucha no trae duración. null si no hay BD: sale "playlists". */
+   escucha no trae duración. null si no hay BD: sale "playlists".
+   SOLO BETA de momento (revamp de playlists): sin beta, "playlists". */
 $horasEscuchadas = null;
-try {
+if ($esBeta) try {
     $_pdoMu = melon_pdo();
     if ($_pdoMu) {
         $_st = $_pdoMu->prepare("SELECT id FROM usuarios WHERE user_key = ? OR CONCAT('user', id) = ? LIMIT 1");

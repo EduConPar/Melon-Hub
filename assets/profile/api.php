@@ -2962,12 +2962,18 @@ case 'melon-reviews': {
 
     /* Premios de todas las reseñas de la lista, en dos consultas
        (assets/galeria/premios.php). */
-    require_once dirname(__DIR__) . '/galeria/premios.php';
-    premios_esquema($pdo);
-    $claves = [];
-    foreach ($groups as $g) foreach ($g['reviews'] as $rv) $claves[] = $rv['_clave'];
-    $premiosRes = premios_resumen($pdo, 'resena', $claves);
-    $misPremios = premios_mios($pdo, (int)pf_uid($pdo, $userKey), 'resena', $claves);
+    /* SOLO DEV hasta lanzar la Galería con comunidad: fuera, sin premios
+       (y sin crear sus tablas en main). */
+    require_once dirname(__DIR__) . '/php/modo-dev.php';
+    $premiosRes = $misPremios = [];
+    if (melon_funcionesDev($pdo, $userKey)) {
+        require_once dirname(__DIR__) . '/galeria/premios.php';
+        premios_esquema($pdo);
+        $claves = [];
+        foreach ($groups as $g) foreach ($g['reviews'] as $rv) $claves[] = $rv['_clave'];
+        $premiosRes = premios_resumen($pdo, 'resena', $claves);
+        $misPremios = premios_mios($pdo, (int)pf_uid($pdo, $userKey), 'resena', $claves);
+    }
     foreach ($groups as &$g) {
         foreach ($g['reviews'] as &$rv) {
             $rv['premios']    = (object)($premiosRes[$rv['_clave']] ?? []);

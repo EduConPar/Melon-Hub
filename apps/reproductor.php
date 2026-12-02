@@ -278,8 +278,10 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
             <!-- Cabecera como la de un álbum: portada (imagen de la playlist
                  o mosaico de las 4 primeras), nombre, dueña, nº de canciones,
                  duración, colaboradores con su foto y "Reproducir". El nombre
-                 y la imagen se cambian con el lápiz del pie. -->
-            <div id="pl-head">
+                 y la imagen se cambian con el lápiz del pie.
+                 SOLO BETA de momento (revamp de playlists): sin beta sale la
+                 de antes (Nombre/Imagen arriba y ". . ." con Colaboradores). -->
+            <div id="pl-head" class="solo-beta">
                 <div id="pl-head-cover"></div>
                 <div id="pl-head-info">
                     <div id="pl-head-kind">PLAYLIST</div>
@@ -291,6 +293,14 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
                     </div>
                 </div>
             </div>
+            <div id="pl-name-row" class="sin-beta">
+                <label for="pl-name-input">Nombre</label>
+                <input type="text" id="pl-name-input" placeholder="Nombre de la playlist">
+            </div>
+            <div id="pl-image-row" class="sin-beta">
+                <label for="pl-image-input">Imagen</label>
+                <input type="url" id="pl-image-input" placeholder="URL de imagen (opcional)">
+            </div>
             <div id="pl-editor-search-row">
                 <input type="text" id="pl-editor-search-input" autocomplete="off"
                        placeholder="Filtrar canciones de esta playlist…">
@@ -298,8 +308,14 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
             <div id="pl-list"></div>
             <div id="pl-footer">
                 <button class="button" id="pl-add">+ Añadir</button>
-                <button class="button pl-icon-btn" id="pl-edit-info" title="Editar nombre e imagen"><svg class="pl-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 1.3a1 1 0 0 1 1.4 0l2 2a1 1 0 0 1 0 1.4L6 13.4 2 14l.6-4z M10.5 3.5l2 2"/></svg></button>
-                <button class="button pl-icon-btn" id="pl-collab-btn" title="Colaboradores"><svg class="pl-ico pl-ico-fill" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="4.5" r="2.5"/><path d="M1 13.5c0-2.8 2-4.5 4.5-4.5S10 10.7 10 13.5z"/><circle cx="11" cy="5" r="2"/><path d="M10.6 9.1c2.4-.2 4.4 1.4 4.4 4.4h-4c0-1.7-.2-3.1-1.2-4.2z"/></svg></button>
+                <div id="pl-more-wrap" class="sin-beta">
+                    <button class="button" id="pl-more">. . .</button>
+                    <div id="pl-more-menu" class="window">
+                        <div class="pl-menu-item" id="pl-more-collab">Colaboradores</div>
+                    </div>
+                </div>
+                <button class="button pl-icon-btn solo-beta" id="pl-edit-info" title="Editar nombre e imagen"><svg class="pl-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 1.3a1 1 0 0 1 1.4 0l2 2a1 1 0 0 1 0 1.4L6 13.4 2 14l.6-4z M10.5 3.5l2 2"/></svg></button>
+                <button class="button pl-icon-btn solo-beta" id="pl-collab-btn" title="Colaboradores"><svg class="pl-ico pl-ico-fill" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="4.5" r="2.5"/><path d="M1 13.5c0-2.8 2-4.5 4.5-4.5S10 10.7 10 13.5z"/><circle cx="11" cy="5" r="2"/><path d="M10.6 9.1c2.4-.2 4.4 1.4 4.4 4.4h-4c0-1.7-.2-3.1-1.2-4.2z"/></svg></button>
                 <span style="flex:1"></span>
                 <button class="button" id="pl-back">← Atrás</button>
                 <button class="button" id="pl-save">Guardar</button>
@@ -4949,6 +4965,13 @@ var addTrackCallback = null;
     var plHeadName   = document.getElementById('pl-head-name');
     var plHeadOwner  = document.getElementById('pl-head-owner');
     var plHeadCollab = document.getElementById('pl-head-collab');
+    /* Vista de antes (sin beta): nombre e imagen en inputs arriba. */
+    var plNameInput  = document.getElementById('pl-name-input');
+    var plImageInput = document.getElementById('pl-image-input');
+    /* SOLO BETA de momento: la vista nueva de la playlist (cabecera de
+       álbum, columnas, nº/▶, fotos de "añadida por", duración). Se mira
+       al pintar porque MELON_BETA cambia en vivo al suscribirse. */
+    function plVistaNueva() { return !!window.MELON_BETA; }
     var editList     = [];
     var allPlaylists = [];
     var editingPlIdx = -1;
@@ -4998,6 +5021,10 @@ var addTrackCallback = null;
     function showEditorView(idx) {
         var pl = allPlaylists[idx];
         editingPlIdx = idx;
+        plNameInput.value     = pl.name;
+        plNameInput.disabled  = !!pl.sharedFrom;
+        plImageInput.value    = pl.image || '';
+        plImageInput.disabled = !!pl.sharedFrom;
         editList = pl.tracks.map(function(t) {
             return { title: t.title, artist: t.artist || '', videoId: t.videoId, duration: t.duration || 0, addedBy: t.addedBy || '' };
         });
@@ -5009,6 +5036,7 @@ var addTrackCallback = null;
            no se puede cambiar el nombre ni gestionar colaboradores). */
         document.getElementById('pl-edit-info').style.display  = pl.sharedFrom ? 'none' : '';
         document.getElementById('pl-collab-btn').style.display = pl.sharedFrom ? 'none' : '';
+        if (!plVistaNueva()) plTitleText.textContent = '▶ Ver playlist';
         renderList();
     }
 
@@ -5817,6 +5845,8 @@ var addTrackCallback = null;
     function renderPlHead() {
         var pl = allPlaylists[editingPlIdx];
         if (!pl) return;
+        plNameInput.value = pl.name;
+        if (!plVistaNueva()) return;
         plTitleText.textContent = '▶ ' + pl.name;
         plHeadName.textContent = pl.name;
         plHeadName.title = pl.name;
@@ -5876,12 +5906,14 @@ var addTrackCallback = null;
     function renderList() {
         renderPlHead();
         plList.innerHTML = '';
+        var nueva = plVistaNueva();
+        plList.classList.toggle('pl-list--clasica', !nueva);
         /* Cabecera de columnas (fija al hacer scroll). */
         var cols = document.createElement('div');
         cols.className = 'pl-cols';
         cols.innerHTML = '<span class="pl-num">#</span><span class="pl-cols-thumb"></span><span class="pl-cols-t">Título</span>' +
                          '<span class="pl-item-by">Añadida por</span><span class="pl-item-dur">Duración</span><span class="pl-item-btns"></span>';
-        if (editList.length) plList.appendChild(cols);
+        if (nueva && editList.length) plList.appendChild(cols);
         var isCurrentPl = allPlaylists[editingPlIdx] && allPlaylists[editingPlIdx].id === currentPlaylistId;
         /* Filtro del buscador de la playlist: solo se ocultan filas que no
            coinciden; el índice `i` sigue siendo el real dentro de editList,
@@ -5919,8 +5951,8 @@ var addTrackCallback = null;
             var thumbImg = document.createElement('img');
             thumbImg.src = track.videoId ? 'https://img.youtube.com/vi/' + track.videoId + '/mqdefault.jpg' : '';
             thumbImg.alt = '';
-            thumbImg.width = 36;
-            thumbImg.height = 36;
+            thumbImg.width = nueva ? 36 : 44;
+            thumbImg.height = nueva ? 36 : 44;
             thumbWrap.appendChild(thumbImg);
 
             var infoDiv = document.createElement('div');
@@ -5972,6 +6004,12 @@ var addTrackCallback = null;
                         }).catch(function(){});
                 });
             })(track, albumSpan);
+            if (!nueva && track.addedBy) {
+                var addedBySpan = document.createElement('span');
+                addedBySpan.className = 'pl-item-addedby';
+                addedBySpan.textContent = track.addedBy;
+                t2.appendChild(addedBySpan);
+            }
             infoDiv.appendChild(t1);
             infoDiv.appendChild(t2);
 
@@ -5986,8 +6024,8 @@ var addTrackCallback = null;
             var btnsDiv = document.createElement('div');
             btnsDiv.className = 'pl-item-btns';
             (function(trackIndex) {
-                numCell.addEventListener('click', function(ev) {
-                    ev.stopPropagation();
+                function tocarDesdeAqui(ev) {
+                    if (ev) ev.stopPropagation();
                     var pl = allPlaylists[editingPlIdx];
                     if (!pl || !editList.length) return;
                     currentPlaylistId = pl.id;
@@ -6006,7 +6044,12 @@ var addTrackCallback = null;
                     }
                     /* Resalta la nueva sin repintar la lista. */
                     window.updatePlaylistPlayingHighlight(pl.id, trackIndex);
-                });
+                }
+                if (nueva) { numCell.addEventListener('click', tocarDesdeAqui); return; }
+                /* Vista de antes: botón ▶ delante de ✎ ✕. */
+                var playTrackBtn = makeBtn('▶', 'pl-action-btn', tocarDesdeAqui);
+                playTrackBtn.title = 'Reproducir (encola el resto de la playlist)';
+                btnsDiv.appendChild(playTrackBtn);
             })(i);
             var editBtn = makeBtn('✎', 'pl-action-btn', function() { startEdit(row, infoDiv, btnsDiv, i); });
             editBtn.title = 'Corregir título y artista';
@@ -6041,11 +6084,20 @@ var addTrackCallback = null;
 
             row.addEventListener('contextmenu', function(e) { showTrackCtxMenu(e, track); });
 
-            row.appendChild(numCell);
+            if (nueva) {
+                row.appendChild(numCell);
+            } else {
+                var handle = document.createElement('div');
+                handle.className = 'pl-drag-handle';
+                handle.textContent = '⠿';
+                row.appendChild(handle);
+            }
             row.appendChild(thumbWrap);
             row.appendChild(infoDiv);
-            row.appendChild(byCell);
-            row.appendChild(durCell);
+            if (nueva) {
+                row.appendChild(byCell);
+                row.appendChild(durCell);
+            }
             row.appendChild(btnsDiv);
             plList.appendChild(row);
         });
@@ -6622,7 +6674,15 @@ var addTrackCallback = null;
     function saveCurrentPlaylist(onSuccess) {
         if (editingPlIdx < 0) return;
         var pl = allPlaylists[editingPlIdx];
-        /* Nombre e imagen se cambian aparte (lápiz → "Editar playlist"). */
+        /* Vista nueva: nombre e imagen se cambian aparte (lápiz →
+           "Editar playlist"). Vista de antes: salen de los inputs (solo en
+           propias; en compartidas están deshabilitados y el backend la
+           ignora). */
+        if (!plVistaNueva()) {
+            var newName = plNameInput.value.trim();
+            if (newName) pl.name = newName;
+            if (!pl.sharedFrom) pl.image = plImageInput.value.trim();
+        }
         pl.tracks = editList.slice();
         var savePayload = { id: pl.id, name: pl.name, tracks: pl.tracks };
         if (!pl.sharedFrom) savePayload.image = pl.image || '';
@@ -6793,12 +6853,21 @@ var addTrackCallback = null;
     (function() {
         var impBtn     = document.getElementById('pl-import');
         var impMenu    = document.getElementById('pl-import-menu');
+        /* ". . ." con Colaboradores: la vista de antes (sin beta). */
+        var moreBtn    = document.getElementById('pl-more');
+        var moreMenu   = document.getElementById('pl-more-menu');
+
+        moreBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            moreMenu.style.display = moreMenu.style.display === 'block' ? 'none' : 'block';
+        });
 
         impBtn.addEventListener('click', function(e) {
             e.stopPropagation();
             impMenu.style.display = impMenu.style.display === 'block' ? 'none' : 'block';
         });
         document.addEventListener('click', function() {
+            moreMenu.style.display = 'none';
             impMenu.style.display = 'none';
         });
 
@@ -7287,6 +7356,7 @@ var addTrackCallback = null;
         var collabStatus   = document.getElementById('collab-status');
 
         function openCollabDialog() {
+            moreMenu.style.display = 'none';
             if (editingPlIdx < 0) return;
             var pl = allPlaylists[editingPlIdx];
             if (pl.sharedFrom) { alert('Solo el propietario puede gestionar colaboradores.'); return; }
@@ -7375,6 +7445,7 @@ var addTrackCallback = null;
         }
 
         document.getElementById('pl-collab-btn').addEventListener('click', openCollabDialog);
+        document.getElementById('pl-more-collab').addEventListener('click', openCollabDialog);
 
         document.getElementById('collab-close').addEventListener('click', function() { collabDlg.style.display = 'none'; });
         document.getElementById('collab-cancel').addEventListener('click', function() { collabDlg.style.display = 'none'; });

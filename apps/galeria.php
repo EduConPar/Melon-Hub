@@ -10,6 +10,15 @@ session_start();
 require_once dirname(__DIR__) . '/assets/config.php';
 require_once dirname(__DIR__) . '/assets/themes/theme-helpers.php';
 
+/* SOLO DEV: la Galería con comunidad (Explorar, premios) solo con
+   melon_funcionesDev (build de dev o modo dev). Fuera, la de siempre
+   (galeria-clasica.php). Al lanzarla en main, quitar esto. */
+require_once dirname(__DIR__) . '/assets/php/modo-dev.php';
+if (!empty($_SESSION['user']) && !melon_funcionesDev(null, (string)$_SESSION['user'])) {
+    require __DIR__ . '/galeria-clasica.php';
+    exit;
+}
+
 $userKey = $_SESSION['user'] ?? null;
 if (!$userKey || !isset($loginUsers[$userKey])) {
     header('Location: ../index.php');
@@ -18,7 +27,7 @@ if (!$userKey || !isset($loginUsers[$userKey])) {
 $userLabel = $loginUsers[$userKey]['label'];
 
 /* Obtener user_id numérico para el fragmento de OCs */
-$pdo_gal = new PDO(
+$pdo_gal = melon_pdo() ?: new PDO(   /* la misma conexión que el modo dev (conexión única) */
     'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4',
     DB_USER, DB_PASS,
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]

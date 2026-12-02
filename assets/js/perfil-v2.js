@@ -742,7 +742,8 @@
             '<div class="pf2-panel-body" id="pf2-friends-box"></div></div>';
         html += '<div class="pf2-panel"><div class="profile-sidebar-heading pf2-panel-head">Actividad</div><div class="pf2-panel-body pf2-counts">' +
             '<div>Reseñas <b>' + (c.reviews || 0) + '</b></div><div>Capturas <b>' + (c.shots || 0) + '</b></div>' +
-            '<div>Premios recibidos <b>' + (c.premios || 0).toLocaleString('es') + '</b></div>' +
+            /* Premios: solo con MelonPremios (solo dev hasta lanzar la Galería). */
+            (window.MelonPremios ? '<div>Premios recibidos <b>' + (c.premios || 0).toLocaleString('es') + '</b></div>' : '') +
             '<div>Horas escuchadas <b>' + (c.hours || 0).toLocaleString('es') + '</b></div><div>En Melon Hub <b>' + (c.days || 0) + ' días</b></div></div></div>';
         box.innerHTML = html;
         pintaAmigos();
@@ -1070,6 +1071,8 @@
         var freeCats = MEDIA_CATS.filter(function (c) { return mediaUsed(null).indexOf(c) < 0; });
         var items = Object.keys(TYPES).filter(function (t) {
             if (t === 'media') return freeCats.length > 0;
+            /* Los de la Galería, solo con funciones de dev (v2.dev). */
+            if (t.indexOf('gal_') === 0 && !S.v2.dev) return false;
             return used.indexOf(t) < 0 && unlocked(t);
         }).map(function (t) {
             return { label: TYPES[t].label, fn: function () {

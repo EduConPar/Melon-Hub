@@ -14,6 +14,11 @@
        la de ayer y aún no ha empezado la de hoy.
      · desde las 22:00 → racha: a quien tiene la racha viva y hoy aún no
        ha pulsado el fueguito (se apaga a medianoche).
+     · Melon Wrapped (diciembre, de 10:00 a 22:00, UNA vez por año): a
+       todos los que tienen avisos y escucharon algo este año; tocarlo
+       abre el Wrapped en el móvil (mobile.php #abrir=wrapped). Solo en
+       la Melon Hub normal: en la build de dev no sale (pedido: que salga
+       al subirlo a main).
    Cada uno sale una vez al día: la tabla push_diarios guarda qué día se
    ha mandado cada cosa (INSERT IGNORE: si dos ejecuciones se pisan, solo
    una lo manda). Si el cron se para unas horas, al volver manda lo que
@@ -33,6 +38,8 @@ require_once dirname(__DIR__, 2) . '/db.php';
 require_once dirname(__DIR__) . '/php/esquema.php';
 require_once __DIR__ . '/send-push.php';
 require_once dirname(__DIR__) . '/profile/racha.php';
+require_once dirname(__DIR__) . '/music/wrapped-fechas.php';
+require_once dirname(__DIR__) . '/dev-build.php';
 
 melon_esquema($pdo, 'push-diarios', __FILE__, function (PDO $pdo) {
     $pdo->exec("CREATE TABLE IF NOT EXISTS push_diarios (
@@ -115,6 +122,29 @@ if ($hora >= 22 && cron_toca($pdo, $hoy, 'racha')) {
             $enviados++;
         }
     } catch (Throwable $e) { error_log('[cron push] racha: ' . $e->getMessage()); }
+}
+
+/* ── Melon Wrapped (diciembre, 10:00–22:00, una vez por año) ── */
+$wAnio = melon_wrappedAnio();
+if (melon_wrappedDisponible() && $hora >= 10 && $hora < 22
+    && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD)
+    && cron_toca($pdo, $wAnio . '-12-01', 'wrapped')) {
+    try {
+        $st = $pdo->prepare("SELECT DISTINCT s.user_id FROM push_subscriptions s
+                              WHERE EXISTS (SELECT 1 FROM music_plays p
+                                            WHERE p.user_id = s.user_id AND p.played_at >= ? AND p.played_at < ?)");
+        $st->execute([$wAnio . '-01-01', ($wAnio + 1) . '-01-01']);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+            sendPushToUser($pdo, (int)$uid, [
+                'type'  => 'wrapped',
+                'title' => '🎁 Tu Melon Wrapped ' . $wAnio . ' ya está aquí',
+                'body'  => 'Repasa tu año en música: tus canciones, artistas y mucho más.',
+                'tag'   => 'wrapped-' . $wAnio,
+                'url'   => $base . 'wrapped',
+            ]);
+            $enviados++;
+        }
+    } catch (Throwable $e) { error_log('[cron push] wrapped: ' . $e->getMessage()); }
 }
 
 echo date('c') . " $host: $enviados avisos\n";

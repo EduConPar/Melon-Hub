@@ -995,7 +995,11 @@ function perfilTarjeta(it, iconHtml) {
         '<button type="button" class="button" data-buy-id="' + it.id + '" data-price="' + it.precio + '">' + (owned ? lblOwned() : lblBuy()) + '</button>' +
     '</div>';
 }
+/* Solo dev de momento (tiendaSoloDev en catalogo.php): las mejoras de
+   Obras de la Galería. */
+var TIENDA_DEV = <?= melon_funcionesDev() ? 'true' : 'false' ?>;
 function renderPerfil(view, items) {
+    if (!TIENDA_DEV) items = items.filter(function(it){ return !/^gal-obras-\d$/.test(it.slug || ''); });
     var marcos = items.filter(function(it){ return !!it.marco; });
     var enCadena = {};
     CADENAS_PERFIL.forEach(function(c){ c.slugs.forEach(function(sl){ enCadena[sl] = true; }); });
@@ -1033,7 +1037,7 @@ function renderPerfil(view, items) {
             '</div></div>';
     }).join('');
     if (anchas) {
-        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo), más obras en Obras de la Galería (de 3 a 5) y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
+        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo)' + (TIENDA_DEV ? ', más obras en Obras de la Galería (de 3 a 5)' : '') + ' y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
     }
     if (adicionales.length) {
         var iconos = { 'expositor-resena': 'bestOfTheYearIcon', 'expositor-juego-destacado': 'juegosIcon', 'expositor-playlist': 'songIcon' };

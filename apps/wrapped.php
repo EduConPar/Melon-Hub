@@ -35,6 +35,9 @@ if ($activeTheme !== '' && isset(((array)$_ut['themes'])[$activeTheme])) {
 }
 
 $isDev = !empty($_GET['dev']);
+/* ?movil=1: abierto en el shell del móvil (aviso push). Ahí no hay
+   ventana con su X: lleva una propia arriba a la derecha. */
+$esMovil = !empty($_GET['movil']);
 $year  = (int)($_GET['year'] ?? date('Y'));
 ?><!DOCTYPE html>
 <html lang="es">
@@ -902,6 +905,12 @@ $year  = (int)($_GET['year'] ?? date('Y'));
     }
     #wrapped-nav-left  { left: 0;  }
     #wrapped-nav-right { right: 0; }
+    /* La última (tarjeta + Compartir / Descargar) va POR ENCIMA de las
+       zonas: el z-index de los botones no servía porque el slide activo
+       crea su propio contexto (z-index 2) y quedaba todo debajo de las
+       zonas (50). Para volver atrás desde aquí, el clic fuera de la
+       tarjeta y los botones lo coge #wrapped-root (ver abajo). */
+    .slide.active.slide-final { z-index: 55; }
 
     /* Progress segments — barras de mini-Win98. Ahora ocupan todo el
        ancho porque el botón close se ha movido al header de la window
@@ -1306,6 +1315,23 @@ $year  = (int)($_GET['year'] ?? date('Y'));
     }
 
     /* Now playing — arriba-izquierda, debajo del progress bar. */
+    /* X del móvil (en el PC la pone la ventana). */
+    #wrapped-cerrar {
+        position: fixed;
+        top: 28px; right: 12px;
+        z-index: 103;
+        width: 28px; height: 26px;
+        min-width: 0; padding: 0;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--btn-bg, silver);
+        border: 0;
+        box-shadow:
+            inset -1px -1px var(--bezel-dark-1, #0a0a0a),
+            inset  1px  1px var(--bezel-light-1, #fff),
+            inset -2px -2px var(--bezel-dark-2, grey),
+            inset  2px  2px var(--bezel-light-2, #dfdfdf);
+    }
+    #wrapped-cerrar svg { width: 10px; height: 10px; stroke: var(--btn-text, #000); stroke-width: 2; }
     #wrapped-now-playing {
         position: fixed;
         top: 28px; left: 12px;
@@ -1477,6 +1503,9 @@ $year  = (int)($_GET['year'] ?? date('Y'));
 </div>
 
 <div id="wrapped-root"></div>
+<?php if ($esMovil): ?>
+<button type="button" id="wrapped-cerrar" aria-label="Cerrar"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1l-8 8"/></svg></button>
+<?php endif; ?>
 
 <!-- YT player oculto (1×1 px). Reproduce las top songs del usuario en
      loop como banda sonora del wrapped. -->
@@ -1489,6 +1518,7 @@ $year  = (int)($_GET['year'] ?? date('Y'));
 <script>
 const IS_DEV = <?= $isDev ? 'true' : 'false' ?>;
 const YEAR   = <?= (int)$year ?>;
+const SEED_KEY = <?= json_encode($userKey . ':' . $year) ?>;
 
 /* Cargar stats y construir slides. */
 fetch('../assets/music/wrapped-api.php?action=stats&year=' + YEAR + (IS_DEV ? '&all=1' : ''))
@@ -1503,10 +1533,30 @@ function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-/** Shuffle Fisher-Yates in-place. Devuelve el mismo array shuffled. */
+/* Azar FIJO por usuario y año: antes cada vez que se abría el Wrapped
+   sonaban otras canciones (Math.random en las elecciones) y empezaban en
+   otro punto. Con una semilla de user_key + año, abrirlo otra vez suena
+   igual. Las transiciones entre slides siguen siendo al azar (solo
+   visual). */
+function wrappedHash(str) {
+    let h = 2166136261 >>> 0;            /* FNV-1a */
+    for (let k = 0; k < str.length; k++) { h ^= str.charCodeAt(k); h = Math.imul(h, 16777619) >>> 0; }
+    return h;
+}
+let wrappedSeed = 1;
+function wrappedResetRand() { wrappedSeed = wrappedHash(SEED_KEY) || 1; }
+function wrappedRand() {                 /* mulberry32 */
+    wrappedSeed = (wrappedSeed + 0x6D2B79F5) >>> 0;
+    let t = wrappedSeed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+/** Shuffle Fisher-Yates in-place (con el azar fijo de arriba). */
 function shuffle(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(wrappedRand() * (i + 1));
         [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     return arr;
@@ -1624,6 +1674,7 @@ function buildSlideBgs() {
 }
 
 function buildSlides(data) {
+    wrappedResetRand();
     if (!data || !data.ok) {
         document.getElementById('wrapped-root').innerHTML =
             `<div class="slide active" style="background:#222"><h1 class="slide-title">Sin datos</h1><p class="slide-subtitle">${(data && data.error) || 'No hay reproducciones registradas todavía.'}</p></div>`;
@@ -1764,7 +1815,7 @@ function buildSlides(data) {
                 <span style="--bg-i:7">▲</span>
             </div>`;
         if (opts.bare) {
-            return `<div class="slide" id="slide-${slideIdx}" style="background:${SLIDE_BG[bgKey]};"${attrs}>${bgFx}${inner}</div>`;
+            return `<div class="slide${opts.final ? ' slide-final' : ''}" id="slide-${slideIdx}" style="background:${SLIDE_BG[bgKey]};"${attrs}>${bgFx}${inner}</div>`;
         }
         const status = opts.status || 'Ready';
         return `<div class="slide" id="slide-${slideIdx}" style="background:${SLIDE_BG[bgKey]};"${attrs}>
@@ -2132,6 +2183,143 @@ function buildSlides(data) {
         `, groupSong('buddyList'), { title: 'top-buddies.exe', status: 'Ranking buddies...' }));
     }
 
+    /* ── DIAPOSITIVAS NUEVAS (2/12/2026; datos de wrapped-extras.php) ──
+       Personalidad, reloj, la obsesión, alma gemela, fan nº 1, antes que
+       nadie y Melon Hub en el año. Cada una solo sale si la API manda
+       sus datos (null = sin datos suficientes). Diseño: la maqueta
+       electron/.e2e/wrapped/ideas-preview.png. Sin marcos de perfil en
+       las fotos (en el Wrapped no van, decidido así). */
+    const EX = data.extras || {};
+    const EX_YO = { label: <?= json_encode($userLabel) ?>, image_url: <?= json_encode(($__img = (string)getUserImage($userLabel)) !== '' ? '../' . $__img : '') ?> };
+    const exHund = 'background:var(--input-bg,#fff);color:var(--text,#000);box-shadow:inset -1px -1px var(--bezel-light-1,#fff),inset 1px 1px var(--bezel-dark-1,#0a0a0a),inset -2px -2px var(--bezel-light-2,#dfdfdf),inset 2px 2px var(--bezel-dark-2,grey);';
+    const exBox  = 'background:var(--win-bg,silver);color:var(--text,#000);box-shadow:' + FRAME_SHADOW + ';';
+    const exAv = (p, px, big) => {
+        const ini = escapeHtml(((p && p.label) || '?').charAt(0).toUpperCase());
+        const base = `width:${px}px;height:${px}px;flex-shrink:0;overflow:hidden;box-shadow:${big ? FRAME_SHADOW_BIG : FRAME_SHADOW};`;
+        const letra = `<div style="${base}background:var(--accent);color:var(--accent-text,#fff);display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:${Math.round(px * .45)}px;">${ini}</div>`;
+        if (!p || !p.image_url) return letra;
+        return `<div style="${base}background:var(--inset-bg,var(--input-bg,#fff));"><img src="${escapeHtml(p.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.parentNode.outerHTML=${escapeHtml(JSON.stringify(letra))}"></div>`;
+    };
+    const exSong = (s) => s && s.video_id ? songAttrs(s.video_id, s.title, s.artist) : '';
+    const exPool = () => { const s = pickUnique((data.considerable_songs || data.songs || []).filter(x => x.video_id)); return s ? songAttrs(s.video_id, s.title, s.artist) : ''; };
+    const exNum = (n) => Number(n || 0).toLocaleString('es-ES');
+    const exY = (arr) => arr.length > 1 ? arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1] : (arr[0] || '');
+
+    /* Personalidad: nombre = animal del eje más marcado + adjetivo del
+       segundo; frase con los tres más marcados. */
+    if (EX.personalidad) {
+        const POLO = {
+            fiel:       { t: 'Fiel',       n: 'Koala',     a: 'fiel',        f: 'pocos artistas' },
+            explorador: { t: 'Explorador', n: 'Zorro',     a: 'curioso',     f: 'muchos artistas distintos' },
+            madrugador: { t: 'Madrugador', n: 'Gallo',     a: 'madrugador',  f: 'música desde primera hora' },
+            buho:       { t: 'Búho',       n: 'Búho',      a: 'nocturno',    f: 'casi siempre de noche' },
+            variado:    { t: 'Variado',    n: 'Colibrí',   a: 'todoterreno', f: 'casi nunca la misma canción' },
+            repetidor:  { t: 'Repetidor',  n: 'Loro',      a: 'en bucle',    f: 'las mismas canciones en bucle' },
+            mainstream: { t: 'Mainstream', n: 'Pavo real', a: 'a la moda',   f: 'lo que más suena en Melon Hub' },
+            nicho:      { t: 'Nicho',      n: 'Topo',      a: 'underground', f: 'artistas que casi nadie más escucha aquí' },
+        };
+        const ejes = EX.personalidad.ejes;
+        const fuertes = ejes.slice().sort((a, b) => Math.abs(b.v - 50) - Math.abs(a.v - 50)).map(e => POLO[e.v >= 50 ? e.der : e.izq]);
+        const nombre = 'El ' + fuertes[0].n + ' ' + fuertes[1].a;
+        const frase = exY(fuertes.slice(0, 3).map(p => p.f));
+        const eje = (e) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:7px 0;">
+                <span style="width:88px;text-align:right;font-weight:${e.v < 50 ? 'bold' : 'normal'};">${POLO[e.izq].t}</span>
+                <div style="${exHund}flex:1;height:14px;position:relative;"><div style="position:absolute;top:-3px;left:calc(${e.v}% - 6px);width:12px;height:20px;${exBox}background:var(--accent);"></div></div>
+                <span style="width:88px;font-weight:${e.v > 50 ? 'bold' : 'normal'};">${POLO[e.der].t}</span></div>`;
+        slides.push(makeSlide('topArtist', `
+            <p class="slide-subtitle">Tu personalidad musical</p>
+            <div class="hero"><div class="hero-title" style="font-size:clamp(34px,6.5vw,76px);">${escapeHtml(nombre)}</div></div>
+            <div style="${exHund}padding:8px 12px;width:min(480px,82vw);margin-top:6px;">${ejes.map(eje).join('')}</div>
+            <p class="slide-subtitle" style="font-size:13px;opacity:.85;margin-top:10px;">${escapeHtml(frase.charAt(0).toUpperCase() + frase.slice(1))}</p>
+        `, exPool(), { title: 'personalidad.exe', status: 'Analizando hábitos...' }));
+    }
+
+    /* Reloj: minutos por hora (Madrid), la hora punta resaltada. */
+    if (EX.reloj) {
+        const mins = EX.reloj.minutos, mx = Math.max(1, ...mins);
+        slides.push(makeSlide('monthsChart', `
+            <h1 class="slide-title" style="font-size:clamp(26px,4vw,46px);">¿A qué hora escuchas?</h1>
+            <div style="display:flex;align-items:flex-end;gap:3px;height:170px;width:min(560px,86vw);margin:8px auto 4px;">
+                ${mins.map((m, h) => `<div title="${h}:00 · ${exNum(m)} min" style="flex:1;height:${Math.max(2, m / mx * 100)}%;background:${h === EX.reloj.pico ? 'var(--accent)' : 'rgba(255,255,255,.85)'};box-shadow:${FRAME_SHADOW};"></div>`).join('')}
+            </div>
+            <div style="display:flex;gap:3px;width:min(560px,86vw);margin:0 auto;font-size:10px;opacity:.85;">${mins.map((m, h) => `<span style="flex:1;text-align:center;white-space:nowrap;">${h % 6 === 0 || h === 23 ? h + 'h' : ''}</span>`).join('')}</div>
+            <p class="slide-subtitle" style="margin-top:12px;">Tu hora punta: <strong>las ${String(EX.reloj.pico).padStart(2, '0')}:00</strong></p>
+            <p class="slide-subtitle" style="font-size:13px;opacity:.85;margin-top:-4px;">El ${EX.reloj.noche_pct}% de tus minutos fueron entre las 21:00 y las 6:00</p>
+        `, exPool(), { title: 'reloj.exe', status: 'Midiendo horas...' }));
+    }
+
+    /* La obsesión: suena esa canción. */
+    if (EX.obsesion) {
+        const o = EX.obsesion;
+        if (o.song) usedVids.add(o.song.video_id);
+        slides.push(makeSlide('topSong', `
+            <p class="slide-subtitle">El ${escapeHtml(o.fecha)} pusiste</p>
+            <div class="hero"><div class="hero-title" style="font-size:clamp(32px,6.5vw,80px);">${escapeHtml(o.song.title)}</div></div>
+            <p class="slide-subtitle" style="margin-top:-6px;">de ${escapeHtml(o.song.artist)}</p>
+            <div style="display:flex;align-items:baseline;gap:10px;justify-content:center;margin-top:8px;"><span class="hero-title" style="font-size:clamp(48px,9vw,110px);">${o.veces}</span><span class="slide-subtitle" style="margin:0;">veces en un solo día</span></div>
+            <p class="slide-subtitle" style="font-size:13px;opacity:.85;">Eso son ${exNum(o.minutos)} minutos de la misma canción</p>
+        `, exSong(o.song), { title: 'obsesion.exe', status: 'Contando repeticiones...' }));
+    }
+
+    /* Alma gemela: suena la canción en común que más pusiste. */
+    if (EX.alma) {
+        const a = EX.alma;
+        slides.push(makeSlide('artistsList', `
+            <p class="slide-subtitle">Tu alma gemela musical</p>
+            <div style="display:flex;align-items:center;justify-content:center;gap:26px;margin:22px 0 10px;">
+                <div style="text-align:center;">${exAv(EX_YO, 110, true)}<div style="margin-top:16px;font-weight:bold;">Tú</div></div>
+                <div style="text-align:center;"><div class="hero-title" style="font-size:clamp(40px,6vw,72px);">${a.pct}%</div><div class="slide-subtitle" style="margin:0;">compatibles</div></div>
+                <div style="text-align:center;">${exAv(a, 110, true)}<div style="margin-top:16px;font-weight:bold;">${escapeHtml(a.label)}</div></div>
+            </div>
+            ${a.artistas.length ? `<p class="slide-subtitle" style="margin:10px 0 6px;">Os une</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">${a.artistas.map(x => `<span style="${exBox}padding:3px 8px;font-size:12px;font-weight:bold;">${escapeHtml(x)}</span>`).join('')}</div>` : ''}
+            ${a.canciones ? `<p class="slide-subtitle" style="margin-top:12px;font-size:13px;opacity:.85;">${a.artistas.length ? 'y ' : ''}${a.canciones} ${a.canciones === 1 ? 'canción que escucháis' : 'canciones que escucháis'} los dos</p>` : ''}
+        `, a.song ? exSong(a.song) : exPool(), { title: 'alma-gemela.exe', status: 'Comparando gustos...' }));
+    }
+
+    /* Fan nº 1 (o el puesto que toque). */
+    if (EX.fan) {
+        const f = EX.fan;
+        slides.push(makeSlide('artistsList', `
+            <p class="slide-subtitle">${f.puesto === 1 ? 'De todo Melon Hub, nadie escuchó más a' : 'En Melon Hub, de quienes más escuchan a'}</p>
+            <div class="hero"><div class="hero-title" style="font-size:clamp(34px,7vw,84px);">${escapeHtml(f.artista)}</div></div>
+            <div style="display:flex;gap:10px;justify-content:center;margin-top:10px;">
+                <div style="${exHund}padding:8px 14px;text-align:center;"><div style="font-size:10px;font-weight:bold;">PUESTO</div><div style="font-size:30px;font-weight:bold;color:var(--accent);">#${f.puesto}</div><div style="font-size:10px;">de ${f.oyentes} oyentes</div></div>
+                <div style="${exHund}padding:8px 14px;text-align:center;"><div style="font-size:10px;font-weight:bold;">TUS MINUTOS</div><div style="font-size:30px;font-weight:bold;color:var(--accent);">${exNum(f.minutos)}</div><div style="font-size:10px;">el ${f.pct}% de todo MH</div></div>
+            </div>
+            ${f.tambien.length ? `<p class="slide-subtitle" style="font-size:13px;opacity:.85;margin-top:12px;">Y también vas en cabeza con ${escapeHtml(exY(f.tambien))}</p>` : ''}
+        `, f.song ? exSong(f.song) : exPool(), { title: 'fan.exe', status: 'Comparando oyentes...' }));
+    }
+
+    /* Antes que nadie. */
+    if (EX.pionero) {
+        const pi = EX.pionero, resto = pi.despues - pi.gente.length;
+        slides.push(makeSlide('topAlbum', `
+            <p class="slide-subtitle">Lo escuchaste antes que nadie</p>
+            <div class="hero"><div class="hero-title" style="font-size:clamp(34px,7vw,84px);">${escapeHtml(pi.artista)}</div></div>
+            <p class="slide-subtitle">Lo pusiste el <strong>${escapeHtml(pi.fecha)}</strong>, el primero de Melon Hub</p>
+            <div style="display:flex;align-items:center;gap:8px;justify-content:center;margin-top:6px;">
+                ${exAv(EX_YO, 40)}<span style="font-size:18px;font-weight:bold;">→</span>
+                ${pi.gente.map(g => `<div title="${escapeHtml(g.label)}">${exAv(g, 32)}</div>`).join('')}${resto > 0 ? `<span style="font-weight:bold;">+${resto}</span>` : ''}
+            </div>
+            <p class="slide-subtitle" style="font-size:13px;opacity:.85;margin-top:10px;">Después ${pi.despues === 1 ? 'llegó 1 persona más' : 'llegaron ' + pi.despues + ' personas más'}. Marcas tendencia.</p>
+        `, pi.song ? exSong(pi.song) : exPool(), { title: 'pionero.exe', status: 'Buscando el primero...' }));
+    }
+
+    /* Melon Hub en el año: suena la canción de Melon Hub. */
+    if (EX.comunidad) {
+        const c = EX.comunidad;
+        const celda = (t, v) => `<div style="${exHund}padding:8px 10px;min-width:0;"><div style="font-size:10px;font-weight:bold;">${t}</div><div style="font-size:20px;font-weight:bold;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(v)}</div></div>`;
+        slides.push(makeSlide('minutes', `
+            <h1 class="slide-title" style="font-size:clamp(26px,4vw,46px);">Melon Hub en ${YEAR}</h1>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(500px,84vw);margin-top:6px;">
+                ${celda('ENTRE TODOS', exNum(c.minutos) + ' min')}${celda('LA CANCIÓN DE MH', c.cancion ? c.cancion.title : '—')}
+                ${celda('EL ARTISTA DE MH', c.artista || '—')}${celda('TU APORTACIÓN', 'el ' + c.pct + '% de todo')}
+            </div>
+            <p class="slide-subtitle" style="font-size:13px;opacity:.85;margin-top:12px;">Quedas en el puesto ${c.puesto} de ${c.usuarios} en minutos escuchados</p>
+        `, c.cancion ? exSong(c.cancion) : exPool(), { title: 'melonhub.exe', status: 'Sumando a todos...' }));
+    }
+
     /* Cierre */
     /* TARJETA RESUMEN — última slide. Estilo Spotify Wrapped:
        foto top artist + listas Top Artists/Top Songs + minutos + género.
@@ -2206,7 +2394,7 @@ function buildSlides(data) {
                 <button type="button" class="wc-share-btn" id="wc-btn-download">💾 Descargar</button>
             </div>
         </div>
-    `, groupSong('topSong'), { bare: true }));
+    `, groupSong('topSong'), { bare: true, final: true }));
 
     /* Reemplazar __TOTAL__ por el número final de slides en el status bar. */
     root.innerHTML = slides.join('').replace(/__TOTAL__/g, String(slides.length));
@@ -2421,7 +2609,14 @@ function closeWrapped() {
     }
 }
 document.getElementById('wrapped-nav-right').addEventListener('click', goNext);
+if (document.getElementById('wrapped-cerrar')) document.getElementById('wrapped-cerrar').addEventListener('click', closeWrapped);
 document.getElementById('wrapped-nav-left').addEventListener('click',  goPrev);
+/* Última diapositiva (encima de las zonas): un clic que no es en la
+   tarjeta ni en sus botones hace lo mismo que las zonas. */
+document.getElementById('wrapped-root').addEventListener('click', e => {
+    if (!e.target.closest('.slide-final') || e.target.closest('.wrapped-card, .wc-share-row')) return;
+    if (e.clientX < window.innerWidth / 2) goPrev(); else goNext();
+});
 document.addEventListener('keydown', e => {
     if (e.key === 'ArrowRight' || e.key === ' ') goNext();
     if (e.key === 'ArrowLeft')                    goPrev();
@@ -2545,7 +2740,8 @@ function initWrappedPlayer() {
                     if (vid && !wrappedSeekedSet.has(vid)) {
                         const dur = e.target.getDuration();
                         if (dur > 60) {
-                            const pct = 0.20 + Math.random() * 0.30;   /* 0.20 .. 0.50 */
+                            /* Fijo por canción (no al azar): abrirlo otra vez suena igual. */
+                            const pct = 0.20 + (wrappedHash(SEED_KEY + vid) % 1000) / 1000 * 0.30;   /* 0.20 .. 0.50 */
                             const target = dur * pct;
                             try { e.target.seekTo(target, true); } catch (_) {}
                         }

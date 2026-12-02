@@ -1376,6 +1376,64 @@
 }
 .pl-ico.pl-ico-fill { fill: var(--btn-text); stroke: none; }
 
+/* ── Vista de antes (sin beta). SOLO BETA de momento la de arriba:
+   #pl-list lleva .pl-list--clasica y se deshacen sus cambios (fila con
+   ⠿, miniatura de 44, borde de color en la que suena, "añadida por" en
+   texto y ▶ ✎ ✕ siempre visibles). Al lanzar la vista nueva, borrar
+   este bloque y lo marcado sin-beta en reproductor.php. ── */
+#pl-name-row, #pl-image-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+#pl-name-row label, #pl-image-row label { font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+#pl-name-input, #pl-image-input { flex: 1; font-size: 11px; }
+#pl-more-wrap { position: relative; }
+#pl-more {
+    padding: 0 4px !important;
+    min-width: 0 !important;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+#pl-more-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 0;
+    left: auto;
+    min-width: 130px;
+    z-index: 2000;
+    padding: 2px 0;
+    white-space: nowrap;
+}
+#pl-list.pl-list--clasica { background: none; }
+#pl-list.pl-list--clasica .pl-item { gap: 4px; padding: 5px 4px; border-bottom: 1px solid var(--border); }
+#pl-list.pl-list--clasica .pl-item:last-child { border-bottom: none; }
+#pl-list.pl-list--clasica .pl-item:hover:not(.pl-item--playing) { background: none; }
+#pl-list.pl-list--clasica .pl-item--playing { background: none; border-left: 3px solid var(--accent); }
+#pl-list.pl-list--clasica .pl-item--playing .pl-item-title-text { color: inherit; }
+#pl-list.pl-list--clasica .pl-item-thumb-wrap,
+#pl-list.pl-list--clasica .pl-item-thumb-wrap img { width: 44px; height: 44px; }
+#pl-list.pl-list--clasica .pl-item-btns { width: auto; justify-content: normal; visibility: visible; }
+.pl-drag-handle {
+    cursor: grab;
+    padding: 0 3px;
+    color: var(--text-muted);
+    font-size: 14px;
+    flex-shrink: 0;
+    line-height: 1;
+}
+.pl-drag-handle:active { cursor: grabbing; }
+.pl-item-addedby {
+    font-size: 9px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-style: italic;
+    margin-left: 6px;
+}
+
 /* Menú "Importar" de la lista de playlists: está en el pie de la
    ventana, así que se abre hacia arriba. */
 #pl-import-wrap { position: relative; }

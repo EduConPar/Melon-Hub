@@ -108,6 +108,10 @@ $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUI
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $desktopUserKey);
 $betaSuscrito = melon_betaSuscrito($pdo, $desktopUserKey);   /* la casilla; en dev $esBeta es siempre true */
+/* Melon Wrapped: en diciembre sale en el menú Inicio y lo anuncia el haro. */
+require_once __DIR__ . '/assets/music/wrapped-fechas.php';
+$wrappedDisponible = melon_wrappedDisponible();
+$wrappedAnio = melon_wrappedAnio();
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -868,9 +872,9 @@ window.DesktopState.whenReady = function(cb){
 </div>
 
 <!-- VENTANA "Wrapped" — Spotify Wrapped del usuario.
-     Embed del slide deck en iframe full-screen. Se abre por dos vías:
-       1. Notificación automática cada 22 de diciembre.
-       2. Botón DEV (configurable). -->
+     Embed del slide deck en iframe full-screen. Se abre desde el aviso
+     del haro y "Melon Wrapped AAAA..." del menú Inicio (diciembre) y
+     desde el banner de dev. -->
 <div class="window" id="wrapped-window"
      style="display:none; position:fixed; left:5vw; top:4vh; width:90vw; height:88vh; z-index:9500; flex-direction:column;">
     <div class="title-bar" id="wrapped-titlebar">
@@ -1039,6 +1043,10 @@ window.DesktopState.whenReady = function(cb){
     <div id="start-menu-inner">
         <div id="start-sidebar">MelonOS 98</div>
         <div id="start-menu-items">
+            <?php if ($wrappedDisponible): ?>
+            <!-- Melon Wrapped (diciembre, assets/music/wrapped-fechas.php): volver a abrirlo cuando se quiera. -->
+            <a class="menu-item" href="#" id="menu-wrapped">Melon Wrapped <?= $wrappedAnio ?>...</a>
+            <?php endif; ?>
             <div class="menu-sep"></div>
             <a class="menu-item" href="#" id="menu-changelog">Changelog...</a>
             <a class="menu-item" href="#" id="menu-reports">Reportes...</a>
@@ -3082,8 +3090,12 @@ window.notifSystem = (function() {
             })
             .catch(function() {});
     }
-    setTimeout(pollPremios, 6500);
-    window.melonTimbre.on('premio', pollPremios, 120000);
+    /* SOLO DEV hasta lanzar la Galería con comunidad (la API de la
+       Galería contesta 403 fuera de dev). */
+    if (<?= $funcionesDev ? 'true' : 'false' ?>) {
+        setTimeout(pollPremios, 6500);
+        window.melonTimbre.on('premio', pollPremios, 120000);
+    }
 
     /* Racha encendida sola (assets/profile/racha.php, racha_auto): al
        escuchar, reseñar, jugar o escribir, el servidor la enciende y toca
@@ -4780,30 +4792,34 @@ window.notifSystem = (function() {
         }
     });
 
-    /* Notificación del 22 de diciembre — solo se muestra una vez por
-       año (flag en localStorage). Click → abre wrapped (NO dev). */
-    (function autoNotifyWrapped() {
-        var now = new Date();
-        var month = now.getMonth(); /* 0-11 */
-        var day   = now.getDate();
-        var year  = now.getFullYear();
-        if (month !== 11 || day !== 22) return; /* Solo 22 de diciembre */
-        var key = 'wrapped-notified-' + year;
+    /* Melon Wrapped disponible (diciembre, assets/music/wrapped-fechas.php):
+       el haro lo anuncia UNA vez por año y usuario (se marca al salir, no
+       al pulsarlo: si no, saldría en cada recarga); pulsarlo lo abre. Para
+       volver a verlo, "Melon Wrapped AAAA..." del menú Inicio. */
+    var menuWrapped = document.getElementById('menu-wrapped');
+    if (menuWrapped) menuWrapped.addEventListener('click', function (e) {
+        e.preventDefault();
+        document.getElementById('start-menu').style.display = 'none';
+        document.getElementById('start-btn').classList.remove('active');
+        openWrappedWindow(false);
+    });
+    (function avisoWrapped() {
+        if (!<?= $wrappedDisponible ? 'true' : 'false' ?>) return;
+        var year = <?= (int)$wrappedAnio ?>;
+        var key = 'wrapped-avisado-' + year + '-' + <?= json_encode((string)$desktopUserKey) ?>;
         try { if (localStorage.getItem(key)) return; } catch (_) {}
-        if (!window.notifSystem) return;
         setTimeout(function () {
+            if (!window.notifSystem) return;
+            try { localStorage.setItem(key, '1'); } catch (_) {}
             window.notifSystem.show({
                 id:      'wrapped-' + year,
                 type:    'info',
-                title:   'Tu Wrapped ' + year + ' está aquí',
-                message: 'Repasa tu año en música. Tap para abrir.',
-                autoDismissAfter: 0,
-                onClick: function () {
-                    openWrappedWindow(false);
-                    try { localStorage.setItem(key, '1'); } catch (_) {}
-                },
+                title:   '🎁 Tu Melon Wrapped ' + year + ' ya está aquí',
+                message: 'Repasa tu año en música: pulsa para abrirlo. También lo tienes en el menú Inicio.',
+                sentAt:  Math.floor(Date.now() / 1000),
+                onClick: function () { openWrappedWindow(false); },
             });
-        }, 2000);
+        }, 4000);
     })();
 
     /* Click sobre cualquier botón de alimento → POST feed con su slug. */

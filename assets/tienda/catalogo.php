@@ -203,6 +203,19 @@ function tiendaBuscarFila(array $filas, array $o, array $usados): ?int {
        la anterior del mismo expositor.
    La usan tienda api `buy` y, con la misma regla, tienda.php y
    tienda-mobile.php (tiendaPrevSlug en JS). */
+/* Objetos que de momento solo se venden con funciones de dev
+   (melon_funcionesDev): las mejoras de Obras de la Galería, mientras la
+   Galería con comunidad no está en main. La tienda (PC y móvil) los
+   esconde con TIENDA_DEV y la API no deja comprarlos ni regalarlos. */
+function tiendaSoloDev(string $slug): bool {
+    return (bool)preg_match('/^gal-obras-\d$/', $slug);
+}
+function tiendaItemVisible(PDO $pdo, string $userKey, string $slug): bool {
+    if (!tiendaSoloDev($slug)) return true;
+    require_once dirname(__DIR__) . '/php/modo-dev.php';
+    return melon_funcionesDev($pdo, $userKey);
+}
+
 function tiendaPrevSlug(string $slug): ?string {
     if (preg_match('/^expositor-hueco-(\d)$/', $slug, $m) && (int)$m[1] > 3) return 'expositor-hueco-' . ((int)$m[1] - 1);
     if (preg_match('/^(media-[a-z]+)-(\d)$/', $slug, $m) && (int)$m[2] > 4) return $m[1] . '-' . ((int)$m[2] - 1);

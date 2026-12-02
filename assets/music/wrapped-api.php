@@ -12,6 +12,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
 require_once dirname(__DIR__) . '/themes/theme-helpers.php';
 require_once __DIR__ . '/spotify-helpers.php';
 require_once __DIR__ . '/lastfm-helpers.php';
+require_once __DIR__ . '/wrapped-extras.php';   /* diapositivas nuevas (alma gemela, reloj…) */
 
 session_start();
 header('Content-Type: application/json; charset=utf-8');
@@ -271,7 +272,7 @@ function actionStats(): void {
         FROM music_plays WHERE $where AND artist <> ''
         GROUP BY video_id
         HAVING plays >= 3
-        ORDER BY plays DESC
+        ORDER BY plays DESC, video_id
         LIMIT 20
     ");
     $stmt->execute($params);
@@ -303,7 +304,7 @@ function actionStats(): void {
         SELECT video_id, MAX(title) AS title, MAX(artist) AS artist, COUNT(*) AS plays
         FROM music_plays WHERE $where
         GROUP BY video_id
-        ORDER BY plays DESC, MAX(played_at) DESC
+        ORDER BY plays DESC, MAX(played_at) DESC, video_id   /* desempate fijo: misma música al reabrir */
         LIMIT 5
     ");
     $stmt->execute($params);
@@ -631,6 +632,12 @@ function actionStats(): void {
         }
     } catch (Throwable $e) { /* tabla puede no existir todavía */ }
 
+    /* Diapositivas nuevas (wrapped-extras.php). Si algo falla, el
+       Wrapped sale igual sin ellas. */
+    $extras = null;
+    try { $extras = wr_extras($pdo, (int)$userId, $year, $all); }
+    catch (Throwable $e) { error_log('[wrapped] extras: ' . $e->getMessage()); }
+
     echo json_encode([
         'ok'         => true,
         'year'       => $year,
@@ -646,5 +653,6 @@ function actionStats(): void {
         'albums'     => $albums,
         'genres'     => $genres,
         'buddies'    => $buddies,
+        'extras'     => $extras,
     ]);
 }
