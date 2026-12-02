@@ -5,3 +5,4 @@ dist/
 .flatpak-builder/
 .flatpak-build/
 .flatpak-repo/
+.flatpak-gen/

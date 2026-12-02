@@ -203,10 +203,13 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     /* Windows: sin esto las notificaciones del sistema no salen (o salen como "electron").
-       El id va escrito aquí (el mismo que build.appId de package.json): electron-builder
-       quita el bloque "build" del package.json que mete en app.asar, y leerlo de ahí
-       tiraba la app al arrancar en Windows. */
-    if (process.platform === 'win32') app.setAppUserModelId('es.melonhub.MelonHub');
+       El id sale de melonhub.appId (el mismo que build.appId, que build.sh pone según el
+       entorno: es.melonhub.MelonHub.dev en Melon Hub Dev): electron-builder quita el
+       bloque "build" del package.json que mete en app.asar, y leerlo de ahí tiraba la
+       app al arrancar en Windows. */
+    if (process.platform === 'win32') {
+        app.setAppUserModelId(require('./package.json').melonhub.appId || 'es.melonhub.MelonHub');
+    }
 
     app.whenReady().then(() => {
         Menu.setApplicationMenu(null);

@@ -8,6 +8,8 @@
    Cada entorno descarga la build que apunta a su propia web: la de dev
    abre melonhubdev.melonhub.es (release `escritorio-dev`) y la de
    producción, melonhub.es (release `escritorio`; build.sh --prod).
+   Desde la 0.3.12 la de dev es otra app, "Melon Hub Dev", con sus propios
+   nombres de archivo: se instala junto a la normal sin pisarla.
    ────────────────────────────────────────────────────────────────────── */
 require_once dirname(__DIR__) . '/dev-build.php';
 
@@ -16,10 +18,11 @@ require_once dirname(__DIR__) . '/dev-build.php';
 function desktopDownloads(): array {
     $tag = MELON_DEV_BUILD ? 'escritorio-dev' : 'escritorio';
     $base = 'https://github.com/EduConPar/Scrapbook-Online/releases/download/' . $tag . '/';
+    $nombre = MELON_DEV_BUILD ? 'MelonHubDev' : 'MelonHub';
     return [
-        'windows'        => $base . 'MelonHub-Setup.exe',
-        'linux'          => $base . 'MelonHub.flatpak',
-        'linux-appimage' => $base . 'MelonHub.AppImage',
+        'windows'        => $base . $nombre . '-Setup.exe',
+        'linux'          => $base . $nombre . '.flatpak',
+        'linux-appimage' => $base . $nombre . '.AppImage',
     ];
 }
 

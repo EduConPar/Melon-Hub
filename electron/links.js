@@ -23,7 +23,9 @@
    ────────────────────────────────────────────────────────────────────── */
 const { app, ipcMain, net } = require('electron');
 
-const SCHEME = 'melonhub';
+/* melonhub-dev en Melon Hub Dev (build.sh): así la de dev no le quita los
+   enlaces a la normal si están las dos instaladas. */
+const SCHEME = require('./package.json').melonhub.scheme || 'melonhub';
 
 /* Igual que melonParseLink (assets/links.php). */
 const VALID = {

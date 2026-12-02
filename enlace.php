@@ -4,7 +4,8 @@
    ──────────────────────────────────────────────────────────────────────
    Intenta abrir la app y, si no está instalada, sigue en la web sin
    preguntar:
-     - PC: melonhub://<tipo>/<valor>?n=<código>&s=<web>. La app avisa a
+     - PC: melonhub://<tipo>/<valor>?n=<código>&s=<web> (melonhub-dev://
+       desde melonhubdev: es el de la app Melon Hub Dev). La app avisa a
        assets/link-ack.php con el código nada más recibirlo; con ese aviso
        la página se queda en "Se ha abierto en la app". Sin aviso: si la
        ventana ni se ha movido en 6 s no hay app; si salió el "¿Abrir
@@ -67,12 +68,12 @@ $desde = '';
 if ($tipo === 'cancion' && strpos($valor, '@') !== false) {
     [$valor, $desde] = explode('@', $valor, 2);
 }
+require_once __DIR__ . '/assets/dev-build.php';   /* MELON_DEV_BUILD: la app de dev (Android y PC) */
 $nonce  = bin2hex(random_bytes(12));
-$appUrl = 'melonhub://' . $tipo . '/' . rawurlencode($valor)
+$appUrl = ((defined('MELON_DEV_BUILD') && MELON_DEV_BUILD) ? 'melonhub-dev' : 'melonhub') . '://' . $tipo . '/' . rawurlencode($valor)
         . '?n=' . $nonce . '&s=' . rawurlencode($_SERVER['HTTP_HOST'] ?? '')
         . ($desde !== '' ? '&t=' . $desde : '');
 require_once __DIR__ . '/assets/php/active-interface.php';
-require_once __DIR__ . '/assets/dev-build.php';   /* MELON_DEV_BUILD: paquete de la app de Android */
 
 /* Vista previa (Open Graph). */
 $https  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
@@ -142,7 +143,7 @@ $og = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); 
         /* torneo, reto y mix: las apps de Android de antes no los conocen
            (se abrirían sin hacer nada). Mientras, a la web del móvil. */
         if (<?= json_encode(in_array($tipo, ['torneo', 'reto', 'mix'], true)) ?>) return web();
-        var p = appUrl.slice('melonhub://'.length);
+        var p = appUrl.slice(appUrl.indexOf('://') + 3);
         /* Desde melonhubdev, la app de dev (otro paquete desde el 30/11). */
         location.href = 'intent://' + p + '#Intent;scheme=melonhub;package=<?= (defined('MELON_DEV_BUILD') && MELON_DEV_BUILD) ? 'es.melonhub.MelonHub.dev' : 'es.melonhub.MelonHub' ?>;' +
             'S.browser_fallback_url=' + encodeURIComponent(webAbs) + ';end';
