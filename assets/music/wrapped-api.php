@@ -69,6 +69,10 @@ try {
     exit;
 }
 
+/* Tope de tiempo para la red en ?action=stats (ver actionStats). */
+const WR_RED_SEG = 6.0;
+function wr_hayRed(): bool { return microtime(true) < ($GLOBALS['wr_red_hasta'] ?? INF); }
+
 $action = $_GET['action'] ?? '';
 
 try {
@@ -204,6 +208,19 @@ function actionStats(): void {
     global $pdo, $userId;
     $year = (int)($_GET['year'] ?? date('Y'));
     $all  = !empty($_GET['all']);
+
+    /* RAPIDEZ (2/12/2026, "se queda en negro un buen rato"):
+       - la respuesta entera se guarda 10 min por usuario/año (abrirlo
+         otra vez es instantáneo). La clave lleva la fecha de este archivo
+         y de wrapped-extras.php: un cambio de código no sirve lo viejo.
+       - la red (Last.fm, Spotify) tiene un tope de tiempo por petición
+         (WR_RED_SEG): pasado, solo lo que ya está en caché; lo que falte
+         sale sin imagen o sin ese género y se completa en la siguiente. */
+    $cacheKey = 'wrapped_stats_' . (int)$userId . '_' . $year . ($all ? '_all' : '')
+              . '_' . filemtime(__FILE__) . '_' . filemtime(__DIR__ . '/wrapped-extras.php');
+    $hit = cacheGet($cacheKey);
+    if ($hit !== null) { echo $hit; return; }
+    $GLOBALS['wr_red_hasta'] = microtime(true) + WR_RED_SEG;
 
     $where  = "user_id = ?";
     $params = [$userId];
@@ -403,7 +420,8 @@ function actionStats(): void {
            varios candidatos, elige el que más canciones del usuario
            tenga en su top-tracks de Spotify. */
         $verifyTitles = array_column($a['top_songs'], 'title');
-        $a['image_url'] = getSpotifyArtistImage($a['artist'], $verifyTitles);
+        $a['image_url'] = wr_hayRed() ? getSpotifyArtistImage($a['artist'], $verifyTitles)
+                                      : getSpotifyArtistImageCacheada($a['artist'], $verifyTitles);
     }
     unset($a);
 
@@ -427,8 +445,12 @@ function actionStats(): void {
             LIMIT 50
         ");
         $stmtTopSongs->execute($params);
-        foreach ($stmtTopSongs->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $tags = getLastFmTrackGenres((string)$row['artist'], (string)$row['title'], 5);
+        $topRows = $stmtTopSongs->fetchAll(PDO::FETCH_ASSOC);
+        /* Todas a la vez (antes una detrás de otra, hasta 50 × 8 s). */
+        $tagsDe = getLastFmTrackGenresMany(array_map(fn($r) => [(string)$r['artist'], (string)$r['title']], $topRows), 5,
+                                           max(0.5, ($GLOBALS['wr_red_hasta'] ?? 0) - microtime(true)));
+        foreach ($topRows as $i => $row) {
+            $tags = $tagsDe[$i] ?? [];
             if (empty($tags)) continue;
             $weight = (int)$row['plays'];
             $songRef = [
@@ -464,6 +486,7 @@ function actionStats(): void {
             LIMIT 3
         ");
         foreach ($stmtAllArtists->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!wr_hayRed()) break;
             $sp = getSpotifyArtistData($row['artist']);
             if (!$sp || empty($sp['genres'])) continue;
             $weight = (int)$row['plays'];
@@ -661,7 +684,7 @@ function actionStats(): void {
     try { $extras = wr_extras($pdo, (int)$userId, $year, $all, $genreCounts, $genreSongs); }
     catch (Throwable $e) { error_log('[wrapped] extras: ' . $e->getMessage()); }
 
-    echo json_encode([
+    $json = json_encode([
         'ok'         => true,
         'year'       => $year,
         'all'        => $all,
@@ -678,4 +701,9 @@ function actionStats(): void {
         'buddies'    => $buddies,
         'extras'     => $extras,
     ]);
+    /* Si la red se cortó por el tope, guardar poco (lo que falta se
+       completa pronto); si no, 10 min. */
+    $completo = microtime(true) < ($GLOBALS['wr_red_hasta'] ?? 0);
+    if ($json !== false) cacheSet($cacheKey, $json, $completo ? 600 : 60);
+    echo $json;
 }

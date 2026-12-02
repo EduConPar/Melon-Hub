@@ -48,7 +48,6 @@ $year  = (int)($_GET['year'] ?? date('Y'));
 <link rel="stylesheet" href="../assets/css/98.css">
 <link rel="stylesheet" href="../assets/css/tokens.css">
 <link rel="stylesheet" href="../assets/css/base.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <!-- Compartir y Descargar de la tarjeta final: el panel de "Compartir canción" (mismo aspecto y tema). -->
 <script src="../assets/js/melon-share.js?v=<?= @filemtime(dirname(__DIR__) . '/assets/js/melon-share.js') ?>"></script>
 <?php if ($themeCssRel): ?>
@@ -59,8 +58,23 @@ $year  = (int)($_GET['year'] ?? date('Y'));
      interfaz → con Kawaii el Wrapped seguía azul y plateado. -->
 <?php require_once dirname(__DIR__) . "/assets/php/active-interface.php"; emitInterfaceCss("../"); ?>
 <script src="../assets/js/interface-loader.js?v=fs1"></script>
+<!-- Fuente pixel de 98.css precargada y con font-display: swap: 98.css
+     la declara sin él y el texto quedaba INVISIBLE hasta descargarla (la
+     ventana de carga salía vacía). Mismo nombre y peso: gana esta. -->
+<link rel="preload" href="../assets/css/ms_sans_serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/css/ms_sans_serif_bold.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Bungee&family=Bowlby+One+SC&display=swap');
+    @font-face { font-family: "Pixelated MS Sans Serif"; font-style: normal; font-weight: 400; font-display: swap;
+                 src: url(../assets/css/ms_sans_serif.woff2) format("woff2"), url(../assets/css/ms_sans_serif.woff) format("woff"); }
+    @font-face { font-family: "Pixelated MS Sans Serif"; font-style: normal; font-weight: 700; font-display: swap;
+                 src: url(../assets/css/ms_sans_serif_bold.woff2) format("woff2"), url(../assets/css/ms_sans_serif_bold.woff) format("woff"); }
+</style>
+<!-- Fuentes de Google SIN bloquear el pintado (antes @import dentro del
+     <style>: la página no se pintaba hasta tenerlas). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Bungee&family=Bowlby+One+SC&display=swap" media="print" onload="this.media='all'">
+<style>
 
     html, body {
         margin: 0; padding: 0;
@@ -71,6 +85,31 @@ $year  = (int)($_GET['year'] ?? date('Y'));
         background: #000;
         user-select: none;
     }
+
+    /* ── Cargando (mientras llega ?action=stats; antes, pantalla negra) ── */
+    #wrapped-cargando {
+        position: fixed; inset: 0; z-index: 5;
+        display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent, #000080) 45%, #000) 0%, #000 75%);
+    }
+    #wrapped-cargando .window { width: min(320px, 86vw); }
+    #wrapped-cargando .title-bar { background: linear-gradient(90deg, var(--titlebar-start, #000080), var(--titlebar-end, #1084d0)); }
+    #wrapped-cargando .title-bar-text { color: var(--titlebar-text, #fff); }
+    #wrapped-cargando .window-body { text-align: center; padding: 14px 12px 12px; color: var(--text, #000); }
+    #wrapped-cargando .wcg-tit { font-weight: bold; font-size: 13px; margin-bottom: 10px; }
+    #wrapped-cargando .wcg-barra {
+        height: 16px; padding: 3px; box-sizing: border-box; overflow: hidden; position: relative;
+        background: var(--input-bg, #fff);
+        box-shadow: inset -1px -1px var(--bezel-light-1, #fff), inset 1px 1px var(--bezel-dark-2, #808080),
+                    inset -2px -2px var(--bezel-light-2, #dfdfdf), inset 2px 2px var(--bezel-dark-1, #0a0a0a);
+    }
+    #wrapped-cargando .wcg-barra i {
+        position: absolute; top: 3px; bottom: 3px; width: 34%;
+        background: repeating-linear-gradient(90deg, var(--accent, #000080) 0 8px, transparent 8px 10px);
+        animation: wcg-ir 1.3s linear infinite;
+    }
+    @keyframes wcg-ir { from { left: -34%; } to { left: 100%; } }
+    #wrapped-cargando .wcg-sub { margin-top: 8px; font-size: 11px; color: var(--text-muted, #555); }
 
     /* ── SLIDE LAYER ─────────────────────────────────────────────── */
     .slide {
@@ -749,7 +788,12 @@ $year  = (int)($_GET['year'] ?? date('Y'));
             inset -2px -2px var(--bezel-light-2, #dfdfdf);
         font-family: 'Pixelated MS Sans Serif', 'ms_sans_serif', monospace;
         letter-spacing: 2px;
-        max-width: min(560px, 88vw);
+        /* 100%: sin él, con white-space: nowrap el panel crecía con el
+           número y desbordaba el cuerpo de la ventana en el móvil. */
+        max-width: min(560px, 88vw, 100%);
+        box-sizing: border-box;
+        white-space: nowrap;
+        overflow: hidden;
     }
     .big-number-text {
         font-size: clamp(36px, 6vw, 76px);
@@ -1508,6 +1552,16 @@ $year  = (int)($_GET['year'] ?? date('Y'));
 </div>
 
 <div id="wrapped-root"></div>
+<div id="wrapped-cargando" role="status">
+    <div class="window">
+        <div class="title-bar"><div class="title-bar-text">wrapped.exe</div></div>
+        <div class="window-body">
+            <div class="wcg-tit">Preparando tu Wrapped <?= (int)$year ?>…</div>
+            <div class="wcg-barra"><i></i></div>
+            <div class="wcg-sub">Contando tus canciones</div>
+        </div>
+    </div>
+</div>
 <?php if ($esMovil): ?>
 <button type="button" id="wrapped-cerrar" aria-label="Cerrar"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1l-8 8"/></svg></button>
 <?php endif; ?>
@@ -1526,10 +1580,12 @@ const YEAR   = <?= (int)$year ?>;
 const SEED_KEY = <?= json_encode($userKey . ':' . $year) ?>;
 
 /* Cargar stats y construir slides. */
+function quitarCargando() { const c = document.getElementById('wrapped-cargando'); if (c) c.remove(); }
 fetch('../assets/music/wrapped-api.php?action=stats&year=' + YEAR + (IS_DEV ? '&all=1' : ''))
     .then(r => r.json())
-    .then(buildSlides)
+    .then(d => { quitarCargando(); buildSlides(d); })
     .catch(e => {
+        quitarCargando();
         document.getElementById('wrapped-root').innerHTML =
             '<div class="slide active" id="slide-err" style="background:#222"><h1 class="slide-title">Error al cargar stats</h1><p class="slide-subtitle">' + (e.message || e) + '</p></div>';
     });
@@ -1580,11 +1636,35 @@ function letterSplit(str) {
 
 /** Anima un count-up de 0 hasta `target` durante `durMs` ms en el
  *  elemento. Se llama cuando la slide se activa. */
+/* El número grande (minutos del año…) va con fuente fija enorme y sin
+   espacios donde partir: con 5 cifras o más se salía del panel y se
+   cortaba. Se mide con el texto final y se baja la letra hasta que
+   quepa; el count-up luego nunca es más ancho que el valor final. */
+function ajustarNumeroGrande(el, textoFinal) {
+    const prev = el.textContent;
+    el.style.fontSize = '';
+    if (textoFinal != null) el.textContent = textoFinal;
+    let fs = parseFloat(getComputedStyle(el).fontSize) || 80;
+    for (let k = 0; k < 40 && el.scrollWidth > el.clientWidth + 1 && fs > 20; k++) {
+        fs = Math.max(20, Math.floor(fs * 0.92));
+        el.style.fontSize = fs + 'px';
+    }
+    if (textoFinal != null) el.textContent = prev;
+}
+function ajustarNumerosGrandes(raiz) {
+    (raiz || document).querySelectorAll(raiz ? '.big-number' : '.slide.active .big-number').forEach(el => {
+        const n = el.getAttribute('data-countup');
+        ajustarNumeroGrande(el, n != null ? (Number(n) || 0).toLocaleString('es-ES') : null);
+    });
+}
+window.addEventListener('resize', () => ajustarNumerosGrandes());
+
 function animateCountUp(el, target, durMs) {
     target = Number(target) || 0;
     if (target <= 0) { el.textContent = '0'; return; }
     const start = performance.now();
     const fmt = n => n.toLocaleString('es-ES');
+    ajustarNumeroGrande(el, fmt(target));
     function tick(now) {
         const t = Math.min(1, (now - start) / durMs);
         /* Easing: ease-out-cubic para que llegue suave al valor final. */
@@ -2553,6 +2633,7 @@ function showSlide(i) {
     requestAnimationFrame(() => {
         all[i].classList.remove('enter-right', 'enter-left');
         all[i].classList.add('active');
+        ajustarNumerosGrandes(all[i]);
         setTimeout(() => {
             all[i].classList.remove('entering');
         }, txDuration);
@@ -2893,7 +2974,16 @@ async function captureWrappedCard() {
         console.warn('[wrapped] manual render failed, falling back to html2canvas', e);
     }
 
-    /* FALLBACK: html2canvas básico. */
+    /* FALLBACK: html2canvas básico. Se carga solo aquí (antes en la
+       cabecera, bloqueando la carga de la página para casi nunca usarse). */
+    if (typeof html2canvas !== 'function') {
+        await new Promise(res => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+            sc.onload = sc.onerror = res;
+            document.head.appendChild(sc);
+        });
+    }
     if (typeof html2canvas !== 'function') return null;
     const htmlEl = document.documentElement;
     const hadLcdOn  = htmlEl.classList.contains('lcd-filter-on');

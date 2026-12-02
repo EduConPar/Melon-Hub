@@ -293,6 +293,9 @@ function getSpotifyArtistData(string $name, array $verificationTitles = []): ?ar
         $verifySuffix = ':v=' . md5(implode('|', $sorted));
     }
     $key = 'spotify_artist_data_' . md5(mb_strtolower($name)) . $verifySuffix;
+    /* Fallo reciente (red caída, límite de Spotify): no reintentar cada
+       vez con 8 s de espera (lo notaba el Wrapped al abrirse). */
+    if (cacheGet('spotify_fallo_' . md5($key)) !== null) return null;
     $cached = cacheGet($key);
     if ($cached !== null) {
         if ($cached === 'NULL') return null;
@@ -303,15 +306,21 @@ function getSpotifyArtistData(string $name, array $verificationTitles = []): ?ar
     $token = getSpotifyToken();
     if (!$token) return null;
 
+    /* Con tope de tiempo (el Wrapped pone wr_red_hasta), esperar como
+       mucho lo que queda. */
+    $espera = 8;
+    if (isset($GLOBALS['wr_red_hasta'])) $espera = max(1, min(8, (int)ceil($GLOBALS['wr_red_hasta'] - microtime(true))));
     $ctx = stream_context_create(['http' => [
-        'timeout'       => 8,
+        'timeout'       => $espera,
         'ignore_errors' => true,
         'header'        => "Authorization: Bearer {$token}",
     ]]);
     $url = 'https://api.spotify.com/v1/search?type=artist&limit=10&q=' . rawurlencode($name);
     $raw = @file_get_contents($url, false, $ctx);
     if (!$raw) {
-        /* Fallos transitorios — no cacheamos, reintentamos próxima vez. */
+        /* Fallo transitorio: no se guarda como "sin artista", pero sí que
+           ha fallado, 30 min, para no esperar otra vez en cada petición. */
+        cacheSet('spotify_fallo_' . md5($key), '1', 1800);
         return null;
     }
     $data = json_decode($raw, true);
@@ -380,6 +389,21 @@ function getSpotifyArtistData(string $name, array $verificationTitles = []): ?ar
 /** Wrapper de compatibilidad — solo la imagen.
  *  Acepta opcionalmente `$verificationTitles` para que la imagen vuelva
  *  al artista correcto en caso de homónimos. */
+/** Igual que getSpotifyArtistImage pero SOLO de la caché (sin red): el
+ *  Wrapped la usa cuando se le acaba el tiempo para la red. */
+function getSpotifyArtistImageCacheada(string $name, array $verificationTitles = []): ?string {
+    $verifySuffix = '';
+    if (!empty($verificationTitles)) {
+        $sorted = array_map('_normalizeMusicStr', $verificationTitles);
+        sort($sorted);
+        $verifySuffix = ':v=' . md5(implode('|', $sorted));
+    }
+    $v = cacheGet('spotify_artist_data_' . md5(mb_strtolower($name)) . $verifySuffix);
+    if ($v === null || $v === 'NULL') return null;
+    $d = json_decode($v, true);
+    return is_array($d) ? ($d['image'] ?? null) : null;
+}
+
 function getSpotifyArtistImage(string $name, array $verificationTitles = []): ?string {
     $d = getSpotifyArtistData($name, $verificationTitles);
     return $d ? ($d['image'] ?? null) : null;
