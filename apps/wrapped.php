@@ -43,8 +43,6 @@ $year  = (int)($_GET['year'] ?? date('Y'));
 <html lang="es">
 <head>
     <script src="../assets/js/icon-pack.js"></script>
-    <?php require_once dirname(__DIR__) . "/assets/php/active-interface.php"; emitInterfaceCss("../"); ?>
-    <script src="../assets/js/interface-loader.js?v=fs1"></script>
 <meta charset="UTF-8">
 <title>Wrapped <?= $year ?></title>
 <link rel="stylesheet" href="../assets/css/98.css">
@@ -56,6 +54,11 @@ $year  = (int)($_GET['year'] ?? date('Y'));
 <?php if ($themeCssRel): ?>
 <link rel="stylesheet" id="active-theme-link" href="<?= htmlspecialchars($themeCssRel) ?>">
 <?php endif; ?>
+<!-- INTERFACE CSS al final, como en desktop-base.php: antes iba la
+     primera y tokens.css (:root con los colores Win98) pisaba los de la
+     interfaz → con Kawaii el Wrapped seguía azul y plateado. -->
+<?php require_once dirname(__DIR__) . "/assets/php/active-interface.php"; emitInterfaceCss("../"); ?>
+<script src="../assets/js/interface-loader.js?v=fs1"></script>
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Bungee&family=Bowlby+One+SC&display=swap');
 
