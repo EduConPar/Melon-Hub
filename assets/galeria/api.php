@@ -39,10 +39,7 @@ $st->execute([$userKey]);
 $me = (int)$st->fetchColumn();
 if (!$me) jsonError('Usuario no encontrado', 403);
 
-const GAL_CATEGORIAS = [
-    'ilustracion' => 'Ilustración', 'pixelart' => 'Pixel art', 'ocs' => 'OCs', 'fanart' => 'Fanart',
-    'bocetos' => 'Bocetos', 'paisaje' => 'Paisaje', 'animacion' => 'Animación', 'fotografia' => 'Fotografía',
-];
+const GAL_CATEGORIAS = GALERIA_CATEGORIAS;   /* premios.php */
 const GAL_POR_PAGINA = 40;
 const GAL_DIR = 'uploads/galeria';
 

@@ -207,6 +207,7 @@ function tiendaPrevSlug(string $slug): ?string {
     if (preg_match('/^expositor-hueco-(\d)$/', $slug, $m) && (int)$m[1] > 3) return 'expositor-hueco-' . ((int)$m[1] - 1);
     if (preg_match('/^(media-[a-z]+)-(\d)$/', $slug, $m) && (int)$m[2] > 4) return $m[1] . '-' . ((int)$m[2] - 1);
     if (preg_match('/^(steam-(?:rare|ach)-fila)-(\d)$/', $slug, $m) && (int)$m[2] > 2) return $m[1] . '-' . ((int)$m[2] - 1);
+    if (preg_match('/^gal-obras-(\d)$/', $slug, $m) && (int)$m[1] > 4) return 'gal-obras-' . ((int)$m[1] - 1);
     return null;
 }
 

@@ -15,7 +15,11 @@
      series, libros o música, uno por tipo; 3 elementos + mejoras
      media-<tipo>-4/5), shots, review, steam_rare, steam_ach (filas de 7
      logros + mejoras steam-rare|ach-fila-2/3, máximo 3 filas), game_feat (Juego
-     destacado), playlist (Playlist destacada) y text (Texto libre).
+     destacado), playlist (Playlist destacada), text (Texto libre) y los
+     de la Galería: gal_obras (Obras de la Galería: 3 obras + mejoras
+     gal-obras-4/5), gal_feat (Obra destacada) y gal_artista (Artista de
+     la Galería, sus números). Los de la Galería son gratis y solo
+     enseñan lo que quien mira puede ver ("solo amigos" incluido).
      Reseña, Juego y Playlist destacada se compran en la tienda
      (PF2_PAID): sin comprar se guardan pero no salen. Los tipos viejos
      games / movies / series / books / music pasan a media al leerlos.
@@ -37,7 +41,7 @@ require_once __DIR__ . '/racha.php';                     /* racha diaria (fuegui
 
 const PF2_BASE_SLOTS   = 2;
 const PF2_SLOT_SLUGS   = ['expositor-hueco-3', 'expositor-hueco-4', 'expositor-hueco-5'];
-const PF2_TYPES        = ['media', 'shots', 'review', 'steam_rare', 'steam_ach', 'game_feat', 'playlist', 'text'];
+const PF2_TYPES        = ['media', 'shots', 'review', 'steam_rare', 'steam_ach', 'game_feat', 'playlist', 'text', 'gal_obras', 'gal_feat', 'gal_artista'];
 const PF2_FAV_CATS     = ['games', 'movies', 'series', 'books'];   /* catálogo de títulos (game-catalog) */
 const PF2_MEDIA_CATS   = ['games', 'movies', 'series', 'books', 'music'];
 const PF2_MEDIA_BASE   = 3;                                        /* + media-<tipo>-4 y -5 */
@@ -51,6 +55,8 @@ const PF2_MAX_FEAT_ACH = 8;
 const PF2_MAX_TEXT     = 1000;
 const PF2_PLAYLIST_TRACKS = 5;
 const PF2_MAX_SHOTS    = 3;
+const PF2_GAL_BASE     = 3;                                        /* Obras de la Galería: + gal-obras-4 y -5 */
+const PF2_GAL_MAX      = 5;
 
 /* Medallas: [clave, nombre, emoji, unidad, umbrales bronce/plata/oro].
    De dónde sale cada número: pf2_stats. "Veterano" va por años (365,
@@ -253,7 +259,8 @@ function pf2_slots(PDO $pdo, int $uid): int {
 /* Lo comprado que cambia los expositores (`v2.perks`):
      unlocked  — tipo de pago => comprado;
      media     — tipo => cuántos elementos caben (3, 4 o 5);
-     steamRows — steam_rare / steam_ach => filas de 7 logros (1 a 3). */
+     steamRows — steam_rare / steam_ach => filas de 7 logros (1 a 3);
+     galObras  — cuántas obras caben en Obras de la Galería (3, 4 o 5). */
 function pf2_perks(PDO $pdo, int $uid): array {
     $own = pf2_ownedSlugs($pdo, $uid);
     $unlocked = [];
@@ -268,7 +275,8 @@ function pf2_perks(PDO $pdo, int $uid): array {
         for ($i = 2; $i <= PF2_ACH_ROWS_MAX; $i++) if (isset($own["steam-$k-fila-$i"])) $r++;
         $rows[$type] = $r;
     }
-    return ['unlocked' => $unlocked, 'media' => $media, 'steamRows' => $rows];
+    $gal = PF2_GAL_BASE + (isset($own['gal-obras-4']) ? 1 : 0) + (isset($own['gal-obras-5']) ? 1 : 0);
+    return ['unlocked' => $unlocked, 'media' => $media, 'steamRows' => $rows, 'galObras' => $gal];
 }
 
 /* ── Utilidades ──────────────────────────────────────────────────── */
@@ -601,7 +609,13 @@ function pf2_cleanConfig(string $type, $cfg): array {
             $cat = in_array($cfg['category'] ?? '', ['movies', 'series', 'books', 'games', 'music'], true) ? $cfg['category'] : '';
             return ['category' => $cat, 'title' => mb_substr(trim((string)($cfg['title'] ?? '')), 0, 200)];
         case 'steam_rare':
+        case 'gal_artista':
             return [];
+        case 'gal_obras':
+            /* Como Media favorita: se guardan hasta 5 aunque quepan 3. */
+            return ['ids' => array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($cfg['ids'] ?? []))))), 0, PF2_GAL_MAX)];
+        case 'gal_feat':
+            return ['id' => max(0, (int)($cfg['id'] ?? 0))];
         case 'steam_ach':
             $items = [];
             foreach ((array)($cfg['items'] ?? []) as $it) {
@@ -678,7 +692,7 @@ function pf2_saveShowcases(PDO $pdo, int $uid, array $list): array {
 }
 
 /* Expositores con sus datos ya listos para pintar. */
-function pf2_showcases(PDO $pdo, int $uid): array {
+function pf2_showcases(PDO $pdo, int $uid, int $viewerUid = 0): array {
     $out = [];
     $raw = pf2_rawShowcases($pdo, $uid);
     /* Steam (fase 2): solo si está vinculado y hay clave. */
@@ -689,6 +703,7 @@ function pf2_showcases(PDO $pdo, int $uid): array {
     foreach ($raw as $s) {
         if ($s['type'] === 'media' && $s['config']['cat'] === 'games') $favTitles = array_slice($s['config']['titles'], 0, $perks['media']['games']);
     }
+    $viewerUid = $viewerUid ?: $uid;
     foreach ($raw as $s) {
         $cfg = $s['config'];
         $data = [];
@@ -805,6 +820,11 @@ function pf2_showcases(PDO $pdo, int $uid): array {
                     }
                 }
                 break;
+            case 'gal_obras':
+            case 'gal_feat':
+            case 'gal_artista':
+                $data = pf2_galeria($pdo, $uid, $viewerUid, $kind, $cfg, $perks['galObras']);
+                break;
             case 'steam_rare':
                 $data = $sid !== '' ? ['items' => steam_rarest($sid, $owned, $favTitles, PF2_ACH_ROW * $perks['steamRows']['steam_rare']),
                                        'totals' => steam_totals($owned)] : [];
@@ -818,6 +838,137 @@ function pf2_showcases(PDO $pdo, int $uid): array {
         $out[] = ['type' => $s['type'], 'config' => $s['config'], 'data' => $data];
     }
     return $out;
+}
+
+/* ── Expositores de la Galería ──────────────────────────────────────
+   Las obras publicadas en Explorar (assets/galeria/). Quien mira solo ve
+   lo que vería en la Galería: lo público y, si es amigo (o el dueño), lo
+   de "solo amigos". Despublicada o fuera de su vista = no sale. */
+function pf2_galVisible(PDO $pdo, int $uid, int $viewerUid): string {
+    static $cache = [];
+    $k = "$uid|$viewerUid";
+    if (!isset($cache[$k])) {
+        require_once dirname(__DIR__) . '/social-helpers.php';
+        $todo = $uid === $viewerUid || ($viewerUid > 0 && isMutualFollow($pdo, $viewerUid, $uid));
+        $cache[$k] = 'o.borrado_en IS NULL' . ($todo ? '' : " AND o.visibilidad = 'todos'");
+    }
+    return $cache[$k];
+}
+
+function pf2_galeria(PDO $pdo, int $uid, int $viewerUid, string $kind, array $cfg, int $caben): array {
+    try {
+        require_once dirname(__DIR__) . '/galeria/premios.php';
+        premios_esquema($pdo);
+        $vis = pf2_galVisible($pdo, $uid, $viewerUid);
+        $dir = 'uploads/galeria/';
+        if ($kind === 'gal_obras') {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM galeria_obras o WHERE o.user_id = ? AND $vis");
+            $st->execute([$uid]);
+            $total = (int)$st->fetchColumn();
+            /* Las elegidas que quepan (3 + mejoras), en su orden; si alguna
+               ya no se puede ver, sale la siguiente de las guardadas. */
+            $ids = $cfg['ids'];
+            if (!$ids) return ['items' => [], 'total' => $total];
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $st = $pdo->prepare("SELECT o.id, o.titulo, o.mini, o.ancho, o.alto FROM galeria_obras o WHERE o.user_id = ? AND o.id IN ($ph) AND $vis");
+            $st->execute(array_merge([$uid], $ids));
+            $byId = [];
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $byId[(int)$r['id']] = $r;
+            $ids = array_slice(array_values(array_filter($ids, fn($i) => isset($byId[$i]))), 0, $caben);
+            $premios = premios_resumen($pdo, 'obra', $ids);
+            $items = [];
+            foreach ($ids as $id) {
+                $r = $byId[$id];
+                $items[] = ['id' => $id, 'titulo' => $r['titulo'], 'mini' => $dir . $r['mini'],
+                            'premios' => (object)($premios[(string)$id] ?? [])];
+            }
+            return ['items' => $items, 'total' => $total];
+        }
+        if ($kind === 'gal_feat') {
+            if (!$cfg['id']) return [];
+            $st = $pdo->prepare("SELECT o.* FROM galeria_obras o WHERE o.id = ? AND o.user_id = ? AND $vis");
+            $st->execute([$cfg['id'], $uid]);
+            $o = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$o) return [];
+            $id = (int)$o['id'];
+            $oc = '';
+            if ($o['oc_id']) {
+                $st = $pdo->prepare('SELECT nombre FROM ocs WHERE id = ? AND user_id = ?');
+                try { $st->execute([(int)$o['oc_id'], $uid]); $oc = (string)$st->fetchColumn(); } catch (Throwable $e) {}
+            }
+            $st = $pdo->prepare('SELECT COUNT(*) FROM galeria_comentarios WHERE obra_id = ? AND borrado_en IS NULL');
+            $st->execute([$id]);
+            $nCom = (int)$st->fetchColumn();
+            $ult = null;
+            if ($o['comentarios'] && $nCom) {
+                $st = $pdo->prepare("SELECT c.texto, UNIX_TIMESTAMP(c.creado_en) ts, u.user_key, u.label, u.username
+                                     FROM galeria_comentarios c JOIN usuarios u ON u.id = c.user_id
+                                     WHERE c.obra_id = ? AND c.borrado_en IS NULL ORDER BY c.id DESC LIMIT 1");
+                $st->execute([$id]);
+                if ($r = $st->fetch(PDO::FETCH_ASSOC)) {
+                    $ult = ['texto' => $r['texto'], 'ts' => (int)$r['ts'], 'key' => $r['user_key'],
+                            'label' => pf2_label($r), 'img' => pf2_avatar($r)];
+                }
+            }
+            return [
+                'id' => $id, 'titulo' => $o['titulo'], 'descripcion' => (string)$o['descripcion'],
+                'categoria' => GALERIA_CATEGORIAS[$o['categoria']] ?? $o['categoria'],
+                'imagen' => $dir . $o['archivo'], 'mini' => $dir . $o['mini'],
+                'ancho' => (int)$o['ancho'], 'alto' => (int)$o['alto'],
+                'ts' => strtotime($o['creado_en']), 'vistas' => (int)$o['vistas'], 'oc' => $oc,
+                'premios' => (object)(premios_resumen($pdo, 'obra', [$id])[(string)$id] ?? []),
+                'misPremios' => premios_mios($pdo, $viewerUid, 'obra', [$id])[(string)$id] ?? [],
+                'comentarios' => $o['comentarios'] ? $nCom : null, 'ultimo' => $ult,
+                'mia' => $viewerUid === $uid,
+            ];
+        }
+        /* gal_artista: sus números (de lo que quien mira puede ver; los
+           premios dados son todos). */
+        $st = $pdo->prepare("SELECT COUNT(*) n, COALESCE(SUM(o.vistas), 0) v, UNIX_TIMESTAMP(MIN(o.creado_en)) desde
+                             FROM galeria_obras o WHERE o.user_id = ? AND $vis");
+        $st->execute([$uid]);
+        $t = $st->fetch(PDO::FETCH_ASSOC);
+        if (!(int)$t['n']) return [];
+        $st = $pdo->prepare("SELECT COUNT(*) FROM melon_premios p JOIN galeria_obras o ON o.id = p.objetivo_id
+                             WHERE p.objetivo = 'obra' AND o.user_id = ? AND $vis");
+        $st->execute([$uid]);
+        $enObras = (int)$st->fetchColumn();
+        $st = $pdo->prepare('SELECT COUNT(*) FROM melon_premios WHERE de_id = ?');
+        $st->execute([$uid]);
+        $dados = (int)$st->fetchColumn();
+        $st = $pdo->prepare("SELECT o.categoria, COUNT(*) n FROM galeria_obras o WHERE o.user_id = ? AND $vis
+                             GROUP BY o.categoria ORDER BY n DESC, MAX(o.id) DESC LIMIT 1");
+        $st->execute([$uid]);
+        $cat = $st->fetch(PDO::FETCH_ASSOC);
+        return [
+            'obras' => (int)$t['n'], 'vistas' => (int)$t['v'], 'premiosObras' => $enObras, 'premiosDados' => $dados,
+            'desde' => (int)$t['desde'],
+            'catFav' => $cat ? ['nombre' => GALERIA_CATEGORIAS[$cat['categoria']] ?? $cat['categoria'], 'n' => (int)$cat['n']] : null,
+        ];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/* Mis obras publicadas (para elegir las de Obras de la Galería y la Obra
+   destacada en Personalizar): todas, también las de "solo amigos". */
+function pf2_myGalleryWorks(PDO $pdo, int $uid): array {
+    try {
+        require_once dirname(__DIR__) . '/galeria/premios.php';
+        premios_esquema($pdo);
+        $st = $pdo->prepare("SELECT id, titulo, mini, visibilidad FROM galeria_obras WHERE user_id = ? AND borrado_en IS NULL ORDER BY id DESC LIMIT 500");
+        $st->execute([$uid]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        $premios = premios_resumen($pdo, 'obra', array_column($rows, 'id'));
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = ['id' => (int)$r['id'], 'titulo' => $r['titulo'], 'mini' => 'uploads/galeria/' . $r['mini'],
+                      'amigos' => $r['visibilidad'] === 'amigos', 'premios' => (object)($premios[(string)$r['id']] ?? [])];
+        }
+        return $out;
+    } catch (Throwable $e) {
+        return [];
+    }
 }
 
 /* Playlist destacada: una propia o en la que colabora (si deja de
@@ -936,7 +1087,7 @@ function pf2_profile(PDO $pdo, int $uid, int $viewerUid): array {
     return [
         'slots'     => pf2_slots($pdo, $uid),
         'maxSlots'  => PF2_BASE_SLOTS + count(PF2_SLOT_SLUGS),
-        'showcases' => pf2_showcases($pdo, $uid),
+        'showcases' => pf2_showcases($pdo, $uid, $viewerUid),
         'perks'     => pf2_perks($pdo, $uid),
         'comments'  => pf2_comments($pdo, $uid, $viewerUid),
         'stats'     => pf2_stats($pdo, $uid),

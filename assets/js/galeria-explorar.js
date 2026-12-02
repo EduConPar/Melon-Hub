@@ -181,6 +181,18 @@
         g.innerHTML = S.obras.map(tarjeta).join('') +
             (S.mas ? '<div class="gx-span gx-mas"><button class="button" id="gx-mas">Cargar más</button></div>' : '');
     }
+    /* Las obras de un usuario (con el chip "Obras de X ✕ Quitar"): lo pide
+       "Ver todas en la Galería" del expositor del perfil, por ?autor= o
+       por postMessage si la Galería ya estaba abierta. */
+    function verAutor(key, label) {
+        S.autor = { key: key, label: label || key }; S.modo = 'recientes'; S.cat = ''; S.q = ''; S.premio = '';
+        var b = $('gx-buscar'); if (b) b.value = '';
+        var pr = $('gx-premio'); if (pr) pr.value = '';
+        pintarLateral();
+        /* mostrarPestana ya carga el muro si estaba vacío: no pedirlo dos veces. */
+        mostrarPestana('explorar');
+        if (!S.cargando) cargarMuro(true);
+    }
     function elegirModo(m) {
         S.modo = m; S.autor = null;
         if (m === 'amigos') { localStorage.setItem('gx-amigos-visto', String(Date.now())); if (S.resumen) S.resumen.nuevasAmigos = 0; }
@@ -469,11 +481,6 @@
         $('gx-top').addEventListener('click', function (e) {
             var t = e.target.closest('[data-autor]'); if (t) verPerfil(t.dataset.autor);
         });
-        $('gx-mi-perfil').addEventListener('click', function () {
-            var yo = S.resumen && S.resumen.yo;
-            if (!yo) return;
-            S.autor = { key: yo, label: 'ti' }; S.modo = 'recientes'; pintarLateral(); cargarMuro(true);
-        });
         var tq = null;
         $('gx-buscar').addEventListener('input', function () {
             var v = this.value;
@@ -585,9 +592,15 @@
         });
         /* El escritorio pide abrir una obra (aviso de un premio). */
         window.addEventListener('message', function (e) {
-            if (e.origin !== location.origin || !e.data || e.data.type !== 'galeria-open-obra') return;
-            mostrarPestana('explorar');
-            abrirObra(+e.data.id);
+            if (e.origin !== location.origin || !e.data) return;
+            if (e.data.type === 'galeria-open-obra') {
+                mostrarPestana('explorar');
+                abrirObra(+e.data.id);
+            } else if (e.data.type === 'galeria-autor' && e.data.key) {
+                /* "Ver todas en la Galería" del expositor del perfil. */
+                if ($('gx-obra').style.display === 'flex') cerrarObra();
+                verAutor(String(e.data.key), String(e.data.label || ''));
+            }
         });
     }
     function ajusteActual() {
@@ -614,7 +627,9 @@
     enlazar();
     pintarLateral();
     cargarResumen();
-    var obraUrl = +(new URLSearchParams(location.search).get('obra') || 0);
-    mostrarPestana('explorar');
+    var qs = new URLSearchParams(location.search);
+    var obraUrl = +(qs.get('obra') || 0);
+    if (qs.get('autor')) verAutor(qs.get('autor'), qs.get('label') || '');
+    else mostrarPestana('explorar');
     if (obraUrl) abrirObra(obraUrl);
 })();

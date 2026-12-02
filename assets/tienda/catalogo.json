@@ -82,6 +82,8 @@
     { "categoria": "perfil", "slug": "media-books-5", "nombre": "Libros favoritos", "descripcion": "El quinto y último hueco en tu Media favorita de libros (antes, el cuarto).", "precio": 1000 },
     { "categoria": "perfil", "slug": "media-music-4", "nombre": "Música favorita", "descripcion": "Un cuarto hueco en tu Media favorita de música.", "precio": 500 },
     { "categoria": "perfil", "slug": "media-music-5", "nombre": "Música favorita", "descripcion": "El quinto y último hueco en tu Media favorita de música (antes, el cuarto).", "precio": 1000 },
+    { "categoria": "perfil", "slug": "gal-obras-4", "nombre": "Obras de la Galería", "descripcion": "Una cuarta obra en tu expositor Obras de la Galería.", "precio": 500 },
+    { "categoria": "perfil", "slug": "gal-obras-5", "nombre": "Obras de la Galería", "descripcion": "La quinta y última obra en tu expositor Obras de la Galería (antes, la cuarta).", "precio": 1000 },
     { "categoria": "perfil", "slug": "steam-rare-fila-2", "nombre": "Logros raros de Steam", "descripcion": "Una fila más de 7 logros en el expositor Logros raros de Steam.", "precio": 500 },
     { "categoria": "perfil", "slug": "steam-rare-fila-3", "nombre": "Logros raros de Steam", "descripcion": "Una fila más de 7 logros en el expositor Logros raros de Steam (antes, la fila 2).", "precio": 1000 },
     { "categoria": "perfil", "slug": "steam-ach-fila-2", "nombre": "Logros de Steam", "descripcion": "Una fila más de 7 logros en el expositor Logros de Steam.", "precio": 500 },

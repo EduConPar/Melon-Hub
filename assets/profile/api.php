@@ -23,6 +23,7 @@
    POST  ?action=save-showcases        { showcases: [{type, config}] }
    GET   ?action=game-catalog&q=…[&cat=movies|series|books]
    GET   ?action=my-playlists          (Playlist destacada)
+   GET   ?action=my-gallery-works      (expositores de la Galería)
    GET   ?action=steam-game-match&title=…   (Juego destacado)
    GET   ?action=my-screenshots
    POST  ?action=gallery-screenshots   { items: [{ driveId, caption, game }] }
@@ -2510,6 +2511,12 @@ case 'game-catalog': {
 case 'my-playlists': {
     require_once __DIR__ . '/perfil2.php';
     jsonResponse(['ok' => true, 'playlists' => pf2_myPlaylists($pdo, pf_uid($pdo, $userKey))]);
+}
+
+/* Mis obras publicadas en la Galería (Obras de la Galería y Obra destacada). */
+case 'my-gallery-works': {
+    require_once __DIR__ . '/perfil2.php';
+    jsonResponse(['ok' => true, 'obras' => pf2_myGalleryWorks($pdo, pf_uid($pdo, $userKey))]);
 }
 
 /* Juego destacado: el juego de mi Steam que corresponde a un título del

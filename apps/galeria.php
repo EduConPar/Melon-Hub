@@ -90,9 +90,6 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
                 <div class="gal-side-head">👑 Más premiados · semana</div>
                 <div id="gx-top"></div>
             </div>
-            <div class="gx-side-foot">
-                <button class="button" id="gx-mi-perfil"><img src="../assets/img/appIcons/profileIcon.png" alt="" class="gx-ic14">Mi perfil de artista</button>
-            </div>
         </div>
         <!-- ── Filtros de Galería ── -->
         <div class="gal-sidebar-section" data-for-tab="galeria" style="display:none;">

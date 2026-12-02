@@ -2884,6 +2884,19 @@ window.notifSystem = (function() {
         }
     }
     window.melonOpenGaleria = openGaleria;
+    /* Las obras de un usuario en Explorar ("Ver todas en la Galería" del
+       expositor Obras de la Galería del perfil): igual que la obra, por
+       la URL (?autor=) o por postMessage. */
+    window.melonOpenGaleriaAutor = function(key, label) {
+        if (!key) return;
+        if (!galLoaded) {
+            galIframe.src = appSrc('apps/galeria.php?autor=' + encodeURIComponent(key) + '&label=' + encodeURIComponent(label || ''));
+            galLoaded = true;
+        } else if (galIframe.contentWindow) {
+            galIframe.contentWindow.postMessage({ type: 'galeria-autor', key: key, label: label || '' }, '*');
+        }
+        openGaleria();
+    };
 
     document.getElementById('galeria-icon').addEventListener('dblclick', function() { openGaleria(); });
 

@@ -29,10 +29,6 @@
 
 /* ─── Sidebar ─── */
 .gx-side-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.gx-side-foot {
-    padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
-    border-top: 1px solid var(--border); box-shadow: 0 -1px 0 var(--bezel-light-1);
-}
 .gx-it {
     display: flex; align-items: center; gap: 6px; padding: 4px 8px;
     font-size: 11px; color: var(--text); cursor: pointer;
@@ -58,7 +54,6 @@
 .gx-top > div { min-width: 0; }
 .gx-top b, .gx-top small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gx-rk { width: 12px; flex-shrink: 0; font-weight: bold; color: var(--gold, #b8860b); }
-#gx-mi-perfil { display: flex; align-items: center; justify-content: center; }
 
 /* Fotos de usuario: CUADRADAS, con su marco (marcos.css pinta el marco en
    ::before y pone --mk-t/r/b/l, lo que sobresale en fracción del lado).

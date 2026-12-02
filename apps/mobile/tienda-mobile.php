@@ -910,6 +910,7 @@ function tiendaPrevSlug(slug) {
     if ((m = /^expositor-hueco-(\d)$/.exec(slug)) && +m[1] > 3) return 'expositor-hueco-' + (m[1] - 1);
     if ((m = /^(media-[a-z]+)-(\d)$/.exec(slug)) && +m[2] > 4) return m[1] + '-' + (m[2] - 1);
     if ((m = /^(steam-(?:rare|ach)-fila)-(\d)$/.exec(slug)) && +m[2] > 2) return m[1] + '-' + (m[2] - 1);
+    if ((m = /^gal-obras-(\d)$/.exec(slug)) && +m[1] > 4) return 'gal-obras-' + (m[1] - 1);
     return null;
 }
 
@@ -961,7 +962,11 @@ var CADENAS_PERFIL = [
 })).concat([['rare', 'Logros raros de Steam'], ['ach', 'Logros de Steam']].map(function(m){
     return { slugs: ['steam-' + m[0] + '-fila-2', 'steam-' + m[0] + '-fila-3'], icono: 'steamIcon', base: 1,
              cosa: 'filas', nombre: m[1], fin: function(n){ return 'Ya tiene' + (_gift ? '' : 's') + ' las ' + n + ' filas: ' + (n * 7) + ' logros en el expositor.'; } };
-}));
+})).concat([
+    /* Obras de la Galería (expositor gratis): de 3 a 5 obras. */
+    { slugs: ['gal-obras-4', 'gal-obras-5'], icono: 'galeriaIcon', base: 3, cosa: 'obras', nombre: 'Obras de la Galería',
+      fin: function(n){ return 'Ya tiene' + (_gift ? '' : 's') + ' todos los huecos: ' + n + ' obras en ' + (_gift ? 'su' : 'tu') + ' expositor Obras de la Galería.'; } }
+]);
 function perfilPrecio(p) {
     return p + ' <img src="../../assets/img/appIcons/puntosAutismo.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;">';
 }
@@ -1028,7 +1033,7 @@ function renderPerfil(view, items) {
             '</div></div>';
     }).join('');
     if (anchas) {
-        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo) y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
+        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo), más obras en Obras de la Galería (de 3 a 5) y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
     }
     if (adicionales.length) {
         var iconos = { 'expositor-resena': 'bestOfTheYearIcon', 'expositor-juego-destacado': 'juegosIcon', 'expositor-playlist': 'songIcon' };

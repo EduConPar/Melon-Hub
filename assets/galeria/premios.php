@@ -25,6 +25,13 @@ const PREMIOS = [
     'genio'    => 'GENIO',
 ];
 
+/* Categorías de las obras (clave => nombre). Aquí y no en api.php porque
+   también las usa el perfil (expositores de la Galería, perfil2.php). */
+const GALERIA_CATEGORIAS = [
+    'ilustracion' => 'Ilustración', 'pixelart' => 'Pixel art', 'ocs' => 'OCs', 'fanart' => 'Fanart',
+    'bocetos' => 'Bocetos', 'paisaje' => 'Paisaje', 'animacion' => 'Animación', 'fotografia' => 'Fotografía',
+];
+
 /* Tablas de la Galería con comunidad y de los premios. Una vez por
    versión de este archivo (melon_esquema). */
 function premios_esquema(PDO $pdo): void {
