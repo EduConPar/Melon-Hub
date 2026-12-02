@@ -159,32 +159,68 @@
         ctx.fillText(s, x, y);
     }
     /* Color predominante de la portada (como el fondo de Spotify): la
-       portada en 48×48, colores agrupados (4 bits por canal) y el grupo con
-       más píxeles, con algo de ventaja para los colores vivos frente a
-       negros, blancos y grises; se devuelve la media real del grupo. */
-    /* Nunca negro (pedido 1/12): los grupos casi negros no cuentan; si la
-       portada es toda negra, el color de acento del tema. */
+       portada en 48×48 y los colores agrupados (4 bits por canal). Cuentan
+       el doble los píxeles del borde (las 4 filas/columnas de fuera), y los
+       colores vivos tienen algo de ventaja. Se devuelve la media real del
+       grupo ganador.
+       Blancos, negros y grises (neutro()) van aparte y solo ganan si de
+       verdad mandan en la portada (pedido 2/12, como Spotify): la mitad o
+       más de toda la portada, o el 60 % o más del borde. Si no, gana el
+       color, aunque haya poco (una portada verde oscuro con letras y
+       detalles blancos da fondo verde). Los oscuros o claros CON color
+       (verde oscuro, granate, marino, pastel) no son neutros.
+       Antes (1/12): nunca negro; quitado al pedir esto. */
+    var BORDE_PX = 4, NEUTRO_TODO = 0.5, NEUTRO_BORDE = 0.6;
+    function neutro(r, g, b) {
+        var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        var sat = mx ? (mx - mn) / mx : 0;
+        if (mx < 36 || (mx < 50 && sat < 0.6)) return true;   /* negro y casi negro */
+        if (mx < 100 && sat < 0.35) return true;     /* gris muy oscuro */
+        if (mn > 225) return true;                   /* blanco y casi blanco */
+        if (sat < 0.15) return true;                 /* grises */
+        return false;
+    }
     function colorPredominante(cov, acento) {
         if (!cov) return acento;
         var n = 48, cv = document.createElement('canvas');
         cv.width = cv.height = n;
         var x = cv.getContext('2d', { willReadFrequently: true });
         x.drawImage(cov.img, cov.sx, cov.sy, cov.lado, cov.lado, 0, 0, n, n);
-        var px = x.getImageData(0, 0, n, n).data, grupos = {};
+        var px = x.getImageData(0, 0, n, n).data;
+        var color = {}, neutros = {}, total = 0, borde = 0;
         for (var i = 0; i < px.length; i += 4) {
             var r = px[i], g = px[i + 1], b = px[i + 2];
-            var k = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4);
-            var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-            if (mx < 48) continue;
-            var sat = mx ? (mx - mn) / mx : 0;
-            var peso = 1 + 1.5 * sat * (mx > 40 ? 1 : 0);
-            var gr = grupos[k] || (grupos[k] = { p: 0, r: 0, g: 0, b: 0, n: 0 });
-            gr.p += peso; gr.r += r; gr.g += g; gr.b += b; gr.n++;
+            var p = i / 4, fx = p % n, fy = (p - fx) / n;
+            var enBorde = fx < BORDE_PX || fy < BORDE_PX || fx >= n - BORDE_PX || fy >= n - BORDE_PX;
+            total++; if (enBorde) borde++;
+            var gr;
+            if (neutro(r, g, b)) {
+                /* Neutros por brillo (8 escalones): todo el blanco roto junto. */
+                var k = Math.max(r, g, b) >> 5;
+                gr = neutros[k] || (neutros[k] = { p: 0, todo: 0, borde: 0, r: 0, g: 0, b: 0, n: 0 });
+                gr.todo++; if (enBorde) gr.borde++;
+            } else {
+                var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+                var sat = (mx - mn) / mx;
+                var kc = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4);
+                gr = color[kc] || (color[kc] = { p: 0, r: 0, g: 0, b: 0, n: 0 });
+                gr.p += (1 + 1.5 * sat) * (enBorde ? 2 : 1);
+            }
+            gr.r += r; gr.g += g; gr.b += b; gr.n++;
         }
-        var mejor = null;
-        Object.keys(grupos).forEach(function (k) { if (!mejor || grupos[k].p > mejor.p) mejor = grupos[k]; });
-        if (!mejor) return acento;
-        return 'rgb(' + Math.round(mejor.r / mejor.n) + ',' + Math.round(mejor.g / mejor.n) + ',' + Math.round(mejor.b / mejor.n) + ')';
+        var media = function (m) {
+            return 'rgb(' + Math.round(m.r / m.n) + ',' + Math.round(m.g / m.n) + ',' + Math.round(m.b / m.n) + ')';
+        };
+        var mejorNeutro = null, mejorColor = null;
+        Object.keys(neutros).forEach(function (k) {
+            var m = neutros[k];
+            m.p = Math.max(m.todo / total / NEUTRO_TODO, m.borde / borde / NEUTRO_BORDE);
+            if (!mejorNeutro || m.p > mejorNeutro.p) mejorNeutro = m;
+        });
+        Object.keys(color).forEach(function (k) { if (!mejorColor || color[k].p > mejorColor.p) mejorColor = color[k]; });
+        /* m.p >= 1: llega a la mitad de la portada o al 60 % del borde. */
+        if (mejorNeutro && (mejorNeutro.p >= 1 || !mejorColor)) return media(mejorNeutro);
+        return mejorColor ? media(mejorColor) : acento;
     }
     /* Fondo: color plano, el predominante de la portada (una vez). Antes
        era la portada difuminada (cambiado el 1/12, pedido). */
