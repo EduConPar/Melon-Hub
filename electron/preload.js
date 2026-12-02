@@ -85,6 +85,17 @@ contextBridge.exposeInMainWorld('melonDesktop', {
         },
     },
 
+    /* Google Drive (google-drive.js, desde la 0.3.12): el inicio de sesión
+       de Google va por el navegador del sistema. googleToken(scope) →
+       { access_token, expires_in, scope } | { error }. Lo usa
+       assets/js/gdrive-desktop.js. */
+    googleToken(scope) {
+        return ipcRenderer.invoke('melon:google-token', scope);
+    },
+    cancelGoogleToken() {
+        ipcRenderer.send('melon:google-token-cancel');
+    },
+
     /* Reproductor flotante (apps/mini-player.html, mini-player.js). */
     mini: {
         onState(cb) {

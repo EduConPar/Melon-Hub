@@ -46,6 +46,8 @@ $bodyClass = trim($bodyIfaceClass . ' ' . $activeThemeClass);
 <?php endif; ?>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <!-- Google Identity Services para auth de Drive cuando guardas a Galería -->
+<!-- En la app de escritorio, Drive inicia sesión en el navegador del sistema (antes del script de Google). -->
+<script src="../assets/js/gdrive-desktop.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/gdrive-desktop.js'); ?>"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <!-- Icon-pack swap: reescribe los <img src="appIcons/X.png"> con el
      pack del usuario (Melon / Claro / Oscuro / etc). Debe ir antes del

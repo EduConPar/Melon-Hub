@@ -654,6 +654,8 @@ body{
 <!-- PDF.js -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <!-- Google Identity Services (OAuth para Drive) -->
+<!-- En la app de escritorio, Drive inicia sesión en el navegador del sistema (antes del script de Google). -->
+<script src="../assets/js/gdrive-desktop.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/gdrive-desktop.js'); ?>"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
 /* ════════════════════════════════════════

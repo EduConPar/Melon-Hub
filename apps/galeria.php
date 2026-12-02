@@ -58,6 +58,8 @@ if ($activeTheme !== '' && isset(((array)$_userThemes['themes'])[$activeTheme]))
     <?php if ($activeThemeCss): ?>
     <link rel="stylesheet" id="active-theme-link" href="<?php echo htmlspecialchars($activeThemeCss); ?>">
     <?php endif; ?>
+    <!-- En la app de escritorio, Drive inicia sesión en el navegador del sistema (antes del script de Google). -->
+    <script src="../assets/js/gdrive-desktop.js?v=<?php echo @filemtime(dirname(__DIR__) . '/assets/js/gdrive-desktop.js'); ?>"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="<?php echo htmlspecialchars($activeThemeClass); ?>">
