@@ -108,9 +108,10 @@ $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUI
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $desktopUserKey);
 $betaSuscrito = melon_betaSuscrito($pdo, $desktopUserKey);   /* la casilla; en dev $esBeta es siempre true */
-/* Melon Wrapped: en diciembre sale en el menú Inicio y lo anuncia el haro. */
+/* Melon Wrapped: en diciembre sale en el menú Inicio y lo anuncia el haro.
+   Hasta lanzarlo (melon_wrappedParaTodos), solo con las funciones de dev. */
 require_once __DIR__ . '/assets/music/wrapped-fechas.php';
-$wrappedDisponible = melon_wrappedDisponible();
+$wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
 $wrappedAnio = melon_wrappedAnio();
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';

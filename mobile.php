@@ -179,7 +179,8 @@ $funcionesDev = melon_funcionesDev($pdo, $userKey);
 /* Melon Wrapped (assets/music/wrapped-fechas.php): en diciembre, entrada
    en Ajustes para volver a abrirlo (el aviso push solo sale una vez). */
 require_once __DIR__ . '/assets/music/wrapped-fechas.php';
-$wrappedDisponible = melon_wrappedDisponible();
+/* Hasta lanzarlo (melon_wrappedParaTodos), solo con las funciones de dev. */
+$wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
 $wrappedAnio = melon_wrappedAnio();
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira

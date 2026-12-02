@@ -128,7 +128,8 @@ if ($hora >= 22 && cron_toca($pdo, $hoy, 'racha')) {
 
 /* ── Melon Wrapped (diciembre, 10:00–22:00, una vez por año) ── */
 $wAnio = melon_wrappedAnio();
-if (melon_wrappedDisponible() && $hora >= 10 && $hora < 22
+/* melon_wrappedParaTodos(): hasta lanzarlo no sale (ni en main). */
+if (melon_wrappedDisponible() && melon_wrappedParaTodos() && $hora >= 10 && $hora < 22
     && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD)
     && cron_toca($pdo, $wAnio . '-12-01', 'wrapped')) {
     try {
