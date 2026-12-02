@@ -1,8 +1,9 @@
 <?php
 /* ──────────────────────────────────────────────────────────────────────
    WRAPPED — diapositivas nuevas (2/12/2026, elegidas de la maqueta
-   electron/.e2e/wrapped/ideas-preview.png): alma gemela, personalidad,
-   reloj, la obsesión, fan nº 1, antes que nadie y Melon Hub en el año.
+   electron/.e2e/wrapped/ideas-preview.png): tu tribu, alma gemela,
+   personalidad, reloj, la obsesión, fan nº 1, antes que nadie y Melon Hub
+   en el año.
    Lo usa actionStats (wrapped-api.php) → clave `extras` del JSON; cada
    una es null si no hay datos para enseñarla (el cliente la salta).
 
@@ -22,6 +23,50 @@
    ────────────────────────────────────────────────────────────────────── */
 
 const WR_MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+/* ── Tribus (nombres decididos así, 2/12) ──────────────────────────────
+   Cada género (tag de Last.fm o género de Spotify, en minúsculas) va a
+   la primera tribu de la lista con una palabra clave que coincida
+   exacta; si no, a la primera que la contenga. El orden importa: "latin
+   trap" es De Calle antes que Barras, "indie rock" Indie antes que
+   Contracultura, "heavy metal" High Voltage. Tu tribu = la que más pesa
+   en tus géneros; si ninguna llega al 25%, Shuffle. */
+const WR_TRIBUS = [
+    'Rumbo a Seúl'       => ['k-pop', 'kpop', 'j-pop', 'jpop', 'korean', 'japanese', 'city pop'],
+    'Gamer'              => ['soundtrack', 'video game', 'videogame', 'game', 'anime', 'ost', 'score', 'vocaloid'],
+    'De Calle'           => ['reggaeton', 'reguet', 'latin trap', 'trap latino', 'dembow', 'urbano', 'perreo', 'latin urban'],
+    'High Voltage'       => ['metal', 'hardcore', 'thrash', 'deathcore'],
+    'B-Sides'            => ['80s', '90s', '70s', '60s', 'oldies', 'disco', 'synthpop', 'synth-pop', 'new wave', 'retro'],
+    'Pop Star'           => ['pop', 'dance pop', 'electropop', 'latin pop', 'teen pop', 'europop'],
+    'Indie de Madrugada' => ['indie', 'alternative', 'alternativo', 'bedroom', 'shoegaze', 'dream pop', 'lo-fi', 'lofi'],
+    'Contracultura'      => ['rock', 'punk', 'grunge', 'garage', 'emo'],
+    'Barras'             => ['hip hop', 'hip-hop', 'hiphop', 'rap', 'trap', 'drill', 'grime'],
+    'After Hours'        => ['electronic', 'electronica', 'electrónica', 'house', 'techno', 'edm', 'dubstep', 'trance', 'dance', 'drum and bass', 'dnb'],
+    'Raíz y Guitarra'    => ['flamenco', 'rumba', 'cantautor', 'singer-songwriter', 'folk', 'acoustic', 'copla'],
+    'Slow Motion'        => ['r&b', 'rnb', 'soul', 'bolero', 'ballad', 'balada'],
+];
+const WR_SHUFFLE = 'Shuffle';
+
+function wr_tribuDe(string $tag): ?string {
+    $tag = mb_strtolower(trim($tag), 'UTF-8');
+    foreach (WR_TRIBUS as $t => $kws) if (in_array($tag, $kws, true)) return $t;
+    foreach (WR_TRIBUS as $t => $kws) foreach ($kws as $k) if (mb_strpos($tag, $k) !== false) return $t;
+    return null;
+}
+/* [tribu => peso] (ordenado) a partir de [género => peso]. */
+function wr_pesosTribu(array $generos): array {
+    $out = [];
+    foreach ($generos as $g => $w) { $t = wr_tribuDe((string)$g); if ($t) $out[$t] = ($out[$t] ?? 0) + $w; }
+    arsort($out);
+    return $out;
+}
+function wr_tribuGanadora(array $pesos): ?array {
+    $tot = array_sum($pesos);
+    if (!$tot) return null;
+    $t = (string)array_key_first($pesos);
+    $pct = (int)round($pesos[$t] / $tot * 100);
+    return $pct < 25 ? ['tribu' => WR_SHUFFLE, 'pct' => $pct, 'top' => $t] : ['tribu' => $t, 'pct' => $pct, 'top' => $t];
+}
 
 function wr_artLimpio(string $a): string {
     $a = trim(preg_replace('/\s+/u', ' ', $a));
@@ -47,10 +92,12 @@ function wr_madridSql(PDO $pdo, int $year): string {
     static $cache = [];
     if (isset($cache[$year])) return $cache[$year];
     $off = (int)$pdo->query("SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW())")->fetchColumn();
-    $ini = gmdate('Y-m-d 01:00:00', strtotime("last sunday of march $year UTC"));
-    $fin = gmdate('Y-m-d 01:00:00', strtotime("last sunday of october $year UTC"));
+    /* Límites como número AAAAMMDDhhmmss: MySQL los compara igual con un
+       DATETIME y no llevan comillas ni ":" dentro del SQL. */
+    $ini = gmdate('Ymd010000', strtotime("last sunday of march $year UTC"));
+    $fin = gmdate('Ymd010000', strtotime("last sunday of october $year UTC"));
     $utc = "DATE_SUB(played_at, INTERVAL $off SECOND)";
-    return $cache[$year] = "DATE_ADD($utc, INTERVAL IF($utc >= '$ini' AND $utc < '$fin', 7200, 3600) SECOND)";
+    return $cache[$year] = "DATE_ADD($utc, INTERVAL IF($utc >= $ini AND $utc < $fin, 7200, 3600) SECOND)";
 }
 
 function wr_fecha(string $ymd, int $year): string {
@@ -105,10 +152,40 @@ function wr_comunidad(PDO $pdo, int $year, bool $all): array {
     $names = [];
     foreach ($nameCount as $n => $c) { arsort($c); $names[$n] = (string)array_key_first($c); }
 
-    $songs = [];
-    foreach ($q("SELECT user_id, video_id FROM music_plays WHERE $w GROUP BY user_id, video_id", $p) as $r) {
+    $songs = []; $porUsuario = [];
+    foreach ($q("SELECT user_id, video_id, MAX(title) title, MAX(artist) artist, COUNT(*) n FROM music_plays WHERE $w GROUP BY user_id, video_id", $p) as $r) {
         $songs[(int)$r['user_id']][] = $r['video_id'];
+        if ($r['artist'] !== '') $porUsuario[(int)$r['user_id']][] = [(string)$r['artist'], (string)$r['title'], (int)$r['n']];
     }
+
+    /* Tribu de cada uno con SOLO lo que ya está en la caché de Last.fm
+       (lastfm_tags_<md5> de getLastFmTrackGenres, en app_cache): sin
+       pedir nada a Last.fm. Quien no tenga sus canciones ahí (no abrió
+       su Wrapped ni nadie con su música) se queda sin tribu. Mismas 50
+       canciones top que usa actionStats. */
+    $tribus = [];
+    try {
+        $claves = []; $tops = [];
+        foreach ($porUsuario as $u => $lista) {
+            if (($users[$u]['plays'] ?? 0) < 10) continue;
+            usort($lista, fn($a, $b) => $b[2] <=> $a[2]);
+            $tops[$u] = array_slice($lista, 0, 50);
+            foreach ($tops[$u] as $c) $claves['lastfm_tags_' . md5(mb_strtolower($c[0] . '|' . $c[1]))] = true;
+        }
+        $tags = [];
+        $cp = function_exists('cachePdo') ? cachePdo() : $pdo;
+        foreach (array_chunk(array_keys($claves), 500) as $trozo) {
+            $st = $cp->prepare("SELECT cache_key, cache_value FROM app_cache WHERE cache_key IN (" . implode(',', array_fill(0, count($trozo), '?')) . ")");
+            $st->execute($trozo);
+            foreach ($st->fetchAll(PDO::FETCH_NUM) as [$k, $v]) $tags[$k] = json_decode((string)$v, true) ?: [];
+        }
+        foreach ($tops as $u => $lista) {
+            $gen = [];
+            foreach ($lista as $c) foreach ($tags['lastfm_tags_' . md5(mb_strtolower($c[0] . '|' . $c[1]))] ?? [] as $g) $gen[$g] = ($gen[$g] ?? 0) + $c[2];
+            $gan = wr_tribuGanadora(wr_pesosTribu($gen));
+            if ($gan) $tribus[$u] = $gan['tribu'];
+        }
+    } catch (Throwable $e) { error_log('[wrapped] tribus: ' . $e->getMessage()); }
 
     $first = [];
     foreach ($q("SELECT user_id, artist, MIN(played_at) f FROM music_plays WHERE artist <> '' GROUP BY user_id, artist", []) as $r) {
@@ -127,7 +204,7 @@ function wr_comunidad(PDO $pdo, int $year, bool $all): array {
 
     $top = $q("SELECT video_id, MAX(title) title, MAX(artist) artist, COUNT(*) plays FROM music_plays WHERE $w GROUP BY video_id ORDER BY plays DESC, video_id LIMIT 1", $p);
 
-    $d = ['users' => $users, 'arts' => $arts, 'names' => $names, 'songs' => $songs, 'first' => $first,
+    $d = ['users' => $users, 'arts' => $arts, 'names' => $names, 'songs' => $songs, 'first' => $first, 'tribus' => $tribus,
           'top_song' => $top ? ['video_id' => $top[0]['video_id'], 'title' => $top[0]['title'], 'artist' => wr_artLimpio((string)$top[0]['artist']), 'plays' => (int)$top[0]['plays']] : null];
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     $tmp = $file . '.' . getmypid();
@@ -137,13 +214,15 @@ function wr_comunidad(PDO $pdo, int $year, bool $all): array {
 }
 
 /* ── Las diapositivas de un usuario ── */
-function wr_extras(PDO $pdo, int $uid, int $year, bool $all): array {
+/* $generos / $genCanciones: los de actionStats (género => peso y género =>
+   canciones), para la tribu propia. */
+function wr_extras(PDO $pdo, int $uid, int $year, bool $all, array $generos = [], array $genCanciones = []): array {
     $com   = wr_comunidad($pdo, $year, $all);
     $users = $com['users'];
     $arts  = $com['arts'];
     $names = $com['names'];
     $me    = $users[$uid] ?? null;
-    $out   = ['alma' => null, 'personalidad' => null, 'reloj' => null, 'obsesion' => null,
+    $out   = ['tribu' => null, 'alma' => null, 'personalidad' => null, 'reloj' => null, 'obsesion' => null,
               'fan' => null, 'pionero' => null, 'comunidad' => null];
     if (!$me) return $out;
     $mine = $arts[$uid] ?? [];
@@ -165,6 +244,40 @@ function wr_extras(PDO $pdo, int $uid, int $year, bool $all): array {
     /* Oyentes por artista (para fan, nicho y Melon Hub). */
     $oyentes = []; $secsArt = [];
     foreach ($arts as $u => $m) foreach ($m as $n => $s) { $oyentes[$n][$u] = $s; $secsArt[$n] = ($secsArt[$n] ?? 0) + $s; }
+
+    /* 2. Tu tribu: la mía con mis géneros completos; los demás de la
+       caché (wr_comunidad). Subtítulo con los dos géneros que más pesan
+       dentro de la tribu (en Shuffle, los dos que más pesan en total). */
+    $gan = wr_tribuGanadora(wr_pesosTribu($generos));
+    if ($gan) {
+        $dentro = [];
+        foreach ($generos as $g => $peso) if ($gan['tribu'] === WR_SHUFFLE || wr_tribuDe((string)$g) === $gan['tribu']) $dentro[$g] = $peso;
+        arsort($dentro);
+        $top2 = array_slice(array_keys($dentro), 0, 2);
+        $tot = array_sum(array_filter($generos, fn($peso, $g) => wr_tribuDe((string)$g) !== null, ARRAY_FILTER_USE_BOTH)) ?: 1;
+        $pct = $gan['tribu'] === WR_SHUFFLE ? 0 : (int)round(array_sum($dentro) / $tot * 100);
+        $miembros = [];
+        $poblacion = [];
+        foreach ($com['tribus'] ?? [] as $u => $t) {
+            if ((int)$u === $uid) continue;
+            $poblacion[$t] = ($poblacion[$t] ?? 0) + 1;
+            if ($t === $gan['tribu']) $miembros[] = (int)$u;
+        }
+        usort($miembros, fn($a, $b) => ($users[$b]['secs'] ?? 0) <=> ($users[$a]['secs'] ?? 0));
+        unset($poblacion[$gan['tribu']]);
+        arsort($poblacion);
+        $cancionT = null;
+        foreach ($top2 as $g) if (!empty($genCanciones[$g][0]['video_id'])) { $cancionT = $genCanciones[$g][0]; break; }
+        $out['tribu'] = [
+            'tribu'    => $gan['tribu'],
+            'pct'      => $pct,
+            'generos'  => array_map(fn($g) => mb_strtolower((string)$g, 'UTF-8'), $top2),
+            'miembros' => array_map($persona, array_slice($miembros, 0, 5)),
+            'mas'      => max(0, count($miembros) - 5),
+            'otras'    => array_slice(array_keys($poblacion), 0, 4),
+            'song'     => $cancionT ? ['video_id' => $cancionT['video_id'], 'title' => $cancionT['title'], 'artist' => $cancionT['artist'] ?? ''] : null,
+        ];
+    }
 
     /* 1. Alma gemela: coseno entre los vectores de artistas (raíz de los
        segundos, para que un artista machacado no lo decida todo) con

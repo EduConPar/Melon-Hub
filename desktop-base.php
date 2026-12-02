@@ -873,8 +873,7 @@ window.DesktopState.whenReady = function(cb){
 
 <!-- VENTANA "Wrapped" — Spotify Wrapped del usuario.
      Embed del slide deck en iframe full-screen. Se abre desde el aviso
-     del haro y "Melon Wrapped AAAA..." del menú Inicio (diciembre) y
-     desde el banner de dev. -->
+     del haro y "Melon Wrapped AAAA..." del menú Inicio (diciembre). -->
 <div class="window" id="wrapped-window"
      style="display:none; position:fixed; left:5vw; top:4vh; width:90vw; height:88vh; z-index:9500; flex-direction:column;">
     <div class="title-bar" id="wrapped-titlebar">
@@ -2274,6 +2273,9 @@ window.notifSystem = (function() {
 
         var card = document.createElement('div');
         card.className = 'window notif-card ' + (isAction ? 'notif-card-action' : 'notif-card-info');
+        /* opts.cardClass: aviso con aspecto propio (el del Wrapped:
+           notif-card-especial, reproductor.css). */
+        if (opts.cardClass) card.className += ' ' + opts.cardClass;
 
         var tb = document.createElement('div'); tb.className = 'title-bar';
         var tbText = document.createElement('div'); tbText.className = 'title-bar-text';
@@ -2284,6 +2286,11 @@ window.notifSystem = (function() {
 
         var body = document.createElement('div'); body.className = 'window-body';
         body.style.padding = '5px 8px 6px';
+        /* opts.bannerHtml: bloque de arriba del cuerpo (HTML propio). */
+        if (opts.bannerHtml) {
+            var banner = document.createElement('div'); banner.className = 'notif-banner';
+            banner.innerHTML = opts.bannerHtml; body.appendChild(banner);
+        }
 
         if (isAction && opts.senderImage) {
             var topRow = document.createElement('div');
@@ -2315,6 +2322,8 @@ window.notifSystem = (function() {
             var rejectBtn = document.createElement('button'); rejectBtn.className = 'button'; rejectBtn.textContent = opts.rejectLabel || 'Rechazar';
             rejectBtn.addEventListener('click', function() { if (typeof opts.onReject === 'function') opts.onReject(); removeSlot(slot); });
             var acceptBtn = document.createElement('button'); acceptBtn.className = 'button'; acceptBtn.textContent = opts.acceptLabel || 'Aceptar';
+            /* opts.acceptPrimary: el de aceptar resaltado con el acento. */
+            if (opts.acceptPrimary) acceptBtn.classList.add('notif-btn-principal');
             acceptBtn.addEventListener('click', function() { if (typeof opts.onAccept === 'function') opts.onAccept(); removeSlot(slot); });
             row.appendChild(rejectBtn); row.appendChild(acceptBtn); body.appendChild(row);
         }
@@ -4793,31 +4802,41 @@ window.notifSystem = (function() {
     });
 
     /* Melon Wrapped disponible (diciembre, assets/music/wrapped-fechas.php):
-       el haro lo anuncia UNA vez por año y usuario (se marca al salir, no
-       al pulsarlo: si no, saldría en cada recarga); pulsarlo lo abre. Para
-       volver a verlo, "Melon Wrapped AAAA..." del menú Inicio. */
+       aviso ESPECIAL del haro (pedido así: más llamativo y con botones
+       para que se sepa que hay que responder): "Abrir" lo abre y ya no
+       vuelve a salir ese año; "Más tarde" lo cierra y sale otra vez la
+       próxima vez que se abra Melon Hub. Abrirlo desde el menú Inicio
+       ("Melon Wrapped AAAA...") también cuenta como visto. */
+    var wrappedAvisoKey = 'wrapped-avisado-<?= (int)$wrappedAnio ?>-' + <?= json_encode((string)$desktopUserKey) ?>;
+    function wrappedVisto() { try { localStorage.setItem(wrappedAvisoKey, '1'); } catch (_) {} }
     var menuWrapped = document.getElementById('menu-wrapped');
     if (menuWrapped) menuWrapped.addEventListener('click', function (e) {
         e.preventDefault();
         document.getElementById('start-menu').style.display = 'none';
         document.getElementById('start-btn').classList.remove('active');
+        wrappedVisto();
         openWrappedWindow(false);
     });
     (function avisoWrapped() {
         if (!<?= $wrappedDisponible ? 'true' : 'false' ?>) return;
         var year = <?= (int)$wrappedAnio ?>;
-        var key = 'wrapped-avisado-' + year + '-' + <?= json_encode((string)$desktopUserKey) ?>;
-        try { if (localStorage.getItem(key)) return; } catch (_) {}
+        try { if (localStorage.getItem(wrappedAvisoKey)) return; } catch (_) {}
         setTimeout(function () {
             if (!window.notifSystem) return;
-            try { localStorage.setItem(key, '1'); } catch (_) {}
             window.notifSystem.show({
-                id:      'wrapped-' + year,
-                type:    'info',
-                title:   '🎁 Tu Melon Wrapped ' + year + ' ya está aquí',
-                message: 'Repasa tu año en música: pulsa para abrirlo. También lo tienes en el menú Inicio.',
-                sentAt:  Math.floor(Date.now() / 1000),
-                onClick: function () { openWrappedWindow(false); },
+                id:            'wrapped-' + year,
+                type:          'action',
+                cardClass:     'notif-card-especial',
+                title:         'Melon Wrapped ' + year,
+                bannerHtml:    '<div class="nb-estrellas" aria-hidden="true">★ ✦ ★ ✦ ★</div>' +
+                               '<div class="nb-titulo">WRAPPED ' + year + '</div>' +
+                               '<div class="nb-sub">Tu año en música ya está aquí</div>',
+                message:       'Tus canciones, tus artistas, tu tribu y mucho más. ¿Lo abrimos?',
+                sentAt:        Math.floor(Date.now() / 1000),
+                rejectLabel:   'Más tarde',
+                acceptLabel:   'Abrir',
+                acceptPrimary: true,
+                onAccept:      function () { wrappedVisto(); openWrappedWindow(false); },
             });
         }, 4000);
     })();

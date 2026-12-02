@@ -8,7 +8,8 @@
    solo lo ve un dev que se ha puesto el modo dev.
 
    Contiene:
-     - Banner para abrir el Melon Wrapped (modo dev → todas las plays).
+     (El banner "Abrir Melon Wrapped" se quitó el 2/12/2026, pedido así:
+     el Wrapped se abre desde el aviso del haro y el menú Inicio.)
      - Marca de agua "Melon Hub Dev Build" abajo, con poca opacidad.
      - Notificación de prueba del haro (botón "Probar" de Temas → Haros).
 
@@ -20,32 +21,6 @@ require_once dirname(__DIR__) . '/php/modo-dev.php';
 if (!melon_funcionesDev()) return;
 ?>
 <style>
-    /* Banner flotante para abrir el Wrapped. */
-    #dev-wrapped-banner {
-        position: fixed;
-        top: 10px;
-        right: 10px;                  /* pegado a la parte derecha */
-        z-index: 480;                 /* sobre los iconos, bajo las ventanas */
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 14px;
-        font-size: 12px;
-        font-weight: bold;
-        color: #fff;
-        cursor: pointer;
-        background: linear-gradient(90deg, #6a0dad, #b0309e);
-        border: 1px solid #3a0050;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.25);
-        border-radius: 3px;
-        text-shadow: 0 1px 2px rgba(0,0,0,0.5);
-        user-select: none;
-        transition: transform .08s ease, filter .08s ease;
-    }
-    #dev-wrapped-banner:hover  { filter: brightness(1.1); }
-    #dev-wrapped-banner:active { transform: translateY(1px); }
-    #dev-wrapped-banner .dev-wrapped-emoji { font-size: 15px; line-height: 1; }
-
     /* Marca de agua "Melon Hub Dev Build" abajo centrada, con poca
        opacidad. */
     #dev-build-watermark {
@@ -66,22 +41,10 @@ if (!melon_funcionesDev()) return;
     body.is-tablet #dev-build-watermark { bottom: 56px; }
 </style>
 
-<div id="dev-wrapped-banner" title="Abrir Melon Wrapped (build dev)">
-    <span class="dev-wrapped-emoji">&#127873;</span>
-    <span>Abrir Melon Wrapped</span>
-</div>
-
 <div id="dev-build-watermark">Melon Hub Dev Build</div>
 
 <script>
 (function(){
-    /* Banner → abre el Wrapped en modo dev (todas las reproducciones). */
-    var banner = document.getElementById('dev-wrapped-banner');
-    if (banner) {
-        banner.addEventListener('click', function(){
-            if (typeof window.openWrappedWindow === 'function') window.openWrappedWindow(true);
-        });
-    }
     /* Icono de mascotas del escritorio (estático, solo-dev) → SPAWNEA la
        mascota en pantalla (huevo o bicho) y muestra el botón flotante ☰
        (desde el que se abre la gestión). Antes esto lo hacía el icono que

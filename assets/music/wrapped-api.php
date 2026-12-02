@@ -635,7 +635,7 @@ function actionStats(): void {
     /* Diapositivas nuevas (wrapped-extras.php). Si algo falla, el
        Wrapped sale igual sin ellas. */
     $extras = null;
-    try { $extras = wr_extras($pdo, (int)$userId, $year, $all); }
+    try { $extras = wr_extras($pdo, (int)$userId, $year, $all, $genreCounts, $genreSongs); }
     catch (Throwable $e) { error_log('[wrapped] extras: ' . $e->getMessage()); }
 
     echo json_encode([

@@ -2184,8 +2184,8 @@ function buildSlides(data) {
     }
 
     /* ── DIAPOSITIVAS NUEVAS (2/12/2026; datos de wrapped-extras.php) ──
-       Personalidad, reloj, la obsesión, alma gemela, fan nº 1, antes que
-       nadie y Melon Hub en el año. Cada una solo sale si la API manda
+       Tu tribu, personalidad, reloj, la obsesión, alma gemela, fan nº 1,
+       antes que nadie y Melon Hub en el año. Cada una solo sale si la API manda
        sus datos (null = sin datos suficientes). Diseño: la maqueta
        electron/.e2e/wrapped/ideas-preview.png. Sin marcos de perfil en
        las fotos (en el Wrapped no van, decidido así). */
@@ -2204,6 +2204,26 @@ function buildSlides(data) {
     const exPool = () => { const s = pickUnique((data.considerable_songs || data.songs || []).filter(x => x.video_id)); return s ? songAttrs(s.video_id, s.title, s.artist) : ''; };
     const exNum = (n) => Number(n || 0).toLocaleString('es-ES');
     const exY = (arr) => arr.length > 1 ? arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1] : (arr[0] || '');
+
+    /* Tu tribu (nombres decididos así; wrapped-extras.php WR_TRIBUS).
+       "También están": solo quien tiene sus géneros en la caché de
+       Last.fm (sin pedir nada nuevo). */
+    if (EX.tribu) {
+        const tr = EX.tribu;
+        const sub = tr.tribu === 'Shuffle'
+            ? 'Ninguna tribu pasa del 25%: escuchas un poco de todo'
+            : `El ${tr.pct}% de lo que escuchas es ${escapeHtml(exY(tr.generos))}`;
+        slides.push(makeSlide('topGenre', `
+            <p class="slide-subtitle">Tu tribu</p>
+            <div class="hero"><div class="hero-title" style="font-size:clamp(34px,6.5vw,76px);">${escapeHtml(tr.tribu)}</div></div>
+            <p class="slide-subtitle" style="font-size:14px;">${sub}</p>
+            ${tr.miembros.length ? `<div style="${exHund}padding:10px 12px;margin-top:10px;width:min(420px,80vw);">
+                <div style="font-size:11px;font-weight:bold;margin-bottom:8px;">En tu tribu también están:</div>
+                <div style="display:flex;gap:8px;align-items:center;">${tr.miembros.map(m => `<div style="text-align:center;font-size:10px;">${exAv(m, 38)}<div style="margin-top:5px;">${escapeHtml(m.label)}</div></div>`).join('')}${tr.mas > 0 ? `<div style="font-size:12px;font-weight:bold;margin-left:4px;">+${tr.mas}</div>` : ''}</div>
+            </div>` : ''}
+            ${tr.otras.length ? `<p class="slide-subtitle" style="font-size:12px;opacity:.8;margin-top:10px;">Otras tribus: ${tr.otras.map(escapeHtml).join(' · ')}</p>` : ''}
+        `, tr.song ? exSong(tr.song) : exPool(), { title: 'tribu.exe', status: 'Clasificando oyentes...' }));
+    }
 
     /* Personalidad: nombre = animal del eje más marcado + adjetivo del
        segundo; frase con los tres más marcados. */
