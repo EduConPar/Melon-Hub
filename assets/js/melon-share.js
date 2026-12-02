@@ -61,7 +61,12 @@
         s = Math.max(0, Math.floor(s || 0));
         return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
     }
-    function aviso(msg) { if (window.melonAviso) window.melonAviso(msg); }
+    /* En un iframe sin melonAviso (el Wrapped), el de la página de fuera. */
+    function aviso(msg) {
+        var f = window.melonAviso;
+        if (!f) { try { f = window.top.melonAviso; } catch (_) {} }
+        if (f) f(msg);
+    }
 
     /* Capacitor de la app de Android (también desde las apps en iframe). */
     /* El de la ventana de arriba (mobile.php): en las apps en iframe
@@ -604,7 +609,24 @@
             '.msh-estado{display:none;gap:8px;align-items:center}.msh-estado.on{display:flex}',
             '.msh-estado .barra{flex:1;height:12px;padding:3px;box-sizing:border-box;background:var(--input-bg,#fff);',
             '  box-shadow:inset -1px -1px var(--bezel-light-1,#fff),inset 1px 1px var(--bezel-dark-2,#808080),inset -2px -2px var(--bezel-light-2,#dfdfdf),inset 2px 2px var(--bezel-dark-1,#0a0a0a)}',
-            '.msh-estado .barra i{display:block;height:100%;width:0;background:var(--accent,#000080)}'
+            '.msh-estado .barra i{display:block;height:100%;width:0;background:var(--accent,#000080)}',
+            /* Tema en el propio panel: en páginas sin themes.css (el Wrapped)
+               98.css dejaba la barra azul y los botones y el campo plateados. */
+            '.msh .title-bar{background:linear-gradient(90deg,var(--titlebar-start,#000080),var(--titlebar-end,#1084d0))}',
+            '.msh .title-bar-text{color:var(--titlebar-text,#fff)}',
+            '.msh button.button,.msh .msh-lnk button{background:var(--btn-bg,silver);color:var(--btn-text,var(--text,#000));text-shadow:none;',
+            '  box-shadow:inset -1px -1px var(--bezel-dark-1,#0a0a0a),inset 1px 1px var(--bezel-light-1,#fff),inset -2px -2px var(--bezel-dark-2,#808080),inset 2px 2px var(--bezel-light-2,#dfdfdf)}',
+            '.msh button.button:not(:disabled):active,.msh .msh-lnk button:not(:disabled):active{box-shadow:inset -1px -1px var(--bezel-light-1,#fff),inset 1px 1px var(--bezel-dark-1,#0a0a0a),inset -2px -2px var(--bezel-light-2,#dfdfdf),inset 2px 2px var(--bezel-dark-2,#808080)}',
+            '.msh button.button span{color:var(--btn-text,var(--text,#000))}',
+            '.msh .msh-lnk input[type=text]{background:var(--input-bg,#fff);color:var(--text-muted,#666);',
+            '  box-shadow:inset -1px -1px var(--bezel-light-1,#fff),inset 1px 1px var(--bezel-dark-2,#808080),inset -2px -2px var(--bezel-light-2,#dfdfdf),inset 2px 2px var(--bezel-dark-1,#0a0a0a)}',
+            /* melonCompartirImagen: la vista previa es la imagen tal cual. */
+            '.msh-prev.img{width:auto;max-width:130px;background:var(--input-bg,#fff)}',
+            '.msh.movil .msh-prev.img{max-width:110px}',
+            '.msh-prev.img img{display:block;height:100%;width:auto;max-width:100%;object-fit:contain}',
+            '.msh-song .msh-ico{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;font-size:26px;background:var(--win-bg,#c0c0c0);box-shadow:0 0 0 1px var(--bezel-dark-1,#0a0a0a)}',
+            '.msh-song .msh-ico img{width:32px;height:32px;box-shadow:none;image-rendering:pixelated}',
+            '.msh-nota{color:var(--text-muted,#666);font-size:11px;line-height:1.35}'
         ].join('\n');
         (document.head || document.documentElement).appendChild(st);
     }
@@ -620,6 +642,7 @@
         dc: '<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="2" width="26" height="26" rx="7" fill="#5865f2"/><path d="M10 10.5c1.6-.8 3.2-1.1 5-1.1s3.4.3 5 1.1c1.3 2 2 4.2 1.9 7.4-1.2.9-2.5 1.5-3.6 1.8l-.8-1.3c-1.6.5-3.4.5-5 0l-.8 1.3c-1.1-.3-2.4-.9-3.6-1.8-.1-3.2.6-5.4 1.9-7.4z" fill="#fff"/><circle cx="12.4" cy="15.3" r="1.3" fill="#5865f2"/><circle cx="17.6" cy="15.3" r="1.3" fill="#5865f2"/></svg>',
         video: '<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="5" width="26" height="20" fill="var(--input-bg,#fff)" stroke="var(--btn-text,var(--text,#000))" stroke-width="1.5"/><path d="M12 10v10l8-5z" fill="var(--accent,#000080)"/></svg>',
         img: '<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="4" width="26" height="22" fill="var(--input-bg,#fff)" stroke="var(--btn-text,var(--text,#000))" stroke-width="1.5"/><circle cx="10" cy="11" r="2.5" fill="var(--accent,#000080)"/><path d="M4 24l8-8 5 5 4-4 7 7z" fill="var(--accent,#000080)"/></svg>',
+        guardar: '<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="3" width="24" height="24" fill="var(--input-bg,#fff)" stroke="var(--btn-text,var(--text,#000))" stroke-width="1.5"/><rect x="8" y="3" width="13" height="8" fill="none" stroke="var(--btn-text,var(--text,#000))" stroke-width="1.5"/><path d="M15 13v9m-4-4 4 4 4-4" fill="none" stroke="var(--accent,#000080)" stroke-width="2.4" stroke-linecap="square"/></svg>',
         mas: '<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="2" width="26" height="26" fill="var(--input-bg,#fff)" stroke="var(--btn-text,var(--text,#000))" stroke-width="1.5"/><circle cx="9" cy="15" r="2" fill="var(--btn-text,var(--text,#000))"/><circle cx="15" cy="15" r="2" fill="var(--btn-text,var(--text,#000))"/><circle cx="21" cy="15" r="2" fill="var(--btn-text,var(--text,#000))"/></svg>'
     };
 
@@ -964,5 +987,207 @@
             }
         });
     };
+    /* ── Compartir una IMAGEN ya hecha (la tarjeta del Melon Wrapped) ──
+       Mismo panel, iconos y tema que "Compartir canción" (pedido así:
+       "igual que el nuevo menú de compartir canciones"), pero lo que se
+       manda es la imagen:
+         · móvil, APK con MelonShare (1.11+): la imagen va directa a la
+           app (Historia de Instagram, WhatsApp, Estado, Telegram, post de
+           X, Discord) o al menú de Android (Más…). Guardar: MelonShare
+           .guardar (APK 1.12, a la galería, carpeta "Melon Hub"); si la
+           APK no lo tiene, el menú de Android para elegir dónde.
+         · navegador del móvil: navigator.share con el archivo (el
+           sistema deja elegir la app); Guardar = descarga.
+         · APK sin MelonShare: "Actualiza la app…".
+         · PC: no hay forma de meter una imagen en wa.me / X / Telegram
+           desde la web, así que se COPIA la imagen y se abre la web con
+           el texto: "Imagen copiada: pégala…". Instagram no deja
+           publicar desde el PC: se descarga.
+       blob: PNG. opts: { titulo, sub, nombre, texto, url, movil } */
+    function hayGuardar() {
+        var c = cap();
+        if (!c || !c.PluginHeaders) return false;
+        return c.PluginHeaders.some(function (p) {
+            return p.name === 'MelonShare' && (p.methods || []).some(function (m) { return m.name === 'guardar'; });
+        });
+    }
+    /* Guardar/descargar una imagen: en la app (APK 1.12) a la galería con
+       MelonShare.guardar; APK 1.11 → menú de Android para elegir dónde
+       (el WebView no descarga blobs: por eso "Descargar" no hacía nada);
+       APK más vieja → "Actualiza la app…"; navegador → descarga. */
+    window.melonGuardarImagen = function (blob, nombre) {
+        nombre = nombre || 'melonhub.png';
+        var mime = blob.type || 'image/png';
+        var nativo = function (metodo, args) { return cap().nativePromise('MelonShare', metodo, args); };
+        var menu = function (d64) { return nativo('compartir', { data: d64, mime: mime, nombre: nombre }).catch(function () { aviso('No se ha podido abrir el menú'); }); };
+        if (hayGuardar()) {
+            return aBase64(blob).then(function (d64) {
+                return nativo('guardar', { data: d64, mime: mime, nombre: nombre }).then(function () {
+                    aviso('Imagen guardada en la galería');
+                }, function () {
+                    aviso('No se ha podido guardar: elige dónde');
+                    return menu(d64);
+                });
+            });
+        }
+        if (hayPluginShare()) { aviso('Elige dónde guardarla'); return aBase64(blob).then(menu); }
+        if (enApp()) { aviso('Actualiza la app para guardar la imagen'); return Promise.resolve(); }
+        descargar(blob, nombre);
+        aviso('Imagen descargada');
+        return Promise.resolve();
+    };
+    window.melonCompartirImagen = function (blob, opts) {
+        if (!blob) return;
+        opts = opts || {};
+        cerrar();
+        estilos();
+        var movil = !!opts.movil;
+        var titulo = opts.titulo || 'Compartir imagen';
+        var nombre = opts.nombre || 'melonhub.png';
+        var enlace = opts.url || ROOT;
+        var texto = (opts.texto || 'Mira esto en Melon Hub 🍈') + ' ' + enlace;
+        var mime = blob.type || 'image/png';
+
+        var dim = document.createElement('div');
+        dim.className = 'msh-dim fijo';
+        var panel = document.createElement('div');
+        panel.className = 'msh' + (movil ? ' movil' : ' fijo');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', titulo);
+
+        var destinos = movil ? [
+            ['ig', IC.ig, 'Historia'], ['wa', IC.wa, 'WhatsApp'], ['estado', IC.estado, 'Estado'], ['tg', IC.tg, 'Telegram'],
+            ['x', IC.x, 'X'], ['dc', IC.dc, 'Discord'], ['guardar', IC.guardar, 'Guardar'], ['mas', IC.mas, 'Más…']
+        ] : [
+            ['copiar', IC.img, 'Copiar imagen'], ['ig', IC.ig, 'Instagram', 'Descargar para subirla'], ['wa', IC.wa, 'WhatsApp'], ['tg', IC.tg, 'Telegram'],
+            ['x', IC.x, 'X'], ['dc', IC.dc, 'Discord'], ['enlace', IC.link, 'Copiar enlace'], ['guardar', IC.guardar, 'Descargar imagen']
+        ];
+        var verUrl = URL.createObjectURL(blob);
+        var cabecera = movil
+            ? '<div class="msh-handle"></div>'
+            : '<div class="title-bar"><div class="title-bar-text">' + esc(titulo) + '</div><div class="title-bar-controls"><button type="button" aria-label="Close" data-msh="cerrar"></button></div></div>';
+        panel.innerHTML = cabecera +
+            '<div class="msh-body">' +
+                (movil ? '<div class="msh-tit">' + esc(titulo) + '</div>' : '') +
+                '<div class="msh-top">' +
+                    '<div class="msh-prev img"><img alt="" src="' + verUrl + '"></div>' +
+                    '<div class="msh-info">' +
+                        '<div class="msh-song"><div class="msh-ico"><img alt="" src="' + ROOT + 'icon.png" onerror="this.parentNode.textContent=\'🍈\'"></div><div><b>' + esc(opts.sub || titulo) + '</b><span>' + esc(nombre) + '</span></div></div>' +
+                        '<div class="msh-lnk"><input type="text" readonly aria-label="Texto">' + (movil ? '' : '<button type="button" class="button" data-msh="enlace">Copiar</button>') + '</div>' +
+                        '<div class="msh-nota">' + (movil
+                            ? 'Elige dónde ponerla: se abre la app con la imagen lista.'
+                            : 'WhatsApp, Telegram, X y Discord: se copia la imagen y solo tienes que pegarla (Ctrl+V).') + '</div>' +
+                        '<div class="msh-estado"><span class="txt"></span><div class="barra"><i></i></div></div>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="msh-grid">' + destinos.map(function (x) {
+                    return '<button type="button" class="button msh-tgt" data-msh="' + x[0] + '">' + x[1] + '<span>' + esc(x[2]) + (x[3] ? '<small>' + esc(x[3]) + '</small>' : '') + '</span></button>';
+                }).join('') + '</div>' +
+            '</div>';
+        document.body.appendChild(dim);
+        document.body.appendChild(panel);
+        var inp = panel.querySelector('.msh-lnk input');
+        inp.value = texto;
+
+        abierto = { panel: panel, dim: dim, cancelado: false };
+        abierto.tecla = function (e) { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } };
+        document.addEventListener('keydown', abierto.tecla, true);
+        requestAnimationFrame(function () { panel.classList.add('abierto'); dim.classList.add('abierto'); });
+        dim.addEventListener('click', cerrar);
+        setTimeout(function cuandoSeCierre() {
+            if (panel.isConnected) { setTimeout(cuandoSeCierre, 1000); return; }
+            URL.revokeObjectURL(verUrl);
+        }, 1000);
+        if (movil) {
+            var h = panel.querySelector('.msh-handle'), y0 = null;
+            h.addEventListener('pointerdown', function (e) { y0 = e.clientY; h.setPointerCapture(e.pointerId); panel.style.transition = 'none'; });
+            h.addEventListener('pointermove', function (e) { if (y0 != null) panel.style.transform = 'translateY(' + Math.max(0, e.clientY - y0) + 'px)'; });
+            var suelta = function (e) {
+                if (y0 == null) return;
+                var dy = e.clientY - y0; y0 = null;
+                panel.style.transition = ''; panel.style.transform = '';
+                if (dy > 70) cerrar();
+            };
+            h.addEventListener('pointerup', suelta);
+            h.addEventListener('pointercancel', suelta);
+        }
+
+        function copiarTexto(msg) {
+            var ok = function () { aviso(msg || 'Copiado'); };
+            var viejo = function () {
+                inp.focus(); inp.select();
+                var r = false; try { r = document.execCommand('copy'); } catch (_) {}
+                if (r) ok(); else aviso('No se ha podido copiar');
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok, viejo);
+            else viejo();
+        }
+        /* Copia la imagen al portapapeles; si el navegador no deja, la
+           descarga. Devuelve si se copió. */
+        function copiarImagen() {
+            if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+                var item = {}; item[mime] = blob;
+                return navigator.clipboard.write([new ClipboardItem(item)]).then(function () { return true; }, function () { descargar(blob, nombre); return false; });
+            }
+            descargar(blob, nombre);
+            return Promise.resolve(false);
+        }
+        var b64 = null;
+        function base64() { return b64 ? Promise.resolve(b64) : aBase64(blob).then(function (x) { b64 = x; return x; }); }
+        function nativo(metodo, args) { return cap().nativePromise('MelonShare', metodo, args); }
+        /* Móvil: la imagen a una app (o al menú de Android sin paquete). */
+        function imagenA(paquete, historia) {
+            if (hayPluginShare()) {
+                return base64().then(function (d64) {
+                    return nativo('compartir', { data: d64, mime: mime, nombre: nombre, texto: texto, paquete: paquete || '', historia: !!historia });
+                }).catch(function (e) {
+                    if (e && /no-app/.test(String(e.message || e.code || e))) aviso('No tienes esa app instalada');
+                    else aviso('No se ha podido compartir');
+                });
+            }
+            if (enApp()) { aviso('Actualiza la app para compartir la imagen'); return Promise.resolve(); }
+            var file = new File([blob], nombre, { type: mime });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                return navigator.share({ files: [file], text: texto }).catch(function () {});
+            }
+            descargar(blob, nombre);
+            aviso('Imagen descargada: súbela desde la app');
+            return Promise.resolve();
+        }
+        function guardar() { return window.melonGuardarImagen(blob, nombre); }
+        var URLS = {
+            wa: function () { return 'https://wa.me/?text=' + encodeURIComponent(texto); },
+            tg: function () { return 'https://t.me/share/url?url=' + encodeURIComponent(enlace) + '&text=' + encodeURIComponent(opts.texto || ''); },
+            x: function () { return 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(opts.texto || '') + '&url=' + encodeURIComponent(enlace); }
+        };
+        var NOMBRES = { wa: 'WhatsApp', tg: 'Telegram', x: 'X', dc: 'Discord' };
+
+        panel.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-msh]');
+            if (!b || b.disabled) return;
+            var a = b.getAttribute('data-msh');
+            if (a === 'cerrar') { cerrar(); return; }
+            if (a === 'enlace') { copiarTexto('Texto y enlace copiados'); return; }
+            if (a === 'guardar') { guardar(); return; }
+            if (movil) {
+                if (a === 'ig') imagenA(PKG.ig, true);
+                else if (a === 'wa' || a === 'estado') imagenA(PKG.wa, false);
+                else if (a === 'tg' || a === 'x' || a === 'dc') imagenA(PKG[a], false);
+                else if (a === 'mas') imagenA('', false);
+                return;
+            }
+            /* PC */
+            if (a === 'copiar') { copiarImagen().then(function (ok) { aviso(ok ? 'Imagen copiada' : 'Imagen descargada'); }); return; }
+            if (a === 'ig') { descargar(blob, nombre); aviso('Imagen descargada: pásala al móvil y súbela a Instagram'); return; }
+            /* El portapapeles hay que pedirlo en el mismo clic; la web se
+               abre a la vez (si no, el navegador bloquea la ventana). */
+            var donde = NOMBRES[a];
+            copiarImagen().then(function (ok) {
+                aviso(ok ? 'Imagen copiada: pégala en ' + donde + ' (Ctrl+V)' : 'Imagen descargada: adjúntala en ' + donde);
+            });
+            if (a !== 'dc') abrirFuera(URLS[a]());
+        });
+    };
+
     window.melonCerrarCompartir = cerrar;
 })();

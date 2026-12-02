@@ -2,8 +2,13 @@ package es.melonhub.MelonHub;
 
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Base64;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -13,6 +18,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
 
 /* "Compartir canción" (assets/js/melon-share.js) desde la app (APK 1.11):
    el WebView no tiene navigator.share, así que la web pasa aquí el vídeo
@@ -26,7 +32,15 @@ import java.io.FileOutputStream;
          historia   // true: directo al editor de historias de Instagram
      }) → { ok: true } | rechazo 'no-app' si esa app no está instalada.
    El archivo va a la caché (cache-path de file_paths.xml) y se pasa con
-   FileProvider; se pisa en cada envío para no llenar la caché. */
+   FileProvider; se pisa en cada envío para no llenar la caché.
+
+   guardar (APK 1.12): guarda una imagen en la galería, carpeta
+   Pictures/Melon Hub (Descargar del Melon Wrapped; el WebView no descarga
+   blobs, así que <a download> no hacía nada):
+     Capacitor.nativePromise('MelonShare', 'guardar', { data, mime, nombre })
+       → { ok: true } | rechazo 'viejo' en Android < 10 (sin MediaStore con
+         carpeta propia haría falta pedir permiso de almacenamiento: la
+         web abre entonces el menú de compartir para elegir dónde). */
 @CapacitorPlugin(name = "MelonShare")
 public class MelonSharePlugin extends Plugin {
 
@@ -94,6 +108,37 @@ public class MelonSharePlugin extends Plugin {
             call.resolve(ok());
         } catch (ActivityNotFoundException e) {
             call.reject("no-app");
+        }
+    }
+
+    @PluginMethod
+    public void guardar(PluginCall call) {
+        String data = call.getString("data");
+        String mime = call.getString("mime", "image/png");
+        String nombre = call.getString("nombre", "melonhub.png").replaceAll("[\\/:*?\"<>|]", "_");
+        if (data == null || data.isEmpty()) { call.reject("sin datos"); return; }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { call.reject("viejo"); return; }
+        ContentResolver cr = getContext().getContentResolver();
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Images.Media.DISPLAY_NAME, nombre);
+        v.put(MediaStore.Images.Media.MIME_TYPE, mime);
+        v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Melon Hub");
+        v.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri uri = null;
+        try {
+            uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) throw new Exception("insert");
+            try (OutputStream out = cr.openOutputStream(uri)) {
+                if (out == null) throw new Exception("stream");
+                out.write(Base64.decode(data, Base64.DEFAULT));
+            }
+            ContentValues listo = new ContentValues();
+            listo.put(MediaStore.Images.Media.IS_PENDING, 0);
+            cr.update(uri, listo, null, null);
+            call.resolve(ok());
+        } catch (Exception e) {
+            if (uri != null) try { cr.delete(uri, null, null); } catch (Exception ignored) { }
+            call.reject("No se ha podido guardar", e);
         }
     }
 
