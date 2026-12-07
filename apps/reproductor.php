@@ -2109,6 +2109,11 @@ function sendWrappedLog(track, listenedS, playlistId) {
    Endpoints: assets/listen/api.php?action=<...>
 ═════════════════════════════════════════════════════════════════════ */
 const LT_URL = 'assets/listen/api.php';
+/* Esta copia de Melon Hub (una por carga de página). La API solo deja
+   mandar el estado de la sesión a una: si el anfitrión lo tiene abierto en
+   más sitios, las demás no pisan lo que suena (update-state en
+   assets/listen/api.php). */
+const LT_CLIENT = Math.random().toString(36).slice(2) + Date.now().toString(36);
 /* Umbral de re-sincronización del guest (segundos). Por debajo de esto NO
    se hace seek: evita micro-saltos atrás/alante por desfases pequeños. */
 const LT_SEEK_THRESHOLD_S = 2;
@@ -2187,6 +2192,7 @@ async function ltHostBroadcast() {
     let isPlaying = false;
     try { isPlaying = ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1; } catch (_) {}
     const r = await ltFetch('update-state', { body: {
+        clientId:     LT_CLIENT,
         videoId:      track.videoId,
         title:        track.title  || '',
         artist:       track.artist || '',
@@ -2342,7 +2348,7 @@ async function ltGuestPoll() {
 
 /* ── INICIAR como HOST ───────────────────────────────────────────── */
 async function ltStartAsHost() {
-    const r = await ltFetch('create', { body: {} });
+    const r = await ltFetch('create', { body: { clientId: LT_CLIENT } });
     if (!r || !r.ok) {
         if (window.notifSystem) window.notifSystem.show({ type: 'error', title: 'Error', message: 'No se pudo crear sesión.' });
         return;

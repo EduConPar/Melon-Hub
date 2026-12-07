@@ -2978,6 +2978,11 @@ window.MuShell = (function(){
        host. Backend compartido en assets/listen/api.php.
        ════════════════════════════════════════════════════════════════ */
     var LT_URL = 'assets/listen/api.php';
+    /* Esta copia de Melon Hub (una por carga de página). La API solo deja
+       mandar el estado de la sesión a una: si el anfitrión lo tiene abierto en
+       más sitios, las demás no pisan lo que suena (update-state en
+       assets/listen/api.php). */
+    var LT_CLIENT = Math.random().toString(36).slice(2) + Date.now().toString(36);
     /* Umbral de re-sync del guest (s): por debajo no se hace seek, evita
        micro-saltos atrás/alante por desfases pequeños. */
     var LT_SEEK_THRESHOLD_S = 2;
@@ -3067,6 +3072,7 @@ window.MuShell = (function(){
             }
         }
         var r = await ltFetch('update-state', { body: {
+            clientId:     LT_CLIENT,
             videoId:      tr ? tr.videoId : '',
             title:        tr ? (tr.title  || '') : '',
             artist:       tr ? (tr.artist || '') : '',
@@ -3181,7 +3187,7 @@ window.MuShell = (function(){
 
     /* ── Entrada/salida de sesión ────────────────────────── */
     async function ltStartAsHost() {
-        var r = await ltFetch('create', { body: {} });
+        var r = await ltFetch('create', { body: { clientId: LT_CLIENT } });
         if (!r || !r.ok) {
             ltToast({ title: 'Error', message: 'No se pudo crear sesión.', duration: 3500 });
             return null;
