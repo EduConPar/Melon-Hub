@@ -19,6 +19,15 @@
         "walk5.png"
       ],
       "tick": 250
+    },
+    "sit": {
+      "frames": [
+        "sit1.png",
+        "sit2.png",
+        "sit3.png",
+        "sit4.png"
+      ],
+      "tick": 250
     }
   }
 }
