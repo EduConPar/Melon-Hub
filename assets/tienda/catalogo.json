@@ -65,6 +65,7 @@
     
 
     { "categoria": "mascotas", "slug": "gabriel", "nombre": "Gabriel", "descripcion": "Mascota Gabriel — angel shimeji con 46 frames.", "precio": 0 },
+    { "categoria": "mascotas", "slug": "don-quixote", "nombre": "Don Quixote", "descripcion": "Mascota Don Quixote, con lanza y todo.", "precio": 0 },
 
     { "categoria": "perfil", "slug": "expositor-hueco-3", "nombre": "Hueco de expositor 3", "descripcion": "Un tercer expositor a la vez en tu perfil.", "precio": 500 },
     { "categoria": "perfil", "slug": "expositor-hueco-4", "nombre": "Hueco de expositor 4", "descripcion": "Un cuarto expositor a la vez en tu perfil (antes, el hueco 3).", "precio": 1000 },

@@ -4,6 +4,11 @@
  * Usa frames individuales en vez de spritesheets:
  *   assets/mascota/skins/{skin}/shime1.png … shimeN.png
  *
+ * Skins con animaciones propias (p. ej. don-quixote): llevan un
+ * meta.json con { anims: { idle: { frames: ["idle1.png",…], tick: 250 } } }.
+ * Las animaciones que no estén ahí se cogen de gabriel (BASE_SKIN), así
+ * una skin nueva puede tener solo unas pocas.
+ *
  * Animaciones mapeadas desde actions.xml:
  *   idle    → [1]
  *   walk    → [1,2,1,3]
@@ -93,7 +98,11 @@
            destruye. */
         EGG_BREAK_FALL_PX: 250,
 
-        /* Definición de animaciones: array de números de frame */
+        /* Skin de la que salen las animaciones que le falten a otra. */
+        BASE_SKIN: 'gabriel',
+
+        /* Definición de animaciones de la skin base: números de frame
+           (shimeN.png). Para el resto, ver loadSkinAnims(). */
         ANIMS: {
             idle:    { frames: [1],                         loop: true  },
             walk:    { frames: [1, 2, 1, 3],                loop: true  },
@@ -166,9 +175,12 @@
         bubbleEl: null,
         hudEl: null,
 
-        /* Cache de imágenes: { 'skin/1': HTMLImageElement, … } */
+        /* Cache de imágenes: { url: HTMLImageElement, … } */
         imgCache: {},
-        skinBase: '',
+        /* Animaciones de la skin actual, ya resueltas a URLs:
+           { idle: { urls: [...], loop, tick }, … }. Hasta que carga
+           el meta.json se usan las de la skin base. */
+        anims: null,
     };
 
     /* ═══════════════════════════════════════════════════════════════
@@ -195,38 +207,84 @@
         return 'assets/mascota/skins/' + skin + '/';
     }
 
-    function frameUrl(frameNum) {
-        return state.skinBase + 'shime' + frameNum + '.png';
+    /** Animaciones de la skin base (gabriel) como URLs. */
+    function baseAnims() {
+        var out = {};
+        var base = skinBase(CFG.BASE_SKIN);
+        Object.keys(CFG.ANIMS).forEach(function (k) {
+            var a = CFG.ANIMS[k];
+            out[k] = {
+                urls: a.frames.map(function (n) { return base + 'shime' + n + '.png'; }),
+                loop: a.loop,
+                tick: CFG.ANIM_TICK_MS,
+            };
+        });
+        return out;
+    }
+
+    /** Resuelve las animaciones de `skin`: las de su meta.json y, para
+     *  las que no tenga, las de la skin base. La base no lleva meta.json
+     *  (no se pide, para no dejar un 404 en la consola). */
+    function loadSkinAnims(skin, cb) {
+        var anims = baseAnims();
+        if (!skin || skin === CFG.BASE_SKIN) { cb(anims); return; }
+        var base = skinBase(skin);
+        fetch(base + 'meta.json', { cache: 'no-cache' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (meta) {
+                var own = (meta && meta.anims) || {};
+                Object.keys(own).forEach(function (k) {
+                    var a = own[k];
+                    if (!anims[k] || !a || !Array.isArray(a.frames) || !a.frames.length) return;
+                    anims[k] = {
+                        urls: a.frames.map(function (f) { return base + f; }),
+                        /* El bucle lo decide el motor (eat/play esperan
+                           a que acabe), no la skin. */
+                        loop: anims[k].loop,
+                        tick: a.tick > 0 ? a.tick : CFG.ANIM_TICK_MS,
+                    };
+                });
+                cb(anims);
+            })
+            .catch(function () { cb(anims); });
+    }
+
+    /** Animación actual (o idle si no existe). */
+    function curAnim() {
+        var anims = state.anims || (state.anims = baseAnims());
+        return anims[state.currentAnim] || anims.idle;
     }
 
     /** Devuelve la imagen del frame (del caché o la crea). */
-    function getImg(frameNum) {
-        var key = state.skinBase + frameNum;
-        if (state.imgCache[key]) return state.imgCache[key];
+    function getImg(url) {
+        if (state.imgCache[url]) return state.imgCache[url];
         var img = new Image();
-        img.src = frameUrl(frameNum);
-        state.imgCache[key] = img;
+        img.src = url;
+        state.imgCache[url] = img;
         return img;
     }
 
-    /** Precarga todos los frames únicos de todas las animaciones. */
+    /** Carga las animaciones de la skin y precarga todos sus frames. */
     function preloadFrames(skin, onDone) {
-        state.skinBase = skinBase(skin);
-        var allNums = new Set();
-        Object.values(CFG.ANIMS).forEach(function (a) {
-            a.frames.forEach(function (n) { allNums.add(n); });
+        loadSkinAnims(skin, function (anims) {
+            state.anims  = anims;
+            state.frameIdx = 0;
+            var allUrls = new Set();
+            Object.values(anims).forEach(function (a) {
+                a.urls.forEach(function (u) { allUrls.add(u); });
+            });
+            var total  = allUrls.size;
+            var loaded = 0;
+            allUrls.forEach(function (u) {
+                var img = new Image();
+                img.onload = img.onerror = function () {
+                    state.imgCache[u] = img;
+                    if (++loaded === total && onDone) onDone();
+                };
+                img.src = u;
+            });
+            if (total === 0 && onDone) onDone();
         });
-        var total   = allNums.size;
-        var loaded  = 0;
-        allNums.forEach(function (n) {
-            var img = new Image();
-            img.onload = img.onerror = function () {
-                state.imgCache[state.skinBase + n] = img;
-                if (++loaded === total && onDone) onDone();
-            };
-            img.src = frameUrl(n);
-        });
-        if (total === 0 && onDone) onDone();
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -372,9 +430,8 @@
        RENDER — actualiza el <img> al frame correcto
     ═══════════════════════════════════════════════════════════════ */
     function renderFrame() {
-        var anim   = CFG.ANIMS[state.currentAnim] || CFG.ANIMS.idle;
-        var frameNum = anim.frames[state.frameIdx] || anim.frames[0];
-        var img    = getImg(frameNum);
+        var anim   = curAnim();
+        var img    = getImg(anim.urls[state.frameIdx] || anim.urls[0]);
         if (state.imgEl && state.imgEl.src !== img.src) {
             state.imgEl.src = img.src;
         }
@@ -393,15 +450,17 @@
         if (!state.lastFrameTime) state.lastFrameTime = ts;
         var elapsed = ts - state.lastFrameTime;
 
-        if (elapsed >= CFG.ANIM_TICK_MS) {
+        var anim = curAnim();
+        /* Cada animación lleva su velocidad: las de una skin propia
+           van a la de su GIF original, las de gabriel a ANIM_TICK_MS. */
+        if (elapsed >= anim.tick) {
             state.lastFrameTime = ts;
-            var anim = CFG.ANIMS[state.currentAnim] || CFG.ANIMS.idle;
             var next = state.frameIdx + 1;
-            if (next >= anim.frames.length) {
+            if (next >= anim.urls.length) {
                 if (anim.loop) {
                     state.frameIdx = 0;
                 } else {
-                    state.frameIdx  = anim.frames.length - 1;
+                    state.frameIdx  = anim.urls.length - 1;
                     state.animDone  = true;
                 }
             } else {
@@ -1435,9 +1494,9 @@
 
     /** Espera a que la animación actual (non-loop) termine y llama cb. */
     function waitAnimDone(cb) {
-        var anim = CFG.ANIMS[state.currentAnim];
+        var anim = state.anims && state.anims[state.currentAnim];
         if (!anim || anim.loop) { setTimeout(cb, 1000); return; }
-        var totalMs = anim.frames.length * CFG.ANIM_TICK_MS + 100;
+        var totalMs = anim.urls.length * anim.tick + 100;
         setTimeout(cb, totalMs);
     }
 
@@ -1748,6 +1807,9 @@
             setTimeout(function () { if (egg.parentNode) egg.remove(); }, 400);
         }
         if (state.imgEl) state.imgEl.style.display = '';
+        /* La skin del huevo se puede cambiar desde la app Mascota hasta
+           que eclosiona: la buena es la que devuelve `hatch`. */
+        if (state.mascota && state.mascota.skin) state.skin = state.mascota.skin;
         preloadFrames(state.skin, function () {
             renderFrame();
             if (!state.animLoopStarted) {

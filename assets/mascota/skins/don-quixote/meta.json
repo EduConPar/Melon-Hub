@@ -1,0 +1,24 @@
+{
+  "_ayuda": "Animaciones propias de la skin. Las que falten usan las de gabriel. tick = ms por frame.",
+  "anims": {
+    "idle": {
+      "frames": [
+        "idle1.png",
+        "idle2.png",
+        "idle3.png",
+        "idle4.png"
+      ],
+      "tick": 250
+    },
+    "walk": {
+      "frames": [
+        "walk1.png",
+        "walk2.png",
+        "walk3.png",
+        "walk4.png",
+        "walk5.png"
+      ],
+      "tick": 250
+    }
+  }
+}

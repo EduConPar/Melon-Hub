@@ -115,6 +115,12 @@ if ($hasMascota && $mascota['eclosionado']) {
    (botón en la pestaña Estado o en el menú flotante) y la próxima
    se creará con la skin preferida actual. */
 $currentSkin = $hasMascota ? ($mascota['skin'] ?? 'gabriel') : 'gabriel';
+
+/* Mientras es un huevo vivo se puede elegir qué mascota saldrá de él
+   (selector de la pestaña Estado → api.php?action=set-skin). */
+require_once dirname(__DIR__) . '/assets/mascota/skins.php';
+$skinsHuevo = ($hasMascota && !$mascota['eclosionado'] && $mascota['viva'])
+    ? mascotaSkinsDelUsuario($pdo, $userId) : [];
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -255,6 +261,11 @@ $currentSkin = $hasMascota ? ($mascota['skin'] ?? 'gabriel') : 'gabriel';
                 inset  2px  2px var(--bezel-dark-2, grey);
         }
         .skin-card .skin-emoji { font-size: 24px; display: block; }
+        .skin-card .skin-img {
+            width: 64px; height: 64px; display: block; margin: 0 auto;
+            image-rendering: pixelated; object-fit: contain;
+        }
+        .skin-card:disabled { cursor: wait; }
         .skin-card .skin-name  { font-size: 10px; margin-top: 3px; }
 
         /* ── Memoria grid ─────────────────────────────────────── */
@@ -433,7 +444,7 @@ $currentSkin = $hasMascota ? ($mascota['skin'] ?? 'gabriel') : 'gabriel';
                 <span id="egg-preview" style="display:inline-flex;width:80px;height:80px;line-height:1;align-items:center;justify-content:center;"><img src="../assets/mascota/huevo/huevo1.png" alt="huevo" style="width:100%;height:100%;object-fit:contain;image-rendering:pixelated;" draggable="false"></span>
                 <?php else: ?>
                 <img id="sprite-img"
-                     src="../assets/mascota/skins/<?= htmlspecialchars($currentSkin) ?>/shime1.png"
+                     src="../assets/mascota/skins/<?= htmlspecialchars(mascotaSkinPreview($currentSkin)) ?>"
                      alt="sprite"
                      onerror="this.style.display='none';this.parentNode.innerHTML='<span style=\'font-size:40px\'>🐾</span>'">
                 <?php endif; ?>
@@ -504,6 +515,25 @@ $currentSkin = $hasMascota ? ($mascota['skin'] ?? 'gabriel') : 'gabriel';
                 <?php endif; ?>
             </div>
         </div>
+
+        <?php if ($skinsHuevo): ?>
+        <!-- Qué mascota saldrá del huevo. Se puede cambiar hasta que
+             eclosiona; después queda fija. -->
+        <div class="huevo-skins" style="margin-bottom:10px;">
+            <div style="font-weight:bold;font-size:11px;color:var(--text,#000);margin-bottom:2px;">¿Qué saldrá del huevo?</div>
+            <div class="skin-grid" id="huevo-skin-grid">
+                <?php foreach ($skinsHuevo as $sk): ?>
+                <button type="button" class="skin-card<?= $sk['slug'] === $currentSkin ? ' selected' : '' ?>"
+                        data-skin="<?= htmlspecialchars($sk['slug']) ?>"
+                        aria-pressed="<?= $sk['slug'] === $currentSkin ? 'true' : 'false' ?>">
+                    <img class="skin-img" src="../assets/mascota/skins/<?= htmlspecialchars($sk['preview']) ?>" alt="" draggable="false">
+                    <span class="skin-name"><?= htmlspecialchars($sk['nombre']) ?></span>
+                </button>
+                <?php endforeach; ?>
+            </div>
+            <div class="inline-msg" id="msg-skin"></div>
+        </div>
+        <?php endif; ?>
 
         <?php if (!$isEgg): ?>
         <!-- Renombrar (solo cuando ya hay mascota) -->
@@ -765,6 +795,42 @@ $currentSkin = $hasMascota ? ($mascota['skin'] ?? 'gabriel') : 'gabriel';
                     setTimeout(function() { window.location.reload(); }, 700);
                 } else {
                     showMsg('msg-eliminar', (d && d.error) ? d.error : 'Error', 'error');
+                }
+            });
+        });
+    }
+
+    /* Elegir qué mascota saldrá del huevo. Guarda la skin del huevo y
+       se la pasa al motor del escritorio para que, al eclosionar, cargue
+       las animaciones de la nueva. */
+    var huevoSkinGrid = document.getElementById('huevo-skin-grid');
+    if (huevoSkinGrid) {
+        huevoSkinGrid.addEventListener('click', function(ev) {
+            var card = ev.target.closest('.skin-card');
+            if (!card || card.classList.contains('selected') || card.disabled) return;
+            var slug  = card.getAttribute('data-skin');
+            var cards = huevoSkinGrid.querySelectorAll('.skin-card');
+            cards.forEach(function(c) { c.disabled = true; });
+            apiFetch('set-skin', { skin: slug }, function(err, d) {
+                cards.forEach(function(c) { c.disabled = false; });
+                if (!err && d && d.ok) {
+                    cards.forEach(function(c) {
+                        var sel = c === card;
+                        c.classList.toggle('selected', sel);
+                        c.setAttribute('aria-pressed', sel ? 'true' : 'false');
+                    });
+                    try {
+                        var st = window.parent && window.parent.MascotaEngine
+                              && window.parent.MascotaEngine.getState();
+                        if (st) {
+                            st.skin = slug;
+                            if (st.mascota) st.mascota.skin = slug;
+                        }
+                    } catch (_) {}
+                    var nombre = card.querySelector('.skin-name');
+                    showMsg('msg-skin', '¡Saldrá ' + (nombre ? nombre.textContent : slug) + '!', 'ok');
+                } else {
+                    showMsg('msg-skin', (d && d.error) ? d.error : 'Error', 'error');
                 }
             });
         });

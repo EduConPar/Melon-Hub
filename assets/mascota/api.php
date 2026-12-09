@@ -16,6 +16,7 @@ require_once __DIR__ . '/../../db.php';
    este helper en scope). */
 require_once __DIR__ . '/../../assets/themes/theme-helpers.php';
 require_once __DIR__ . '/foods.php';
+require_once __DIR__ . '/skins.php';
 
 /* ── Sesión y autenticación ─────────────────────────────────────── */
 session_start();
@@ -491,20 +492,32 @@ function actionPlay(): void {
     ]);
 }
 
-/** SET-SKIN — DEPRECADO.
- *  La selección de skin se hace ahora desde la app de Temas →
- *  Personalización → Mascotas (assets/personalize/api.php?action=
- *  set-active-mascot). La skin de una mascota viva NO se puede cambiar
- *  — queda fijada al crearla. Para "cambiar" hay que eliminar la
- *  mascota (`?action=delete`) y la próxima se creará con la skin
- *  preferida actual. Mantenemos esta función para no romper clientes
- *  que aún la llamen, pero devuelve error explicativo. */
+/** SET-SKIN — elegir qué mascota saldrá del huevo.
+ *  Solo mientras es un huevo vivo: una mascota ya nacida conserva su
+ *  skin para siempre. Lo usa el selector de la pestaña Estado de la app
+ *  Mascota (apps/mascota.php). Solo deja poner skins que el usuario
+ *  tiene (mascotaSkinsDelUsuario). Body: { skin: "<slug>" }. */
 function actionSetSkin(): void {
-    http_response_code(410); /* Gone */
-    echo json_encode([
-        'ok' => false,
-        'error' => 'La skin queda fijada al crear la mascota. Cámbiala desde Temas → Personalización → Mascotas; surtirá efecto en la próxima mascota que crees.',
-    ]);
+    global $pdo, $userId, $body;
+
+    $slug = (string)($body['skin'] ?? '');
+    $tiene = array_column(mascotaSkinsDelUsuario($pdo, $userId), 'slug');
+    if (!in_array($slug, $tiene, true)) {
+        echo json_encode(['ok' => false, 'error' => 'No tienes esa mascota.']);
+        return;
+    }
+    $mascota = getMascota();
+    if (!empty($mascota['eclosionado'])) {
+        echo json_encode(['ok' => false, 'error' => 'Tu mascota ya nació: solo se puede elegir mientras es un huevo.']);
+        return;
+    }
+    if (!$mascota['viva']) {
+        echo json_encode(['ok' => false, 'error' => 'El huevo se enfrió y murió.']);
+        return;
+    }
+    $pdo->prepare("UPDATE mascotas SET skin = ? WHERE user_id = ? AND eclosionado = 0")
+        ->execute([$slug, $userId]);
+    echo json_encode(['ok' => true, 'skin' => $slug]);
 }
 
 /** SAVE-MEMORIA — guardar una respuesta personal de la mascota */

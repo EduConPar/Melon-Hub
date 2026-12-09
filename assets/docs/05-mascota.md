@@ -75,19 +75,21 @@ Acciones principales:
 
 ## Sprite y animaciones
 
-`assets/mascota/engine.js` (cargado por la app) maneja el render del sprite-sheet. Cada skin tiene su propia carpeta `assets/mascota/skins/<slug>/` con:
+`assets/mascota/engine.js` (cargado por el escritorio) pinta la mascota en un `<img>` de 128×128 que va cambiando de frame. Cada skin es una carpeta `assets/mascota/skins/<slug>/`:
 
-- `frames/idle/*.png` — animación idle.
-- `frames/happy/*.png`, `frames/sad/*.png`, etc.
-- `meta.json` con tamaños, framerate, transiciones.
+- **Gabriel** (la base) trae 46 PNG `shime1.png … shime46.png`; `CFG.ANIMS` dice qué frames forman cada animación (`idle`, `walk`, `sit`, `sad`, `dead`, `fall`, `bounce`, `drag`, `wall`, `ceiling`, `eat`, `play`).
+- **Las demás** traen solo las animaciones que tengan y un `meta.json`:
+  `{ "anims": { "idle": { "frames": ["idle1.png", …], "tick": 250 } } }` (`tick` = ms por frame). Las que falten se cogen de Gabriel.
 
-El engine carga el meta, precarga frames, y renderiza en un `<canvas>` o serie de `<img>` rotativos. Gabriel (el skin base) tiene 46 frames distribuidos en varias animaciones.
+Los frames son PNG transparentes de 128×128, mirando a la izquierda (el motor los voltea al ir a la derecha) y con los pies en la última fila. Para pasar un GIF: recortar, escalar a 128 de alto como mucho y centrar abajo (así se hizo `don-quixote`).
 
-## Compra de skins
+La vista previa de la app Mascota es el primer frame de `idle` (`mascotaSkinPreview()` en `assets/mascota/skins.php`).
 
-Las skins son items en `tienda_items` con `categoria='mascotas'`. La skin base (`gabriel`) tiene precio 0. Las demás son de pago en puntos de Autismo. Comprar añade fila a `tienda_compras` y desbloquea el skin para crear la siguiente mascota (la actual mantiene su skin original).
+## Compra y elección de skins
 
-`assets/personalize/api.php?action=inventory` devuelve todos los mascotas/haros/interfaces que el user posee (base + comprados), separados por categoría.
+Las skins son objetos de `assets/tienda/catalogo.json` con `categoria: "mascotas"` y el slug de su carpeta. Las de precio 0 las tiene todo el mundo; las demás hay que comprarlas (la pestaña Mascotas de la tienda aún sale como "Coming soon").
+
+Mientras la mascota es un **huevo**, la pestaña Estado de la app Mascota (`apps/mascota.php`) enseña «¿Qué saldrá del huevo?» con las skins que tiene el usuario (`mascotaSkinsDelUsuario()`). Elegir una llama a `api.php?action=set-skin` (`{ skin }`), que solo funciona con un huevo vivo y una skin del usuario, y avisa al motor del escritorio. Al eclosionar la skin queda fija. Un huevo nuevo empieza con la preferida de Temas (`active_mascot`) o con Gabriel.
 
 ## Long-press / contextmenu en móvil
 
