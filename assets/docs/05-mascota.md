@@ -95,7 +95,7 @@ Lógica en `assets/mascota/nucleo.php` (esquema con `melon_esquema`, desgaste, d
 - **Bandeja rápida** (`#alimentar-window`): la despensa; se arrastra la comida hasta la mascota (o clic).
 - `assets/mascota/escenas.js` (`window.MascotaEscenas`), cargado tras el motor:
   - **Tenis**: pelotas por el escritorio; clic cuando el aro se cierra = «¡Perfecto!» (+2). 3 vidas, cada golpe más rápido. Esc termina.
-  - **Escondite**: pantalla negra con ruido de interruptor (WebAudio) y, al volver la luz, se ha escondido tras una ventana, en un borde o bajo la barra de tareas. Pistas frío/caliente, 3 rondas de 10 s, fallar quita 2 s.
+  - **Escondite**: al empezar se abren ventanas de la propia app (MelonArchive, Calendario, Temas, Companion, Fichas D&D, Juegos, Galería, Tienda; no Dibujo, que es colaborativo) como con doble clic en su icono, repartidas en una rejilla de 3×2 (2×2 en pantallas pequeñas) con tamaño y sitio al azar. Luego, pantalla negra con ruido de interruptor (WebAudio) y, al volver la luz, se ha escondido tras una de ellas, en un borde o bajo la barra de tareas. En cada ronda las ventanas cambian de sitio a oscuras. Al acabar se cierran con su botón (las que ya estaban abiertas vuelven a su sitio y tamaño). Pistas frío/caliente, 3 rondas de 10 s, fallar quita 2 s.
   - **Pregunta del foco**: de vez en cuando (si `pregunta_lista`), se apaga la luz, foco, zoom a la mascota y pregunta en voz baja; opciones, «Otra…» o «Ahora no».
   - Ventanas de fin de partida, subida de nivel y racha (en cola, nunca en mitad de una escena).
 - `MascotaEngine` (motor): `aplicar(tipo, d)`, `floatText`, `jugar`, `preguntar`; `state.escena` lo quita del paseo mientras dura una escena.

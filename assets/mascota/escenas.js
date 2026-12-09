@@ -154,6 +154,9 @@
             case 'fallo':
                 tono(c, t, 0.3, 220, 90, 0.25, 'triangle');
                 break;
+            case 'ventana':    /* «pop» al abrirse una ventana */
+                tono(c, t, 0.06, 520, 760, 0.08, 'square');
+                break;
             case 'premio':
                 tono(c, t, 0.1, 660, 660, 0.15, 'square');
                 tono(c, t + 0.1, 0.1, 880, 880, 0.15, 'square');
@@ -529,18 +532,114 @@
     }
 
     /* ───────────────────────── ESCONDITE ───────────────────────── */
-    function ventanasVisibles() {
-        var i = I(), out = [];
-        document.querySelectorAll('.window').forEach(function (w) {
-            if (w.hasAttribute('data-no-auto-z') || w.classList.contains('mesc-win')) return;
-            var r = w.getBoundingClientRect();
-            if (r.width < i.SIZE_W * 0.9 || r.height < i.SIZE_H * 0.7) return;
-            if (r.right < 40 || r.left > global.innerWidth - 40 || r.bottom < 40 || r.top > global.innerHeight - 40) return;
-            var cs = global.getComputedStyle(w);
-            if (cs.display === 'none' || cs.visibility === 'hidden') return;
-            out.push({ el: w, r: r, z: parseInt(cs.zIndex, 10) || 600 });
-        });
-        return out;
+    /* Ventanas de la propia aplicación que se abren por el escritorio
+       para que tenga dónde esconderse. Se abren como si hicieras doble
+       clic en su icono y se cierran con su botón de cerrar (así cada app
+       hace lo suyo al abrir y cerrar). Las que ya tenías abiertas se usan
+       también y al acabar vuelven a su sitio y tamaño. Se reparten en una
+       rejilla (3×2, o 2×2 en pantallas pequeñas), con tamaño y sitio al
+       azar dentro de cada celda, sin tapar el marcador ni la barra de
+       tareas. Dibujo no entra: es colaborativo. */
+    var APPS_ESCONDITE = ['archive', 'calendar', 'temas', 'companion', 'dnd', 'juegos', 'galeria', 'tienda'];
+
+    function ventanasApp(hud) {
+        var usadas = [];     /* { id, el, antes: cssText, registrada, visible, r, z } */
+        var tm = global.taskbarManager;
+
+        function visible(el) { return el.style.display !== 'none' && global.getComputedStyle(el).display !== 'none'; }
+
+        /* Celdas de la rejilla, ya barajadas. */
+        function celdas() {
+            var i = I(), SW = i.SIZE_W, SH = i.SIZE_H;
+            var W = global.innerWidth, H = global.innerHeight - 30, M = 14;
+            var cols = W >= 1100 ? 3 : 2, filas = 2;
+            var cw = (W - M * 2) / cols, ch = (H - M * 2) / filas;
+            var h = hud.getBoundingClientRect();
+            var out = [];
+            for (var f = 0; f < filas; f++) {
+                for (var c = 0; c < cols; c++) {
+                    var x0 = M + c * cw, y0 = M + f * ch, x1 = x0 + cw - 10, y1 = y0 + ch - 10;
+                    /* La celda del marcador empieza por debajo de él. */
+                    if (x1 > h.left && y0 < h.bottom) y0 = h.bottom + 10;
+                    if (x1 - x0 < SW * 1.15 || y1 - y0 < SH) continue;
+                    out.push({ x0: x0, y0: y0, x1: x1, y1: y1 });
+                }
+            }
+            return out.sort(function () { return Math.random() - 0.5; });
+        }
+        /* Pone una ventana en una celda, con tamaño y sitio al azar. */
+        function colocar(u, cel) {
+            var i = I(), SW = i.SIZE_W, SH = i.SIZE_H;
+            var cw = cel.x1 - cel.x0, ch = cel.y1 - cel.y0;
+            var ancho = clamp(cw * rand(0.65, 0.95), SW * 1.15, cw);
+            var alto  = clamp(ch * rand(0.6, 0.95), SH, ch);
+            var x = cel.x0 + rand(0, cw - ancho), y = cel.y0 + rand(0, ch - alto);
+            var st = u.el.style;
+            st.left = Math.round(x) + 'px'; st.top = Math.round(y) + 'px';
+            st.width = Math.round(ancho) + 'px'; st.height = Math.round(alto) + 'px';
+            st.right = 'auto'; st.bottom = 'auto'; st.maxHeight = 'none'; st.minWidth = '0'; st.minHeight = '0';
+            u.r = { left: x, top: y, right: x + ancho, bottom: y + alto };
+            u.z = parseInt(global.getComputedStyle(u.el).zIndex, 10) || 600;
+        }
+
+        /* Abre (o reutiliza) tantas ventanas como celdas. Devuelve lo que
+           tarda en abrirse todo. */
+        function abrir() {
+            var libres = celdas();
+            var ids = APPS_ESCONDITE.filter(function (a) {
+                return document.getElementById(a + '-window') && document.getElementById(a + '-icon');
+            });
+            /* Primero las que ya estaban a la vista; luego, al azar. */
+            ids.sort(function (a, b) {
+                var va = visible(document.getElementById(a + '-window')) ? 0 : 1;
+                var vb = visible(document.getElementById(b + '-window')) ? 0 : 1;
+                return va - vb || Math.random() - 0.5;
+            });
+            ids = ids.slice(0, libres.length);
+            ids.forEach(function (a, k) {
+                var el = document.getElementById(a + '-window');
+                var u = { id: a, el: el, antes: el.style.cssText, registrada: !!(tm && tm.isRegistered(a + '-window')), visible: visible(el) };
+                usadas.push(u);
+                setTimeout(function () {
+                    if (!u.visible) {
+                        sonido('ventana');
+                        try { document.getElementById(a + '-icon').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); } catch (_) {}
+                    }
+                    colocar(u, libres[k]);
+                }, 160 * k);
+            });
+            return ids.length * 160 + 400;
+        }
+        /* A oscuras, entre rondas: las mismas ventanas a otros sitios. */
+        function recolocar() {
+            var libres = celdas();
+            usadas.forEach(function (u, k) { if (libres[k]) colocar(u, libres[k]); });
+        }
+        /* Al acabar: cierra las que abrió y devuelve las demás a su sitio. */
+        function cerrar() {
+            usadas.forEach(function (u, k) {
+                setTimeout(function () {
+                    if (!u.registrada) {
+                        var x = document.getElementById(u.id + '-close');
+                        if (x) x.click(); else if (tm) tm.unregister(u.id + '-window');
+                    } else if (!u.visible && tm) {
+                        tm.minimize(u.id + '-window');
+                    }
+                    /* Su tamaño y sitio de antes (y el display que deja
+                       cerrar o minimizar). */
+                    var disp = u.el.style.display;
+                    u.el.style.cssText = u.antes;
+                    u.el.style.display = disp;
+                }, 90 * k);
+            });
+            usadas = [];
+        }
+        return {
+            abrir: abrir,
+            recolocar: recolocar,
+            cerrar: cerrar,
+            lista: function () { return usadas.filter(function (u) { return u.r && visible(u.el); }); },
+        };
     }
 
     function escondite(ini) {
@@ -561,11 +660,12 @@
         pista.style.display = 'none';
         document.body.appendChild(pista);
         var hud = panel('', 'right:16px;top:16px;width:230px;');
+        var falsas = ventanasApp(hud);
 
         function restante() { return buscando ? Math.max(0, limite - (performance.now() - tRonda)) : limite; }
         function pintarHud() {
             var s = Math.ceil(restante() / 1000);
-            hud.innerHTML = '<div style="display:flex;justify-content:space-between"><b>Escondite · ronda ' + Math.min(ronda, 3) + '/3</b>' +
+            hud.innerHTML = '<div style="display:flex;justify-content:space-between"><b>Escondite · ronda ' + clamp(ronda, 1, 3) + '/3</b>' +
                 '<b>0:' + ('0' + s).slice(-2) + '</b></div>' +
                 '<div class="mut">Encontrado ' + encontrados + ' de 3 · si tardas más de 10 s, gana él</div>' +
                 '<div class="mut">Esc para terminar</div>';
@@ -590,10 +690,13 @@
         function esconder() {
             var W = global.innerWidth, H = global.innerHeight, SW = i.SIZE_W, SH = i.SIZE_H;
             var sitios = [];
-            var wins = ventanasVisibles();
-            if (wins.length) sitios.push('ventana', 'ventana');
+            var wins = falsas.lista();
+            /* Casi siempre tras una ventana; a veces en un borde o bajo la
+               barra de tareas. */
+            if (wins.length) sitios.push('ventana', 'ventana', 'ventana', 'ventana');
             sitios.push('borde', 'barra');
-            sitios = sitios.filter(function (s) { return s !== ultimoSitio || sitios.length === 1; });
+            /* Las ventanas cambian cada ronda; el borde y la barra, no repetirlos. */
+            sitios = sitios.filter(function (s) { return s === 'ventana' || s !== ultimoSitio; });
             var sitio = sitios[Math.floor(Math.random() * sitios.length)];
             ultimoSitio = sitio;
             st.el.style.opacity = '';
@@ -601,7 +704,10 @@
             i.setAnim(Math.random() < 0.5 ? 'sit' : 'idle');
             if (sitio === 'ventana') {
                 var w = wins[Math.floor(Math.random() * wins.length)];
-                var r = w.r;
+                /* La caja real (con width/height) y su z de ahora: el
+                   escritorio sube al frente la última que se abre. */
+                var r = w.el.getBoundingClientRect();
+                w.z = parseInt(global.getComputedStyle(w.el).zIndex, 10) || 600;
                 var y = clamp(r.top + rand(0, Math.max(0, r.height - SH)), 0, H - 30 - SH);
                 if (r.height < SH) y = clamp(r.bottom - SH, 0, H - 30 - SH);
                 var x;
@@ -641,6 +747,9 @@
             pintarHud();
             apagar(function () {
                 if (fin) return;
+                /* A oscuras, las ventanas cambian de sitio (la 1.ª ronda ya
+                   las ha visto abrirse). */
+                if (ronda > 1) falsas.recolocar();
                 esconder();
                 encender(function () {
                     if (fin) return;
@@ -711,6 +820,7 @@
             buscando = false;
             clearInterval(cronoIv);
             capa.remove(); hud.remove(); pista.remove();
+            falsas.cerrar();
             document.removeEventListener('keydown', tecla, true);
             /* Si la luz estaba apagada, se enciende antes de salir. */
             negro.style.transition = 'opacity .2s'; negro.style.opacity = '0';
@@ -724,7 +834,8 @@
         st.onEscenaClick = clic;
         document.addEventListener('keydown', tecla, true);
         pintarHud();
-        setTimeout(nuevaRonda, 400);
+        /* Primero se abren las ventanas, una detrás de otra; luego, a oscuras. */
+        setTimeout(nuevaRonda, falsas.abrir() + 600);
     }
 
     /* ───────────────────── PREGUNTA (el foco) ───────────────────── */
