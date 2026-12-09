@@ -1,8 +1,16 @@
 <?php
 /**
  * apps/mascota.php
- * Ventana de gestión de la mascota virtual.
- * Se carga dentro del iframe #mascota-window en desktop-base.php.
+ * Ventana de la mascota (iframe #mascota-window de desktop-base.php).
+ *
+ * - Huevo: vista previa, cuenta atrás, temperatura, «¿Qué saldrá del
+ *   huevo?» y Dar calor.
+ * - Mascota: ficha a la izquierda (sprite, ánimo, nivel y XP, 4 barras,
+ *   rasgos, Acariciar/Bañar/Dormir/Alimentar, racha) y pestañas Estado
+ *   (antojo, retos, diario), Despensa (comida, cocinar, mercado) y
+ *   Juegos (Tenis y Escondite, que se juegan en el escritorio).
+ *   Se pinta en JS desde api.php?action=estado (lo primero va en la
+ *   página para no parpadear) y se repinta tras cada acción.
  */
 
 @ini_set('display_errors', '0');
@@ -11,6 +19,8 @@ require_once __DIR__ . '/../assets/config.php';
 require_once __DIR__ . '/../assets/mobile-detect.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../assets/themes/theme-helpers.php';
+require_once __DIR__ . '/../assets/mascota/nucleo.php';
+require_once __DIR__ . '/../assets/mascota/skins.php';
 
 $_mascotaIsTablet = isTabletDevice();
 
@@ -21,6 +31,7 @@ if (empty($_SESSION['user']) || !isset($loginUsers[$_SESSION['user']])) {
 $userKey    = $_SESSION['user'];
 $userLabel  = $loginUsers[$userKey]['label'];
 $userId     = userIdByKey($userKey);
+session_write_close();
 
 /* ── Tema activo ──────────────────────────────────────────────── */
 refreshActiveThemeCss($userKey, $userLabel);
@@ -34,93 +45,22 @@ if ($activeTheme !== '' && isset(((array)$_ut['themes'])[$activeTheme])) {
     if (!file_exists(__DIR__ . '/' . $themeCssRel)) $themeCssRel = '';
 }
 
-/* ── Datos mascota (SSR para carga inicial sin flicker) ────────── */
-function getMascotaSSR(PDO $pdo, int $uid): array {
-    $stmt = $pdo->prepare("SELECT * FROM mascotas WHERE user_id = ?");
-    $stmt->execute([$uid]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$row) return [];
+/* ── Datos (los mismos que api.php?action=estado) ──────────────── */
+mascotaEsquema($pdo);
+$estado  = mascotaEstado($pdo, $userId);
+$mascota = $estado['mascota'];
+$isEgg   = !$mascota['eclosionado'];
+$currentSkin = $mascota['skin'] ?: MASCOTA_SKIN_BASE;
+/* Mientras es un huevo vivo se puede elegir qué mascota saldrá. */
+$skinsHuevo = ($isEgg && $mascota['viva']) ? mascotaSkinsDelUsuario($pdo, $userId) : [];
 
-    $now       = time();
-    $diffSecs  = max(0, $now - strtotime($row['ultima_vez']));
-    $diffMins  = $diffSecs / 60;
-    $isEgg     = !((int)($row['eclosionado'] ?? 1));
-
-    if ($row['viva'] && $diffMins > 0) {
-        if ($isEgg) {
-            /* Huevo: temperatura -1/h. Si llega a 0 muere de frío. */
-            $row['temperatura'] = max(0, (int)($row['temperatura'] ?? 80) - (int)floor($diffMins / 60));
-            if ($row['temperatura'] <= 0) $row['viva'] = 0;
-        } else {
-            /* Mascota: decay clásico de hambre + felicidad. */
-            $row['hambre']    = max(0, (int)$row['hambre']    - (int)floor($diffMins / 30));
-            $row['felicidad'] = max(0, (int)$row['felicidad'] - (int)floor($diffMins / 60));
-            if ($row['hambre'] === 0 && $diffSecs >= 86400) $row['viva'] = 0;
-        }
-    }
-    $row['viva']        = (bool)$row['viva'];
-    $row['hambre']      = (int)$row['hambre'];
-    $row['felicidad']   = (int)$row['felicidad'];
-    $row['temperatura'] = (int)($row['temperatura'] ?? 80);
-    $row['edad']        = (int)$row['edad'];
-    $row['eclosionado'] = (bool)($row['eclosionado'] ?? 1);
-    /* Segundos restantes para que el huevo eclosione (UI cuenta atrás). */
-    if (!$row['eclosionado'] && !empty($row['eclosion_at'])) {
-        $row['segundos_para_eclosion'] = max(0, strtotime($row['eclosion_at']) - $now);
-    } else {
-        $row['segundos_para_eclosion'] = null;
-    }
-    return $row;
+/* Catálogo para el JS (solo lo que pinta). */
+$catalogo = [];
+foreach (MASCOTA_FOODS as $slug => $f) {
+    $catalogo[$slug] = ['n' => $f['nombre'], 'e' => $f['emoji'], 'c' => $f['cat'], 'p' => $f['precio'],
+                        'h' => $f['hambre'], 'a' => $f['animo'], 'en' => $f['energia'], 'hi' => $f['higiene']];
 }
-$mascota = getMascotaSSR($pdo, $userId);
-$hasMascota = !empty($mascota);
-
-/* Memoria */
-$memoria = [];
-if ($hasMascota) {
-    $stmtM = $pdo->prepare("SELECT clave, valor FROM mascota_memoria WHERE user_id = ?");
-    $stmtM->execute([$userId]);
-    $memoria = $stmtM->fetchAll(PDO::FETCH_KEY_PAIR);
-}
-
-/* Gustos: catálogo + valores del usuario, ordenados de mayor a menor. */
-require_once dirname(__DIR__) . '/assets/mascota/foods.php';
-$gustos = [];
-if ($hasMascota && $mascota['eclosionado']) {
-    $stmtG = $pdo->prepare("SELECT alimento, valor, revelado FROM mascota_gustos WHERE user_id = ?");
-    $stmtG->execute([$userId]);
-    $byAlim = [];
-    foreach ($stmtG->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $byAlim[$r['alimento']] = [
-            'valor'    => (int)$r['valor'],
-            'revelado' => (bool)$r['revelado'],
-        ];
-    }
-    foreach (MASCOTA_FOODS as $slug => $meta) {
-        $g = $byAlim[$slug] ?? ['valor' => 50, 'revelado' => false];
-        $gustos[] = [
-            'slug'     => $slug,
-            'nombre'   => $meta['nombre'],
-            'emoji'    => $meta['emoji'],
-            'valor'    => $g['valor'],
-            'revelado' => $g['revelado'],
-        ];
-    }
-    usort($gustos, fn($a,$b) => $b['valor'] <=> $a['valor']);
-}
-
-/* La skin ACTUAL de la mascota se lee directamente de la fila. Queda
-   fijada en el INSERT y no cambia aunque el usuario elija otra skin en
-   Temas → Personalización. Para "cambiar" hay que eliminar la mascota
-   (botón en la pestaña Estado o en el menú flotante) y la próxima
-   se creará con la skin preferida actual. */
-$currentSkin = $hasMascota ? ($mascota['skin'] ?? 'gabriel') : 'gabriel';
-
-/* Mientras es un huevo vivo se puede elegir qué mascota saldrá de él
-   (selector de la pestaña Estado → api.php?action=set-skin). */
-require_once dirname(__DIR__) . '/assets/mascota/skins.php';
-$skinsHuevo = ($hasMascota && !$mascota['eclosionado'] && $mascota['viva'])
-    ? mascotaSkinsDelUsuario($pdo, $userId) : [];
+$juegos = MASCOTA_JUEGOS;
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -142,850 +82,537 @@ $skinsHuevo = ($hasMascota && !$mascota['eclosionado'] && $mascota['viva'])
     <link rel="stylesheet" id="active-theme-link" href="<?= htmlspecialchars($themeCssRel) ?>">
     <?php endif; ?>
     <style>
-        /* ── Layout base ─────────────────────────────────────────
-           Toda la ventana adopta el look Win98 con los tokens del
-           tema activo del usuario. Los nombres correctos son
-           --bezel-light-1/-2 y --bezel-dark-1/-2 (con guion). */
+        /* Todo con los tokens del tema (--win-bg, --text, --input-bg,
+           --btn-bg, --bezel-*, --accent…). */
         html, body {
-            margin: 0; padding: 0;
-            height: 100%; overflow: hidden;
-            background: var(--win-bg, silver);
-            color: var(--text, #000);
-            font-size: 11px;
-            font-family: 'Pixelated MS Sans Serif', 'ms_sans_serif', Tahoma, sans-serif;
+            margin: 0; padding: 0; height: 100%; overflow: hidden;
+            background: var(--win-bg, silver); color: var(--text, #000);
+            font-size: 11px; font-family: 'Pixelated MS Sans Serif', 'ms_sans_serif', Tahoma, sans-serif;
         }
-        #mascota-app {
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-        }
+        * { box-sizing: border-box; }
+        .rz { background: var(--btn-bg, silver); color: var(--text, #000);
+              box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff),
+                          inset -2px -2px var(--bezel-dark-2, grey), inset 2px 2px var(--bezel-light-2, #dfdfdf); }
+        .sk { background: var(--input-bg, #fff); color: var(--text, #000);
+              box-shadow: inset 1px 1px var(--bezel-dark-2, grey), inset -1px -1px var(--bezel-light-1, #fff),
+                          inset 2px 2px var(--bezel-dark-1, #0a0a0a), inset -2px -2px var(--bezel-light-2, #dfdfdf); }
+        .muted { color: var(--text-muted, #666); }
+        .h { font-weight: bold; margin: 0 0 4px; }
+        .pix { image-rendering: pixelated; }
+        /* 98.css pinta los botones con texto transparente + sombra: aquí
+           el color sale del tema y el «activo» usa el acento. */
+        button.mb { min-width: 0; min-height: 23px; padding: 0 8px; font-family: inherit; font-size: 11px;
+                    color: transparent; text-shadow: 0 0 var(--btn-text, var(--text, #000)); background: var(--btn-bg, silver); }
+        button.mb.on { background: var(--accent, #000080); text-shadow: 0 0 var(--accent-text, #fff); }
+        button.mb:disabled { text-shadow: 1px 1px 0 var(--bezel-light-1, #fff); color: var(--text-muted, grey); }
 
-        /* ── Tabs Win98 (tipo carpeta) ───────────────────────────
-           Pestañas raised con bezel inset de 4 capas; la activa
-           se solapa visualmente con el panel y baja 1px para dar
-           sensación de continuidad. */
-        .tab-bar {
-            display: flex;
-            gap: 0;
-            padding: 4px 4px 0;
-            background: var(--win-bg, silver);
-            border-bottom: 1px solid var(--bezel-dark-1, #0a0a0a);
-            flex-shrink: 0;
-        }
-        .tab-btn {
-            min-height: 24px;
-            padding: 4px 14px;
-            margin: 0 -1px 0 0;
-            font-size: 11px;
-            font-family: inherit;
-            background: var(--btn-bg, silver);
-            color: var(--text, #000);
-            cursor: pointer;
-            border: 0;
-            border-radius: 0;
-            position: relative;
-            box-shadow:
-                inset -1px -1px var(--bezel-dark-1, #0a0a0a),
-                inset  1px  1px var(--bezel-light-1, #fff),
-                inset -2px -2px var(--bezel-dark-2, grey),
-                inset  2px  2px var(--bezel-light-2, #dfdfdf);
-        }
-        .tab-btn.active {
-            font-weight: bold;
-            z-index: 2;
-            top: 1px;
-            padding-bottom: 6px;
-            box-shadow:
-                inset  1px  1px var(--bezel-light-1, #fff),
-                inset  2px  2px var(--bezel-light-2, #dfdfdf),
-                inset -1px 0   var(--bezel-dark-1, #0a0a0a),
-                inset -2px 0   var(--bezel-dark-2, grey);
-        }
-        .tab-panel {
-            display: none; flex: 1;
-            overflow-y: auto;
-            padding: 12px;
-            background: var(--win-bg, silver);
-        }
-        .tab-panel.active { display: block; }
+        #app { display: flex; gap: 10px; padding: 8px; height: 100%; }
+        #ficha { width: 210px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+        #lado { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-        /* ── Stat bars (hambre/felicidad) ────────────────────────
-           Pista hundida Win98 (sunken inset 4-capas) + fill que
-           usa --accent del tema. */
-        .stat-row {
-            display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
-        }
-        .stat-label { width: 72px; flex-shrink: 0; font-size: 11px; }
-        .stat-track {
-            flex: 1; height: 16px;
-            background: var(--input-bg, #fff);
-            position: relative;
-            overflow: hidden;
-            box-shadow:
-                inset  1px  1px var(--bezel-dark-2, grey),
-                inset -1px -1px var(--bezel-light-1, #fff),
-                inset  2px  2px var(--bezel-dark-1, #0a0a0a),
-                inset -2px -2px var(--bezel-light-2, #dfdfdf);
-        }
-        .stat-fill {
-            height: 100%; transition: width .4s ease;
-            background: var(--accent, #000080);
-        }
-        .stat-val {
-            width: 36px; text-align: right; flex-shrink: 0;
-            font-size: 11px; font-variant-numeric: tabular-nums;
-        }
+        .escena { height: 150px; position: relative; overflow: hidden; flex-shrink: 0;
+                  background: linear-gradient(#bfe3ff 0 72%, #7cbf5a 72%) !important; }
+        .escena img { position: absolute; left: 50%; bottom: 4px; width: 128px; margin-left: -64px; }
+        .chip { position: absolute; top: 6px; padding: 2px 6px; }
+        .bar { height: 12px; padding: 2px; flex: 1; }
+        .bar > div { height: 100%; transition: width .4s; }
+        .stat { display: flex; align-items: center; gap: 6px; }
+        .stat > span:first-child { width: 46px; }
+        .stat > span:last-child { width: 20px; text-align: right; }
+        .rasgos { display: flex; gap: 4px; flex-wrap: wrap; }
+        .rasgos span { padding: 2px 6px; }
+        .acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 
-        /* ── Skin selector ─────────────────────────────────────── */
-        .skin-grid {
-            display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px;
-        }
-        .skin-card {
-            padding: 10px 16px; cursor: pointer; text-align: center;
-            background: var(--btn-bg, silver);
-            color: var(--text, #000);
-            border: 0;
-            box-shadow:
-                inset -1px -1px var(--bezel-dark-1, #0a0a0a),
-                inset  1px  1px var(--bezel-light-1, #fff),
-                inset -2px -2px var(--bezel-dark-2, grey),
-                inset  2px  2px var(--bezel-light-2, #dfdfdf);
-        }
-        .skin-card.selected {
-            background: var(--accent, #000080);
-            color: var(--accent-text, #fff);
-            box-shadow:
-                inset -1px -1px var(--bezel-light-1, #fff),
-                inset  1px  1px var(--bezel-dark-1, #0a0a0a),
-                inset -2px -2px var(--bezel-light-2, #dfdfdf),
-                inset  2px  2px var(--bezel-dark-2, grey);
-        }
-        .skin-card .skin-emoji { font-size: 24px; display: block; }
-        .skin-card .skin-img {
-            width: 64px; height: 64px; display: block; margin: 0 auto;
-            image-rendering: pixelated; object-fit: contain;
-        }
-        .skin-card:disabled { cursor: wait; }
-        .skin-card .skin-name  { font-size: 10px; margin-top: 3px; }
+        /* Pestañas tipo carpeta */
+        .tabs { display: flex; padding-left: 3px; margin-bottom: -2px; position: relative; z-index: 2; }
+        .tabs button { min-width: 0; min-height: 0; padding: 4px 10px; margin-top: 2px; border-radius: 3px 3px 0 0;
+                       font-family: inherit; font-size: 11px; color: transparent;
+                       text-shadow: 0 0 var(--btn-text, var(--text, #000)); background: var(--btn-bg, silver);
+                       box-shadow: inset -1px 0 var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-2, #dfdfdf),
+                                   inset -2px 0 var(--bezel-dark-2, grey), inset 2px 2px var(--bezel-light-1, #fff); }
+        .tabs button.sel { margin-top: 0; padding-bottom: 6px; background: var(--win-bg, silver); }
+        .panel { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 9px;
+                 position: relative; z-index: 1; background: var(--win-bg, silver) !important; }
 
-        /* ── Memoria grid ─────────────────────────────────────── */
-        .mem-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
-        .mem-card {
-            padding: 6px 8px;
-            background: var(--input-bg, #fff);
-            box-shadow:
-                inset  1px  1px var(--bezel-dark-2, grey),
-                inset -1px -1px var(--bezel-light-1, #fff),
-                inset  2px  2px var(--bezel-dark-1, #0a0a0a),
-                inset -2px -2px var(--bezel-light-2, #dfdfdf);
-        }
-        .mem-card .mem-key  { color: var(--text-muted, #666); font-size: 10px; margin-bottom: 2px; }
-        .mem-card .mem-val  { color: var(--text, #000); font-size: 11px; word-break: break-word; }
-        .mem-card .mem-edit { float: right; font-size: 10px; cursor: pointer; color: var(--link-text,#00f); }
-        .mem-empty { color: var(--text-muted,#666); font-style: italic; font-size: 11px; }
+        .reto { display: flex; align-items: center; gap: 8px; padding: 5px 8px; margin-bottom: 3px; }
+        .reto .chk { width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+        .reto b { color: var(--accent, #000080); width: 56px; text-align: right; }
+        .diario { padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; line-height: 1.3; }
 
-        /* ── Sprite preview ─────────────────────────────────────
-           Panel hundido para el frame de la mascota. */
-        .sprite-preview {
-            width: 128px; height: 128px;
-            image-rendering: pixelated;
-            background: var(--input-bg, #fff);
-            display: flex; align-items: center; justify-content: center;
-            overflow: hidden;
-            box-shadow:
-                inset  1px  1px var(--bezel-dark-2, grey),
-                inset -1px -1px var(--bezel-light-1, #fff),
-                inset  2px  2px var(--bezel-dark-1, #0a0a0a),
-                inset -2px -2px var(--bezel-light-2, #dfdfdf);
+        .filtros { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+        .comidas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
+        .comida { padding: 5px 6px; display: flex; gap: 6px; align-items: flex-start; cursor: pointer; text-align: left;
+                  border: 0; font-family: inherit; font-size: 11px; }
+        .comida .emo { font-size: 22px; line-height: 1; width: 26px; text-align: center; }
+        .comida .info { flex: 1; min-width: 0; line-height: 1.3; }
+        .comida .top { display: flex; justify-content: space-between; gap: 4px; }
+        .g-love { color: #b0105a; } .g-like { color: #1d7b1d; } .g-bad { color: #a01c1c; }
+        .cocinar { padding: 6px 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        /* 98.css pinta el select en blanco y, con foco, azul marino. */
+        .cocinar select, .cocinar select:focus, #huevo input[type=text], #huevo input[type=text]:focus {
+            max-width: 150px; background-color: var(--input-bg, #fff); color: var(--text, #000);
+            box-shadow: inset 1px 1px var(--bezel-dark-2, grey), inset -1px -1px var(--bezel-light-1, #fff),
+                        inset 2px 2px var(--bezel-dark-1, #0a0a0a), inset -2px -2px var(--bezel-light-2, #dfdfdf);
         }
-        .sprite-preview img {
-            width: 128px; height: 128px;
-            image-rendering: pixelated;
-        }
+        .cocinar select option { background: var(--input-bg, #fff); color: var(--text, #000); }
+        .mercado { display: flex; gap: 5px; flex-wrap: wrap; }
+        .mercado > div { flex: 1 1 150px; padding: 4px 6px; display: flex; align-items: center; gap: 6px; }
 
-        /* ── Estado general ─────────────────────────────────────── */
-        .estado-header {
-            display: flex; gap: 12px; align-items: flex-start;
-            margin-bottom: 10px;
-        }
-        .estado-info { flex: 1; }
-        .estado-name {
-            font-size: 14px; font-weight: bold;
-            color: var(--text,#000); margin-bottom: 4px;
-        }
-        .estado-sub  { color: var(--text-muted,#666); font-size: 10px; }
-        .dead-banner {
-            background: var(--error-text, #800);
-            color: #fff;
-            padding: 8px 10px;
-            margin-bottom: 10px;
-            text-align: center;
-            font-weight: bold;
-            box-shadow:
-                inset -1px -1px var(--bezel-dark-1, #0a0a0a),
-                inset  1px  1px var(--bezel-light-1, rgba(255,255,255,0.5)),
-                inset -2px -2px var(--bezel-dark-2, grey),
-                inset  2px  2px var(--bezel-light-2, rgba(255,255,255,0.3));
-        }
-        .action-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+        .juego { padding: 8px 10px; }
+        .juego.on { background: var(--accent, #000080) !important; color: var(--accent-text, #fff) !important; }
+        .juego .top { display: flex; justify-content: space-between; }
+        .preview { height: 170px; position: relative; overflow: hidden; flex-shrink: 0;
+                   background: linear-gradient(#bfe3ff 0 75%, #6aa84f 75%) !important; }
 
-        /* ── Botón "eliminar (testeo)" — panel danger ──────────── */
-        .delete-zone {
-            margin-top: 16px;
-            padding: 10px;
-            background: var(--win-bg, silver);
-            box-shadow:
-                inset  1px  1px var(--bezel-dark-2, grey),
-                inset -1px -1px var(--bezel-light-1, #fff),
-                inset  2px  2px var(--bezel-dark-1, #0a0a0a),
-                inset -2px -2px var(--bezel-light-2, #dfdfdf);
-        }
-        .delete-zone h4 {
-            margin: 0 0 4px;
-            color: var(--error-text, #c00);
-            font-size: 11px;
-        }
-        .delete-zone p {
-            margin: 0 0 8px;
-            font-size: 10px;
-            color: var(--text-muted, #666);
-        }
-        .btn-danger {
-            color: var(--error-text, #c00);
-            font-weight: bold;
-        }
+        .msg { padding: 5px 8px; display: none; }
+        .msg.ok { display: block; background: var(--accent, #000080) !important; color: var(--accent-text, #fff) !important; }
+        .msg.error { display: block; background: var(--error-text, #c00) !important; color: #fff !important; }
+        .dev { padding: 8px; }
+        .dev h4 { margin: 0 0 4px; color: var(--error-text, #c00); font-size: 11px; }
 
-        /* ── Rename input ────────────────────────────────────────── */
-        .rename-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
-        .rename-row input { flex: 1; }
+        /* Huevo */
+        #huevo { padding: 12px; display: flex; flex-direction: column; gap: 10px; height: 100%; overflow-y: auto; }
+        .skin-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+        .skin-card { padding: 8px 14px; cursor: pointer; text-align: center; border: 0; font-family: inherit; font-size: 11px; }
+        .skin-card.selected { background: var(--accent, #000080) !important; color: var(--accent-text, #fff) !important; }
+        .skin-card img { width: 64px; height: 64px; display: block; margin: 0 auto 3px; image-rendering: pixelated; object-fit: contain; }
 
-        /* ── Scrollbar Win98 con tokens ─────────────────────────── */
-        ::-webkit-scrollbar       { width: 16px; height: 16px; }
-        ::-webkit-scrollbar-track {
-            background: var(--win-bg, silver);
-            background-image:
-                repeating-linear-gradient(
-                    45deg,
-                    var(--bezel-light-2, #dfdfdf) 0 1px,
-                    transparent 1px 2px
-                );
+        /* Tableta / ventana estrecha: la ficha arriba. */
+        @media (max-width: 620px) {
+            #app { flex-direction: column; overflow-y: auto; }
+            #ficha { width: auto; overflow: visible; }
+            #lado { min-height: 420px; }
         }
-        ::-webkit-scrollbar-thumb {
-            background: var(--btn-bg, silver);
-            box-shadow:
-                inset -1px -1px var(--bezel-dark-1, #0a0a0a),
-                inset  1px  1px var(--bezel-light-1, #fff),
-                inset -2px -2px var(--bezel-dark-2, grey),
-                inset  2px  2px var(--bezel-light-2, #dfdfdf);
-        }
-
-        /* ── Notifications inline (usan tokens del tema) ────────── */
-        .inline-msg {
-            padding: 6px 10px; margin-top: 8px;
-            font-size: 11px;
-            display: none;
-            box-shadow:
-                inset -1px -1px var(--bezel-dark-1, #0a0a0a),
-                inset  1px  1px var(--bezel-light-1, #fff),
-                inset -2px -2px var(--bezel-dark-2, grey),
-                inset  2px  2px var(--bezel-light-2, #dfdfdf);
-        }
-        .inline-msg.ok    { background: var(--accent-deep, #060); color: #fff; }
-        .inline-msg.error { background: var(--error-text, #c00); color: #fff; }
+        ::-webkit-scrollbar { width: 16px; height: 16px; }
+        ::-webkit-scrollbar-track { background: var(--win-bg, silver); }
+        ::-webkit-scrollbar-thumb { background: var(--btn-bg, silver);
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff),
+                        inset -2px -2px var(--bezel-dark-2, grey), inset 2px 2px var(--bezel-light-2, #dfdfdf); }
     </style>
 </head>
 <body class="<?= htmlspecialchars($themeClass) ?>">
-<div id="mascota-app">
 
-    <!-- ── Tab bar ─────────────────────────────────────────────── -->
-    <div class="tab-bar">
-        <button class="tab-btn active" data-tab="estado">🐾 Estado</button>
-        <?php if ($hasMascota && $mascota['eclosionado']): ?>
-        <button class="tab-btn"        data-tab="gustos">💕 Gustos</button>
-        <?php endif; ?>
-        <button class="tab-btn"        data-tab="memoria">💬 Memoria</button>
+<?php if ($isEgg): ?>
+<!-- ══════════════════════ HUEVO ══════════════════════ -->
+<div id="huevo">
+    <?php if (!$mascota['viva']): ?>
+    <div class="msg error" style="display:block;">El huevo se enfrió y murió…</div>
+    <?php endif; ?>
+    <div style="display:flex;gap:12px;align-items:flex-start;">
+        <div class="sk" style="width:128px;height:128px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <img src="../assets/mascota/huevo/huevo1.png" alt="huevo" class="pix" style="width:80px;height:80px;object-fit:contain;" draggable="false">
+        </div>
+        <div style="flex:1;">
+            <div style="font-weight:bold;font-size:13px;">Huevo <span class="muted" style="font-size:10px;font-weight:normal;">(sin nombre — se elige al eclosionar)</span></div>
+            <div class="muted" style="margin-top:2px;">
+                <?php
+                $secs = (int)$mascota['segundos_para_eclosion'];
+                if ($secs <= 0) {
+                    echo '<strong style="color:var(--accent,#080);">¡A punto de eclosionar!</strong>';
+                } else {
+                    echo 'Eclosiona en: <strong>';
+                    if (intdiv($secs, 86400)) echo intdiv($secs, 86400) . 'd ';
+                    if (intdiv($secs % 86400, 3600)) echo intdiv($secs % 86400, 3600) . 'h ';
+                    echo intdiv($secs % 3600, 60) . 'm</strong>';
+                }
+                ?>
+            </div>
+            <div class="stat" style="margin-top:10px;">
+                <span style="width:72px;">🔥 Temperatura</span>
+                <div class="sk bar"><div id="fill-temperatura" style="width:<?= $mascota['temperatura'] ?>%;background:<?= $mascota['temperatura'] < 20 ? '#06f' : ($mascota['temperatura'] < 50 ? '#f93' : '#f60') ?>;"></div></div>
+                <span id="val-temperatura" style="width:24px;text-align:right;"><?= $mascota['temperatura'] ?></span>
+            </div>
+            <p class="muted" style="font-size:10px;margin:6px 0 0;">Si la temperatura llega a 0 el huevo morirá. Dale calor regularmente.</p>
+        </div>
     </div>
 
-    <!-- ══════════════════════════════════════════════════════════
-         TAB: ESTADO
-    ═══════════════════════════════════════════════════════════ -->
-    <div id="tab-estado" class="tab-panel active">
-
-        <?php if (!$hasMascota): ?>
-        <!-- Primera vez: crear mascota -->
-        <p style="margin:0 0 10px;">¡Aún no tienes mascota! Ponle nombre y empieza.</p>
-        <div class="field-row-stacked">
-            <label for="new-name">Nombre</label>
-            <input id="new-name" type="text" maxlength="40" value="Meloncio" style="width:200px;">
-        </div>
-        <div style="margin-top:8px;">
-            <button class="button default" id="btn-crear">Crear mascota 🐾</button>
-        </div>
-        <div class="inline-msg" id="msg-crear"></div>
-
-        <?php else: ?>
-
-        <?php
-        $isEgg = !$mascota['eclosionado'];
-        /* El huevo no tiene nombre — usar "Huevo" como display fallback
-           para que los mensajes no queden truncados ni feos. */
-        $displayName = trim((string)($mascota['nombre'] ?? '')) !== '' ? $mascota['nombre'] : 'Huevo';
-        if (!$mascota['viva']):
-            $deathMsg = $isEgg ? 'El huevo se enfrió y murió...'
-                               : htmlspecialchars($displayName).' ha muerto de hambre...';
-        ?>
-        <div class="dead-banner">💀 <?= $deathMsg ?></div>
-        <?php endif; ?>
-
-        <div class="estado-header">
-            <!-- Preview: huevo si no ha eclosionado; sprite si sí -->
-            <div class="sprite-preview" id="sprite-preview">
-                <?php if ($isEgg): ?>
-                <span id="egg-preview" style="display:inline-flex;width:80px;height:80px;line-height:1;align-items:center;justify-content:center;"><img src="../assets/mascota/huevo/huevo1.png" alt="huevo" style="width:100%;height:100%;object-fit:contain;image-rendering:pixelated;" draggable="false"></span>
-                <?php else: ?>
-                <img id="sprite-img"
-                     src="../assets/mascota/skins/<?= htmlspecialchars(mascotaSkinPreview($currentSkin)) ?>"
-                     alt="sprite"
-                     onerror="this.style.display='none';this.parentNode.innerHTML='<span style=\'font-size:40px\'>🐾</span>'">
-                <?php endif; ?>
-            </div>
-
-            <div class="estado-info">
-                <div class="estado-name" id="display-name">
-                    <?= htmlspecialchars($displayName) ?>
-                    <?php if ($isEgg): ?><span style="font-size:10px;color:var(--text-muted,#666);">(sin nombre — se elige al eclosionar)</span><?php endif; ?>
-                </div>
-                <?php if ($isEgg): ?>
-                <div class="estado-sub">
-                    <?php
-                    $secs = (int)$mascota['segundos_para_eclosion'];
-                    $days  = (int)floor($secs / 86400);
-                    $hours = (int)floor(($secs % 86400) / 3600);
-                    $mins  = (int)floor(($secs % 3600) / 60);
-                    if ($secs <= 0) {
-                        echo '<strong style="color:var(--accent,#080);">¡A punto de eclosionar!</strong>';
-                    } else {
-                        echo 'Eclosiona en: <strong>';
-                        if ($days > 0)  echo $days  . 'd ';
-                        if ($hours > 0) echo $hours . 'h ';
-                        echo $mins . 'm</strong>';
-                    }
-                    ?>
-                </div>
-
-                <!-- Temperatura: ÚNICA barra del huevo -->
-                <div class="stat-row" style="margin-top:10px;">
-                    <span class="stat-label">🔥 Temperatura</span>
-                    <div class="stat-track">
-                        <div class="stat-fill" id="fill-temperatura"
-                             style="width:<?= $mascota['temperatura'] ?>%;background:<?= $mascota['temperatura'] < 20 ? '#06f' : ($mascota['temperatura'] < 50 ? '#f93' : '#f60') ?>;">
-                        </div>
-                    </div>
-                    <span class="stat-val" id="val-temperatura"><?= $mascota['temperatura'] ?></span>
-                </div>
-                <p style="font-size:10px;color:var(--text-muted,#666);margin:6px 0 0;">
-                    Si la temperatura llega a 0 el huevo morirá. Dale calor regularmente.
-                </p>
-                <?php else: ?>
-                <div class="estado-sub">
-                    Edad: <strong id="display-edad"><?= (int)$mascota['edad'] ?></strong> día<?= $mascota['edad'] !== 1 ? 's' : '' ?>
-                </div>
-
-                <!-- Hambre -->
-                <div class="stat-row" style="margin-top:10px;">
-                    <span class="stat-label">🍖 Hambre</span>
-                    <div class="stat-track">
-                        <div class="stat-fill" id="fill-hambre"
-                             style="width:<?= $mascota['hambre'] ?>%;background:<?= $mascota['hambre'] > 60 ? '#0a0' : ($mascota['hambre'] > 30 ? '#f90' : '#c00') ?>;">
-                        </div>
-                    </div>
-                    <span class="stat-val" id="val-hambre"><?= $mascota['hambre'] ?></span>
-                </div>
-
-                <!-- Felicidad -->
-                <div class="stat-row">
-                    <span class="stat-label">♥ Ánimo</span>
-                    <div class="stat-track">
-                        <div class="stat-fill" id="fill-felicidad"
-                             style="width:<?= $mascota['felicidad'] ?>%;background:#e05;">
-                        </div>
-                    </div>
-                    <span class="stat-val" id="val-felicidad"><?= $mascota['felicidad'] ?></span>
-                </div>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <?php if ($skinsHuevo): ?>
-        <!-- Qué mascota saldrá del huevo. Se puede cambiar hasta que
-             eclosiona; después queda fija. -->
-        <div class="huevo-skins" style="margin-bottom:10px;">
-            <div style="font-weight:bold;font-size:11px;color:var(--text,#000);margin-bottom:2px;">¿Qué saldrá del huevo?</div>
-            <div class="skin-grid" id="huevo-skin-grid">
-                <?php foreach ($skinsHuevo as $sk): ?>
-                <button type="button" class="skin-card<?= $sk['slug'] === $currentSkin ? ' selected' : '' ?>"
-                        data-skin="<?= htmlspecialchars($sk['slug']) ?>"
-                        aria-pressed="<?= $sk['slug'] === $currentSkin ? 'true' : 'false' ?>">
-                    <img class="skin-img" src="../assets/mascota/skins/<?= htmlspecialchars($sk['preview']) ?>" alt="" draggable="false">
-                    <span class="skin-name"><?= htmlspecialchars($sk['nombre']) ?></span>
-                </button>
-                <?php endforeach; ?>
-            </div>
-            <div class="inline-msg" id="msg-skin"></div>
-        </div>
-        <?php endif; ?>
-
-        <?php if (!$isEgg): ?>
-        <!-- Renombrar (solo cuando ya hay mascota) -->
-        <div class="rename-row">
-            <label>Nombre:</label>
-            <input type="text" id="input-nombre" maxlength="40" value="<?= htmlspecialchars($mascota['nombre']) ?>">
-            <button class="button" id="btn-renombrar">Guardar</button>
-        </div>
-        <?php endif; ?>
-
-        <!-- Acciones: cambian según huevo o mascota -->
-        <div class="action-row">
-            <?php if (!$mascota['viva']): ?>
-            <button class="button default" id="btn-revivir">💊 Revivir</button>
-            <?php elseif ($isEgg): ?>
-            <button class="button default" id="btn-warm">🔥 Dar calor</button>
-            <?php else: ?>
-            <button class="button default" id="btn-play"
-                <?= $mascota['hambre'] < 15 ? 'disabled title="Demasiada hambre para jugar"' : '' ?>>
-                ⚽ Jugar
+    <?php if ($skinsHuevo): ?>
+    <!-- Qué mascota saldrá del huevo. Se puede cambiar hasta que
+         eclosiona; después queda fija. -->
+    <div>
+        <div style="font-weight:bold;margin-bottom:2px;">¿Qué saldrá del huevo?</div>
+        <div class="skin-grid" id="huevo-skin-grid">
+            <?php foreach ($skinsHuevo as $sk): ?>
+            <button type="button" class="rz skin-card<?= $sk['slug'] === $currentSkin ? ' selected' : '' ?>"
+                    data-skin="<?= htmlspecialchars($sk['slug']) ?>" aria-pressed="<?= $sk['slug'] === $currentSkin ? 'true' : 'false' ?>">
+                <img src="../assets/mascota/skins/<?= htmlspecialchars($sk['preview']) ?>" alt="" draggable="false">
+                <span class="skin-name"><?= htmlspecialchars($sk['nombre']) ?></span>
             </button>
-            <?php endif; ?>
+            <?php endforeach; ?>
         </div>
-        <div class="inline-msg" id="msg-accion"></div>
-
-        <!-- ZONA DE PELIGRO / DEV ─────── -->
-        <div class="delete-zone">
-            <h4>⚠ Zona de testeo</h4>
-            <?php if ($isEgg && $mascota['viva']): ?>
-            <p>Forzar la eclosión saltándose los 3 días de espera. Te pedirá el nombre.</p>
-            <button class="button" id="btn-force-hatch" style="margin-bottom:8px;">🐣 Eclosionar (DEV)</button>
-            <?php endif; ?>
-            <p>Esta opción borra TODA la mascota y su memoria de forma permanente. Solo úsala para reiniciar pruebas.</p>
-            <button class="button btn-danger" id="btn-eliminar"><img src="../assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">Eliminar mascota</button>
-            <div class="inline-msg" id="msg-eliminar"></div>
-        </div>
-
-        <?php endif; /* hasMascota */ ?>
-    </div><!-- /tab-estado -->
-
-    <!-- TAB Skins eliminada: la selección de skin de la mascota se
-         hace ahora desde la app de Temas → Personalización → Mascotas.
-         La skin de la mascota actual queda FIJA en el momento de su
-         creación; cambiar la preferencia solo afecta a la próxima
-         mascota (tras "Eliminar mascota"). -->
-
-    <!-- ══════════════════════════════════════════════════════════
-         TAB: GUSTOS
-    ═══════════════════════════════════════════════════════════ -->
-    <?php if ($hasMascota && $mascota['eclosionado']):
-        /* 3 SLOTS POR LISTA — fijos, siempre visibles, con placeholder
-           "???" cuando aún no se han descubierto. Al alimentar, los
-           slots se rellenan dinámicamente:
-           - Solo se consideran alimentos REVELADOS.
-           - Umbral fijo: valor >= 40 → favoritos; valor < 40 → odiados.
-           - Favoritos = top 3 con MAYOR valor.
-           - Odiados   = top 3 con MENOR valor (los más detestados).
-           - Ambos se muestran ordenados DESC (mejor dentro de su grupo
-             primero — para odiados eso = menos malo primero). */
-        $UMBRAL_FAVORITO = 40;
-        $SLOTS           = 3;
-        $revelados = array_filter($gustos, fn($g) => !empty($g['revelado']));
-        $favoritos = array_filter($revelados, fn($g) => $g['valor'] >= $UMBRAL_FAVORITO);
-        $odiados   = array_filter($revelados, fn($g) => $g['valor'] <  $UMBRAL_FAVORITO);
-        usort($favoritos, fn($a,$b) => $b['valor'] <=> $a['valor']);
-        usort($odiados,   fn($a,$b) => $b['valor'] <=> $a['valor']);
-        /* Limitar a 3 slots: favoritos top 3 MAYORES, odiados top 3 MENORES. */
-        $favoritos = array_slice(array_values($favoritos), 0, $SLOTS);
-        $odiados   = array_slice(array_values($odiados),   -$SLOTS);
-
-        $renderSlot = function(?array $g, int $rank): void {
-            $filled = $g !== null;
-            ?>
-            <div class="mem-card" style="display:flex;align-items:center;gap:10px;<?= $filled ? '' : 'opacity:0.55;' ?>">
-                <span style="width:24px;text-align:center;font-weight:bold;color:var(--text-muted,#666);">#<?= $rank ?></span>
-                <span style="font-size:28px;line-height:1;<?= $filled ? '' : 'filter:grayscale(1);' ?>"><?= $filled ? $g['emoji'] : '❓' ?></span>
-                <span style="flex:1;font-weight:bold;font-size:12px;<?= $filled ? '' : 'color:var(--text-muted,#666);' ?>"><?= $filled ? htmlspecialchars($g['nombre']) : '???' ?></span>
-            </div>
-            <?php
-        };
-    ?>
-    <div id="tab-gustos" class="tab-panel">
-        <p style="margin:0 0 12px;color:var(--text-muted,#666);font-size:11px;">
-            Descubre los gustos de tu mascota dándole de comer. Cada
-            alimento que pruebe rellenará uno de los slots. Si pruebas
-            algo mejor/peor, los slots se reorganizan automáticamente.
-        </p>
-
-        <h4 style="margin:0 0 6px;color:var(--accent,#080);font-size:11px;">★ Lo que más le ha gustado</h4>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
-            <?php for ($i = 0; $i < $SLOTS; $i++) $renderSlot($favoritos[$i] ?? null, $i + 1); ?>
-        </div>
-
-        <h4 style="margin:0 0 6px;color:var(--error-text,#c00);font-size:11px;">✗ Lo que peor le sienta</h4>
-        <div style="display:flex;flex-direction:column;gap:6px;">
-            <?php for ($i = 0; $i < $SLOTS; $i++) $renderSlot($odiados[$i] ?? null, $i + 1); ?>
-        </div>
+        <div class="msg" id="msg-skin"></div>
     </div>
     <?php endif; ?>
 
-    <!-- ══════════════════════════════════════════════════════════
-         TAB: MEMORIA
-    ═══════════════════════════════════════════════════════════ -->
-    <div id="tab-memoria" class="tab-panel">
-        <p style="margin:0 0 8px;color:var(--text-muted,#666);">
-            Lo que tu mascota sabe de ti:
-        </p>
-        <div class="mem-grid" id="mem-grid">
-            <?php
-            $claveLabels = [
-                'comida_favorita'  => '🍕 Comida favorita',
-                'color_favorito'   => '🎨 Color favorito',
-                'cancion_favorita' => '🎵 Canción favorita',
-                'juego_favorito'   => '🎮 Juego favorito',
-                'mascota_favorita' => '🐾 Mascota favorita',
-            ];
-            foreach ($claveLabels as $clave => $etiqueta):
-                $val = $memoria[$clave] ?? null;
-            ?>
-            <div class="mem-card" id="memcard-<?= $clave ?>">
-                <div class="mem-key">
-                    <?= htmlspecialchars($etiqueta) ?>
-                    <span class="mem-edit" data-clave="<?= $clave ?>" title="Editar">✏️</span>
-                </div>
-                <div class="mem-val" id="memval-<?= $clave ?>">
-                    <?php if ($val): ?>
-                        <?= htmlspecialchars($val) ?>
-                    <?php else: ?>
-                        <span class="mem-empty">Sin respuesta</span>
-                    <?php endif; ?>
-                </div>
-            </div>
-            <?php endforeach; ?>
-        </div>
-        <div class="inline-msg" id="msg-memoria"></div>
+    <div style="display:flex;gap:6px;">
+        <?php if (!$mascota['viva']): ?>
+        <button class="mb" id="btn-revivir">Revivir</button>
+        <?php else: ?>
+        <button class="mb" id="btn-warm">🔥 Dar calor</button>
+        <?php endif; ?>
     </div>
+    <div class="msg" id="msg-accion"></div>
 
-</div><!-- /mascota-app -->
+    <div class="sk dev">
+        <h4>⚠ Zona de testeo</h4>
+        <?php if ($mascota['viva']): ?>
+        <input type="text" id="dev-nombre" maxlength="30" placeholder="Nombre" style="width:120px;">
+        <button class="mb" id="btn-force-hatch">🐣 Eclosionar (DEV)</button>
+        <?php endif; ?>
+        <button class="mb" id="btn-eliminar">Eliminar mascota</button>
+        <div class="msg" id="msg-eliminar"></div>
+    </div>
+</div>
+
+<?php else: ?>
+<!-- ══════════════════════ MASCOTA ══════════════════════ -->
+<div id="app">
+    <div id="ficha"></div>
+    <div id="lado">
+        <div class="tabs" role="tablist">
+            <button role="tab" data-tab="estado" class="sel">Estado</button>
+            <button role="tab" data-tab="despensa">Despensa</button>
+            <button role="tab" data-tab="juegos">Juegos</button>
+        </div>
+        <div class="rz panel" id="panel"></div>
+    </div>
+</div>
+<?php endif; ?>
 
 <script>
 (function () {
     'use strict';
+    var API = '../assets/mascota/api.php';
+    var E   = <?= json_encode($estado, JSON_UNESCAPED_UNICODE) ?>;
+    var CAT = <?= json_encode($catalogo, JSON_UNESCAPED_UNICODE) ?>;
+    var CATS = <?= json_encode(MASCOTA_CATS, JSON_UNESCAPED_UNICODE) ?>;
+    var JUEGOS = <?= json_encode($juegos, JSON_UNESCAPED_UNICODE) ?>;
+    var SPRITE = '../assets/mascota/skins/' + <?= json_encode(mascotaSkinPreview($currentSkin)) ?>;
+    var SPRITE2 = SPRITE.replace(/idle1\.png$/, 'idle3.png');
 
-    var API    = '../assets/mascota/api.php';
-    var hasMascota = <?= $hasMascota ? 'true' : 'false' ?>;
-    var currentSkin = <?= json_encode($currentSkin) ?>;
-
-    /* ── Helpers ──────────────────────────────────────────────── */
-    function apiFetch(action, data, cb) {
-        var url  = API + '?action=' + encodeURIComponent(action);
-        var opts = data
-            ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) }
-            : { method:'GET' };
-        fetch(url, opts)
-            .then(function(r){ return r.json(); })
-            .then(function(d){ cb(null, d); })
-            .catch(function(e){ cb(e, null); });
+    function api(action, data, cb) {
+        fetch(API + '?action=' + encodeURIComponent(action), data
+            ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+            : { method: 'GET' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { cb(null, d || {}); })
+            .catch(function (e) { cb(e, {}); });
     }
-
-    function showMsg(id, text, type) {
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function msg(id, text, tipo) {
         var el = document.getElementById(id);
         if (!el) return;
         el.textContent = text;
-        el.className   = 'inline-msg ' + (type || 'ok');
-        el.style.display = 'block';
-        setTimeout(function(){ el.style.display = 'none'; }, 3000);
+        el.className = 'msg ' + (tipo || 'ok');
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.className = 'msg'; }, 3500);
+    }
+    /* El motor del escritorio (ventana padre), si está. */
+    function motor() { try { return window.parent && window.parent.MascotaEngine; } catch (_) { return null; } }
+    /* Pasa la respuesta de una acción al escritorio: barras, textos
+       «+N» sobre la mascota, subidas de nivel y retos. */
+    function alMotor(tipo, d) {
+        var me = motor();
+        if (me && me.aplicar) { try { me.aplicar(tipo, d); } catch (_) {} }
     }
 
-    function setBarValue(fillId, valId, value) {
-        var fill = document.getElementById(fillId);
-        var val  = document.getElementById(valId);
-        if (fill) {
-            fill.style.width = value + '%';
-            if (fillId === 'fill-hambre') {
-                fill.style.background = value > 60 ? '#0a0' : value > 30 ? '#f90' : '#c00';
+<?php if ($isEgg): ?>
+    /* ═════════════ HUEVO ═════════════ */
+    var grid = document.getElementById('huevo-skin-grid');
+    if (grid) grid.addEventListener('click', function (ev) {
+        var card = ev.target.closest('.skin-card');
+        if (!card || card.classList.contains('selected') || card.disabled) return;
+        var slug = card.getAttribute('data-skin');
+        var cards = grid.querySelectorAll('.skin-card');
+        cards.forEach(function (c) { c.disabled = true; });
+        api('set-skin', { skin: slug }, function (err, d) {
+            cards.forEach(function (c) { c.disabled = false; });
+            if (d.ok) {
+                cards.forEach(function (c) { c.classList.toggle('selected', c === card); c.setAttribute('aria-pressed', c === card ? 'true' : 'false'); });
+                /* Para que, al eclosionar, el motor cargue las animaciones
+                   de la nueva. */
+                var me = motor();
+                try { var st = me && me.getState(); if (st) { st.skin = slug; if (st.mascota) st.mascota.skin = slug; } } catch (_) {}
+                msg('msg-skin', '¡Saldrá ' + card.querySelector('.skin-name').textContent + '!');
+            } else msg('msg-skin', d.error || 'Error', 'error');
+        });
+    });
+    var bw = document.getElementById('btn-warm');
+    if (bw) bw.addEventListener('click', function () {
+        api('warm', {}, function (err, d) {
+            if (!d.ok) { msg('msg-accion', d.error || 'Error', 'error'); return; }
+            document.getElementById('fill-temperatura').style.width = d.temperatura + '%';
+            document.getElementById('val-temperatura').textContent = d.temperatura;
+            msg('msg-accion', d.temperatura > 90 ? '¡Cálido y feliz!' : d.temperatura > 60 ? '¡Calor entregado!' : '¡Necesita más calor!');
+            var me = motor();
+            try { var s = me && me.getState(); if (s && s.mascota) s.mascota.temperatura = d.temperatura; } catch (_) {}
+        });
+    });
+    var fh = document.getElementById('btn-force-hatch');
+    if (fh) fh.addEventListener('click', function () {
+        var nombre = (document.getElementById('dev-nombre').value || '').trim();
+        if (!nombre) { msg('msg-eliminar', 'Escribe un nombre primero.', 'error'); document.getElementById('dev-nombre').focus(); return; }
+        api('hatch', { nombre: nombre, dev: true }, function (err, d) {
+            if (!d.ok) { msg('msg-eliminar', d.error || 'Error', 'error'); return; }
+            /* hatched() hace la transición huevo → mascota en el
+               escritorio (tocar solo el estado dejaba el huevo pintado). */
+            var me = motor();
+            try { if (me && me.hatched) me.hatched(d.mascota); } catch (_) {}
+            msg('msg-eliminar', '¡' + nombre + ' ha nacido! Recargando…');
+            setTimeout(function () { location.reload(); }, 700);
+        });
+    });
+<?php endif; ?>
+
+    /* Revivir y Eliminar (huevo y mascota). */
+    document.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button');
+        if (!b) return;
+        if (b.id === 'btn-revivir') {
+            api('reset-death', {}, function (err, d) {
+                if (d.ok) location.reload(); else msg('msg-accion', 'No se pudo revivir', 'error');
+            });
+        } else if (b.id === 'btn-eliminar') {
+            if (b.dataset.confirmar !== '1') {
+                /* Sin confirm(): segundo clic para confirmar. */
+                b.dataset.confirmar = '1';
+                b.textContent = '¿Seguro? Pulsa otra vez';
+                setTimeout(function () { b.dataset.confirmar = ''; b.textContent = 'Eliminar mascota'; }, 4000);
+                return;
             }
+            api('delete', {}, function (err, d) {
+                if (!d.ok) { msg('msg-eliminar', d.error || 'Error al eliminar', 'error'); return; }
+                var me = motor();
+                try { if (me && me.despawn) me.despawn(); } catch (_) {}
+                setTimeout(function () { location.reload(); }, 500);
+            });
         }
-        if (val) val.textContent = value;
-    }
-
-    /* ── Tabs ─────────────────────────────────────────────────── */
-    document.querySelectorAll('.tab-btn').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.remove('active'); });
-            document.querySelectorAll('.tab-panel').forEach(function(p){ p.classList.remove('active'); });
-            btn.classList.add('active');
-            var panel = document.getElementById('tab-' + btn.dataset.tab);
-            if (panel) panel.classList.add('active');
-        });
     });
 
-    /* ══════════════════════════════════════════════════════════
-       TAB ESTADO
-    ═══════════════════════════════════════════════════════════ */
+<?php if (!$isEgg): ?>
+    /* ═════════════ MASCOTA ═════════════ */
+    var tab = 'estado', filtro = '';
 
-    /* Crear mascota (primera vez) */
-    var btnCrear = document.getElementById('btn-crear');
-    if (btnCrear) {
-        btnCrear.addEventListener('click', function() {
-            var nombre = (document.getElementById('new-name').value || '').trim() || 'Meloncio';
-            btnCrear.disabled = true;
-            apiFetch('get', null, function(err, d) {
-                /* get ya crea la mascota si no existe */
-                if (!err && d && d.ok) {
-                    /* Si el nombre difiere del default, renombramos */
-                    if (nombre !== 'Meloncio') {
-                        apiFetch('rename', { nombre: nombre }, function(){});
-                    }
-                    window.location.reload();
-                } else {
-                    showMsg('msg-crear', 'Error al crear la mascota', 'error');
-                    btnCrear.disabled = false;
-                }
-            });
-        });
+    function animo(m) {
+        if (!m.viva) return 'Muerto';
+        if (m.hambre < 25) return 'Hambriento';
+        if (m.energia < 20) return 'Cansado';
+        if (m.higiene < 25) return 'Sucio';
+        if (m.felicidad < 30) return 'Triste';
+        if (m.felicidad >= 70) return 'Contento';
+        return 'Tranquilo';
+    }
+    function barra(nombre, v, color) {
+        return '<div class="stat"><span>' + nombre + '</span><div class="sk bar"><div style="width:' + v + '%;background:' + color + '"></div></div><span>' + v + '</span></div>';
     }
 
-    /* Renombrar */
-    var btnRenombrar = document.getElementById('btn-renombrar');
-    if (btnRenombrar) {
-        btnRenombrar.addEventListener('click', function() {
-            var nombre = (document.getElementById('input-nombre').value || '').trim();
-            if (!nombre) return;
-            apiFetch('rename', { nombre: nombre }, function(err, d) {
-                if (!err && d && d.ok) {
-                    var dn = document.getElementById('display-name');
-                    if (dn) dn.textContent = nombre;
-                    showMsg('msg-accion', 'Nombre actualizado ✓', 'ok');
-                } else {
-                    showMsg('msg-accion', 'Error al renombrar', 'error');
-                }
-            });
-        });
+    function pintarFicha() {
+        var m = E.mascota;
+        var hambreCol = m.hambre > 60 ? '#2e7d32' : m.hambre > 30 ? '#d98a00' : '#c62828';
+        var xpTramo = m.xp_siguiente ? (m.xp - m.xp_nivel) / (m.xp_siguiente - m.xp_nivel) * 100 : 100;
+        var h = '';
+        h += '<div class="sk escena"><img class="pix" src="' + SPRITE + '" alt="" draggable="false">' +
+             '<span class="rz chip" style="left:6px">' + animo(m) + '</span>' +
+             '<span class="rz chip" style="right:6px">Día ' + (m.edad + 1) + '</span></div>';
+        h += '<div><div style="display:flex;justify-content:space-between"><b style="font-size:13px">' + esc(m.nombre) + '</b><span class="muted">Nivel ' + m.nivel + '</span></div>' +
+             '<div class="sk bar" style="margin-top:3px;flex:none"><div style="width:' + xpTramo + '%;background:var(--accent,#000080)"></div></div>' +
+             '<div class="muted" style="margin-top:2px">' + (m.xp_siguiente
+                ? m.xp + ' / ' + m.xp_siguiente + ' XP' + (E.desbloqueo_siguiente ? ' · nivel ' + (m.nivel + 1) + ': ' + esc(E.desbloqueo_siguiente) : '')
+                : m.xp + ' XP · nivel máximo') + '</div></div>';
+        if (!m.viva) {
+            h += '<div class="msg error" style="display:block">' + esc(m.nombre) + ' ha muerto de hambre…</div><button class="mb" id="btn-revivir">Revivir</button>';
+        }
+        h += '<div style="display:flex;flex-direction:column;gap:4px">' + barra('Hambre', m.hambre, hambreCol) + barra('Ánimo', m.felicidad, '#c2185b') +
+             barra('Energía', m.energia, '#b06a00') + barra('Higiene', m.higiene, '#1f5fbf') + '</div>';
+        h += '<div class="rasgos">' + (E.rasgos || []).map(function (r) { return '<span class="rz">' + esc(r) + '</span>'; }).join('') + '</div>';
+        h += '<div class="acciones"><button class="mb" data-acc="acariciar">Acariciar</button><button class="mb" data-acc="banar">Bañar</button>' +
+             '<button class="mb" data-acc="dormir">Dormir</button><button class="mb" data-acc="alimentar">Alimentar</button></div>';
+        h += '<div class="msg" id="msg-ficha"></div>';
+        h += '<div class="sk" style="padding:5px 6px;display:flex;justify-content:space-between"><span>Racha de cuidados</span><b>' + (m.racha % 7 || (m.racha ? 7 : 0)) + ' / 7 días</b></div>';
+        document.getElementById('ficha').innerHTML = h;
     }
 
-    /* DEV: forzar eclosión saltándose los 3 días. Pide nombre y, tras
-       OK, llama a hatch con dev=true. Recarga el iframe en éxito para
-       que la UI cambie de huevo a mascota. */
-    var btnForceHatch = document.getElementById('btn-force-hatch');
-    if (btnForceHatch) {
-        btnForceHatch.addEventListener('click', function() {
-            var nombre = (prompt('¿Qué nombre le pones a tu mascota?') || '').trim();
-            if (!nombre) return;
-            apiFetch('hatch', { nombre: nombre, dev: true }, function(err, d) {
-                if (!err && d && d.ok) {
-                    /* Si el escritorio padre tiene el huevo en pantalla,
-                       hacer la transición visual ahí también. */
-                    /* Tocar solo state.mascota dejaba el huevo pintado y
-                       la mascota oculta: hatched() hace la transición. */
-                    try {
-                        if (window.parent && window.parent.MascotaEngine
-                            && window.parent.MascotaEngine.hatched) {
-                            window.parent.MascotaEngine.hatched(d.mascota);
-                        }
-                    } catch (_) {}
-                    showMsg('msg-eliminar', '¡' + nombre + ' ha nacido! Recargando…', 'ok');
-                    setTimeout(function() { window.location.reload(); }, 700);
-                } else {
-                    showMsg('msg-eliminar', (d && d.error) ? d.error : 'Error', 'error');
-                }
-            });
-        });
-    }
-
-    /* Elegir qué mascota saldrá del huevo. Guarda la skin del huevo y
-       se la pasa al motor del escritorio para que, al eclosionar, cargue
-       las animaciones de la nueva. */
-    var huevoSkinGrid = document.getElementById('huevo-skin-grid');
-    if (huevoSkinGrid) {
-        huevoSkinGrid.addEventListener('click', function(ev) {
-            var card = ev.target.closest('.skin-card');
-            if (!card || card.classList.contains('selected') || card.disabled) return;
-            var slug  = card.getAttribute('data-skin');
-            var cards = huevoSkinGrid.querySelectorAll('.skin-card');
-            cards.forEach(function(c) { c.disabled = true; });
-            apiFetch('set-skin', { skin: slug }, function(err, d) {
-                cards.forEach(function(c) { c.disabled = false; });
-                if (!err && d && d.ok) {
-                    cards.forEach(function(c) {
-                        var sel = c === card;
-                        c.classList.toggle('selected', sel);
-                        c.setAttribute('aria-pressed', sel ? 'true' : 'false');
-                    });
-                    try {
-                        var st = window.parent && window.parent.MascotaEngine
-                              && window.parent.MascotaEngine.getState();
-                        if (st) {
-                            st.skin = slug;
-                            if (st.mascota) st.mascota.skin = slug;
-                        }
-                    } catch (_) {}
-                    var nombre = card.querySelector('.skin-name');
-                    showMsg('msg-skin', '¡Saldrá ' + (nombre ? nombre.textContent : slug) + '!', 'ok');
-                } else {
-                    showMsg('msg-skin', (d && d.error) ? d.error : 'Error', 'error');
-                }
-            });
-        });
-    }
-
-    /* Dar calor al huevo. Solo aparece cuando $isEgg en SSR. */
-    var btnWarm = document.getElementById('btn-warm');
-    if (btnWarm) {
-        btnWarm.addEventListener('click', function() {
-            apiFetch('warm', {}, function(err, d) {
-                if (!err && d && d.ok) {
-                    setBarValue('fill-temperatura', 'val-temperatura', d.temperatura);
-                    var msg = d.temperatura > 90 ? '¡Cálido y feliz! 🥰'
-                            : d.temperatura > 60 ? '¡Calor entregado! 🔥'
-                            :                       '¡Necesita más calor!';
-                    showMsg('msg-accion', msg, 'ok');
-                    if (window.parent && window.parent.MascotaEngine) {
-                        var s = window.parent.MascotaEngine.getState();
-                        if (s && s.mascota) {
-                            s.mascota.temperatura = d.temperatura;
-                            /* Forzar refresh del HUD del engine. */
-                            if (typeof window.parent.MascotaEngine.showBubble === 'function') {
-                                window.parent.MascotaEngine.showBubble('🔥');
-                            }
-                        }
-                    }
-                } else {
-                    showMsg('msg-accion', (d && d.error) ? d.error : 'Error', 'error');
-                }
-            });
-        });
-    }
-
-    /* Alimentar: el botón se eliminó de esta ventana — la alimentación
-       se hace desde el picker del escritorio (☰ → Alimentar). */
-
-    /* Jugar */
-    var btnPlay = document.getElementById('btn-play');
-    if (btnPlay) {
-        btnPlay.addEventListener('click', function() {
-            apiFetch('play', {}, function(err, d) {
-                if (!err && d && d.ok) {
-                    setBarValue('fill-hambre',    'val-hambre',    d.hambre);
-                    setBarValue('fill-felicidad', 'val-felicidad', d.felicidad);
-                    showMsg('msg-accion', '¡Jugaste con tu mascota! ⚽', 'ok');
-                    if (window.parent && window.parent.MascotaEngine) {
-                        window.parent.MascotaEngine.showBubble('¡Yuhu! ⚽');
-                    }
-                    /* Deshabilitar si hambre baja de 15 */
-                    if (d.hambre < 15) btnPlay.disabled = true;
-                } else {
-                    showMsg('msg-accion', (d && d.error) ? d.error : 'Error', 'error');
-                }
-            });
-        });
-    }
-
-    /* Revivir */
-    var btnRevivir = document.getElementById('btn-revivir');
-    if (btnRevivir) {
-        btnRevivir.addEventListener('click', function() {
-            if (!confirm('¿Revivir a tu mascota? Volverá con hambre y ánimo bajos.')) return;
-            apiFetch('reset-death', {}, function(err, d) {
-                if (!err && d && d.ok) {
-                    window.location.reload();
-                } else {
-                    showMsg('msg-accion', 'No se pudo revivir', 'error');
-                }
-            });
-        });
-    }
-
-    /* Eliminar (testeo) — borra mascota + memoria de BD. Tras éxito
-       despawnea el sprite en el escritorio padre y recarga el iframe
-       para volver al estado "primera vez" (creador de mascota). */
-    var btnEliminar = document.getElementById('btn-eliminar');
-    if (btnEliminar) {
-        btnEliminar.addEventListener('click', function() {
-            if (!confirm('¿Eliminar la mascota PARA SIEMPRE?\n\nSe borrará TODO: hambre, felicidad, edad, memoria, etc.\n\nEsta opción es solo para testeo.')) return;
-            apiFetch('delete', {}, function(err, d) {
-                if (!err && d && d.ok) {
-                    showMsg('msg-eliminar', 'Mascota eliminada. Recargando…', 'ok');
-                    /* Si el escritorio padre tiene la mascota spawneada,
-                       la quitamos antes de recargar la ventana. */
-                    if (window.parent && window.parent.MascotaEngine
-                        && window.parent.MascotaEngine.despawn) {
-                        try { window.parent.MascotaEngine.despawn(); } catch(_){}
-                    }
-                    setTimeout(function() { window.location.reload(); }, 700);
-                } else {
-                    showMsg('msg-eliminar', (d && d.error) ? d.error : 'Error al eliminar', 'error');
-                }
-            });
-        });
-    }
-
-    /* ══════════════════════════════════════════════════════════
-       TAB SKINS — REMOVIDO.
-       La selección de skin vive ahora en Temas → Personalización →
-       Mascotas (assets/personalize/api.php?action=set-active-mascot).
-       Aquí solo dejamos esta nota; el endpoint `set-skin` queda en
-       api.php pero el frontend ya no lo llama.
-    ═══════════════════════════════════════════════════════════ */
-
-    /* ══════════════════════════════════════════════════════════
-       TAB MEMORIA
-    ═══════════════════════════════════════════════════════════ */
-    var claveLabels = {
-        comida_favorita:  '🍕 Comida favorita',
-        color_favorito:   '🎨 Color favorito',
-        cancion_favorita: '🎵 Canción favorita',
-        juego_favorito:   '🎮 Juego favorito',
-        mascota_favorita: '🐾 Mascota favorita',
+    var ANTOJOS = {
+        salado: '«Me apetece algo salado… ¿unas patatas, una pizza?»',
+        dulce:  '«Huele a algo dulce en algún sitio… ¿Me das algo dulce?»',
+        fruta:  '«Hoy me pide el cuerpo fruta fresquita.»',
+        bebida: '«Tengo sed… ¿me das algo de beber?»',
     };
+    function hora(s) {
+        var d = new Date(s.replace(' ', 'T')), hoy = new Date();
+        var ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
+        if (d.toDateString() === hoy.toDateString()) return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        if (d.toDateString() === ayer.toDateString()) return 'Ayer';
+        return d.getDate() + '/' + (d.getMonth() + 1);
+    }
 
-    document.querySelectorAll('.mem-edit').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            var clave  = btn.dataset.clave;
-            var valEl  = document.getElementById('memval-' + clave);
-            var actual = valEl ? valEl.textContent.trim() : '';
-            if (actual === 'Sin respuesta') actual = '';
+    function pintarEstado() {
+        var m = E.mascota;
+        var h = '';
+        h += '<div class="sk" style="padding:8px 10px;line-height:1.4">' + (ANTOJOS[m.antojo] || '') +
+             '<div class="muted">Antojo de hoy: <b>' + esc((CATS[m.antojo] || m.antojo || '').toLowerCase()) + '</b> · si se lo das, el ánimo sube el doble</div></div>';
+        h += '<div><div class="h">Retos de hoy</div>' + (E.retos || []).map(function (r) {
+            return '<div class="sk reto"><span class="sk chk">' + (r.hecho ? '✓' : '') + '</span><span style="flex:1">' + esc(r.texto) +
+                   '</span><span class="muted">' + r.progreso + '/' + r.meta + '</span><b>' + esc(r.premio) + '</b></div>';
+        }).join('') + '</div>';
+        h += '<div><div class="h">Diario</div><div class="sk diario">' + ((E.diario || []).map(function (e) {
+            return '<div><b>' + hora(e.creado) + '</b> ' + esc(e.texto) + '</div>';
+        }).join('') || '<span class="muted">Aún no ha pasado nada.</span>') + '</div></div>';
+        h += '<div class="sk dev"><h4>⚠ Zona de testeo</h4><button class="mb" id="btn-pregunta-dev">Pregunta (DEV)</button> ' +
+             '<button class="mb" id="btn-eliminar">Eliminar mascota</button><div class="msg" id="msg-eliminar"></div></div>';
+        return h;
+    }
 
-            var nuevo = prompt(claveLabels[clave] || clave, actual);
-            if (nuevo === null) return;
-            nuevo = nuevo.trim();
-            if (!nuevo) return;
+    function gustoClase(g) {
+        return g === 'Le encanta' ? 'g-love' : g === 'Le gusta' ? 'g-like' : (g === 'No le gusta' || g === 'Lo odia') ? 'g-bad' : 'muted';
+    }
+    function efectos(c) {
+        var p = [];
+        if (c.h) p.push((c.h > 0 ? '+' : '') + c.h + ' hambre');
+        if (c.a) p.push((c.a > 0 ? '+' : '') + c.a + ' ánimo');
+        if (c.en) p.push((c.en > 0 ? '+' : '') + c.en + ' energía');
+        if (c.hi) p.push((c.hi > 0 ? '+' : '') + c.hi + ' higiene');
+        return p.join(' · ');
+    }
+    function pintarDespensa() {
+        var des = E.despensa || {};
+        var h = '<div class="filtros"><button class="mb' + (filtro ? '' : ' on') + '" data-filtro="">Todo</button>' +
+            Object.keys(CATS).map(function (k) { return '<button class="mb' + (filtro === k ? ' on' : '') + '" data-filtro="' + k + '">' + CATS[k] + '</button>'; }).join('') +
+            '<span class="muted" style="margin-left:auto">' + (E.puntos || 0) + ' pts</span></div>';
+        var items = Object.keys(des).filter(function (k) { return CAT[k] && (!filtro || CAT[k].c === filtro); });
+        h += items.length ? '<div class="comidas">' + items.map(function (k) {
+            var c = CAT[k], g = (E.gustos || {})[k];
+            return '<button class="sk comida" data-comer="' + k + '" title="Dárselo"><span class="emo">' + c.e + '</span><span class="info">' +
+                   '<span class="top"><b>' + esc(c.n) + '</b><span class="muted">x' + des[k] + '</span></span>' +
+                   '<span class="muted" style="display:block">' + efectos(c) + '</span>' +
+                   '<b class="' + (g ? gustoClase(g) : 'muted') + '">' + (g || '¿? Pruébalo') + '</b></span></button>';
+        }).join('') + '</div>' : '<div class="sk" style="padding:10px" class="muted">No hay nada' + (filtro ? ' de esto' : '') + ' en la despensa. Mañana llega la ración del día, o compra algo en el mercado.</div>';
+        /* Cocinar: dos ingredientes de la despensa. */
+        var opts = Object.keys(des).filter(function (k) { return CAT[k] && CAT[k].c !== 'cocinado'; })
+            .map(function (k) { return '<option value="' + k + '">' + CAT[k].e + ' ' + esc(CAT[k].n) + '</option>'; }).join('');
+        var sabe = (E.recetas || []).map(function (r) { return CAT[r] ? CAT[r].n : r; });
+        h += '<div class="sk cocinar"><b>Cocinar</b><select id="coc-a"><option value="">—</option>' + opts + '</select>+' +
+             '<select id="coc-b"><option value="">—</option>' + opts + '</select><button class="mb" id="btn-cocinar">Cocinar</button>' +
+             '<span class="muted" style="flex-basis:100%">' + (sabe.length ? 'Recetas que sabe: ' + esc(sabe.join(', ')) : 'Prueba a juntar dos cosas: algunas combinan.') + '</span></div>';
+        h += '<div class="msg" id="msg-despensa"></div>';
+        var fin = new Date(); fin.setHours(24, 0, 0, 0);
+        var horas = Math.max(1, Math.round((fin - new Date()) / 3600000));
+        h += '<div><div class="h">Mercado del día <span class="muted" style="font-weight:normal">· cambia en ' + horas + ' h</span></div><div class="mercado">' +
+             (E.mercado || []).map(function (k) {
+                 var c = CAT[k];
+                 return '<div class="sk"><span style="font-size:18px">' + c.e + '</span><span style="flex:1">' + esc(c.n) + '</span>' +
+                        '<button class="mb" data-comprar="' + k + '"' + (E.puntos < c.p ? ' disabled' : '') + '>' + c.p + ' pts</button></div>';
+             }).join('') + '</div></div>';
+        return h;
+    }
 
-            apiFetch('save-memoria', { clave: clave, valor: nuevo }, function(err, d) {
-                if (!err && d && d.ok) {
-                    if (valEl) valEl.innerHTML = escapeHtml(nuevo);
-                    showMsg('msg-memoria', 'Guardado ✓', 'ok');
-                } else {
-                    showMsg('msg-memoria', 'Error al guardar', 'error');
-                }
-            });
-        });
+    function pintarJuegos() {
+        var m = E.mascota;
+        var rec = function (j) {
+            return j === 'tenis' ? (m.record_tenis ? 'Récord ' + m.record_tenis + ' golpes' : 'Sin récord todavía')
+                                 : (m.record_escondite ? 'Mejor tiempo ' + (m.record_escondite / 1000).toFixed(1).replace('.', ',') + ' s' : 'Sin récord todavía');
+        };
+        var h = [['tenis', 'Te lanza pelotas por el escritorio: haz clic en cada una antes de que se te pase. Cada vez van más rápido.'],
+                 ['escondite', 'Se apagan las luces y, cuando vuelven, se ha escondido por el escritorio. Encuéntralo antes de 10 s, en 3 rondas.']]
+            .map(function (j, i) {
+                return '<div class="' + (i ? 'sk' : 'rz on') + ' juego"><div class="top"><b style="font-size:13px">' + JUEGOS[j[0]].nombre +
+                       '</b><span>−' + JUEGOS[j[0]].energia + ' energía</span></div><div style="margin-top:3px;line-height:1.35">' + j[1] +
+                       '</div><div style="margin-top:3px" class="' + (i ? 'muted' : '') + '">' + rec(j[0]) + '</div></div>';
+            }).join('');
+        h += '<div class="sk preview"><div style="position:absolute;left:0;right:0;top:110px;height:2px;background:#fff"></div>' +
+             '<img class="pix" src="' + SPRITE2 + '" style="position:absolute;left:38%;bottom:6px;width:96px" alt="">' +
+             '<div style="position:absolute;left:66%;top:34px;width:34px;height:34px;border-radius:50%;background:#d7f04a;border:2px solid #0a0a0a"></div>' +
+             '<div style="position:absolute;left:calc(66% - 10px);top:24px;width:54px;height:54px;border-radius:50%;border:2px dashed #fff"></div>' +
+             '<span class="rz" style="position:absolute;left:6px;top:6px;padding:2px 6px">Vista previa</span></div>';
+        var cansado = m.energia < 5 || !m.viva;
+        h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="mb on" data-jugar="tenis"' + (cansado ? ' disabled' : '') + '>Jugar al Tenis</button>' +
+             '<button class="mb" data-jugar="escondite"' + (cansado ? ' disabled' : '') + '>Jugar al Escondite</button>' +
+             '<span class="muted" style="margin-left:auto">Energía: ' + m.energia + '</span></div><div class="msg" id="msg-juegos"></div>';
+        return h;
+    }
+
+    function pintar() {
+        pintarFicha();
+        document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('sel', b.dataset.tab === tab); });
+        var p = document.getElementById('panel');
+        var top = p.scrollTop;
+        p.innerHTML = tab === 'despensa' ? pintarDespensa() : tab === 'juegos' ? pintarJuegos() : pintarEstado();
+        p.scrollTop = top;
+    }
+    function recargar(cb) {
+        api('estado', null, function (err, d) { if (d.ok) { E = d; pintar(); } if (cb) cb(); });
+    }
+
+    document.querySelector('.tabs').addEventListener('click', function (ev) {
+        var b = ev.target.closest('button[data-tab]');
+        if (b) { tab = b.dataset.tab; pintar(); document.getElementById('panel').scrollTop = 0; }
     });
 
-    function escapeHtml(str) {
-        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    }
-
-    /* ── Sincronización con el engine cada 30 s ─────────────────── */
-    if (hasMascota) {
-        setInterval(function() {
-            apiFetch('get', null, function(err, d) {
-                if (!err && d && d.ok && d.mascota) {
-                    var m = d.mascota;
-                    setBarValue('fill-hambre',    'val-hambre',    m.hambre);
-                    setBarValue('fill-felicidad', 'val-felicidad', m.felicidad);
-                    var edadEl = document.getElementById('display-edad');
-                    if (edadEl) edadEl.textContent = m.edad;
-                }
+    document.getElementById('app').addEventListener('click', function (ev) {
+        var b = ev.target.closest('button');
+        if (!b || b.disabled) return;
+        var me = motor();
+        if (b.dataset.filtro !== undefined) { filtro = b.dataset.filtro; pintar(); return; }
+        if (b.dataset.acc) {
+            if (b.dataset.acc === 'alimentar') {
+                /* La bandeja rápida del escritorio. */
+                try { window.parent.openAlimentarWindow(); } catch (_) { tab = 'despensa'; pintar(); }
+                return;
+            }
+            api(b.dataset.acc, {}, function (err, d) {
+                if (!d.ok) { msg('msg-ficha', d.error || 'Error', 'error'); return; }
+                alMotor(b.dataset.acc, d);
+                if (b.dataset.acc === 'acariciar' && !(d.cambios && d.cambios.animo)) msg('msg-ficha', 'Le encanta, pero ya está contento.');
+                recargar();
             });
-        }, 30000);
-    }
+            return;
+        }
+        if (b.dataset.comer) {
+            api('feed', { alimento: b.dataset.comer }, function (err, d) {
+                if (!d.ok) { msg('msg-despensa', d.error || 'Error', 'error'); return; }
+                alMotor('feed', d);
+                msg('msg-despensa', d.emoji + ' ' + d.nombre + ': ' + d.gusto.toLowerCase() + (d.antojo ? ' (¡era su antojo!)' : ''));
+                recargar();
+            });
+            return;
+        }
+        if (b.id === 'btn-cocinar') {
+            var a = document.getElementById('coc-a').value, c = document.getElementById('coc-b').value;
+            api('cocinar', { a: a, b: c }, function (err, d) {
+                if (!d.ok) { msg('msg-despensa', d.error || 'Error', 'error'); return; }
+                alMotor('cocinar', d);
+                recargar(function () { msg('msg-despensa', d.emoji + ' ' + d.nombre + (d.nueva ? ' — ¡receta nueva!' : '')); });
+            });
+            return;
+        }
+        if (b.dataset.comprar) {
+            api('comprar', { item: b.dataset.comprar }, function (err, d) {
+                if (!d.ok) { msg('msg-despensa', d.error || 'Error', 'error'); return; }
+                recargar(function () { msg('msg-despensa', 'Comprado: ' + d.nombre + '.'); });
+            });
+            return;
+        }
+        if (b.dataset.jugar) {
+            /* Los juegos son en el escritorio: se minimiza esta ventana. */
+            if (!me || !me.jugar) { msg('msg-juegos', 'Abre la mascota en el escritorio para jugar.', 'error'); return; }
+            me.jugar(b.dataset.jugar, function (err) {
+                if (err) msg('msg-juegos', err, 'error');
+            });
+            return;
+        }
+        if (b.id === 'btn-pregunta-dev') {
+            if (me && me.preguntar) me.preguntar(true);
+        }
+    });
 
+    /* Al volver el foco (tras jugar, comer desde la bandeja…), refrescar. */
+    window.addEventListener('focus', function () { recargar(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) recargar(); });
+    setInterval(recargar, 60000);
+    /* El escritorio avisa cuando cambia algo fuera (bandeja, juegos). */
+    window.mascotaRecargar = recargar;
+    pintar();
+<?php endif; ?>
 })();
 </script>
 </body>

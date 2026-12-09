@@ -66,3 +66,47 @@ function mascotaSkinsDelUsuario(PDO $pdo, int $uid): array {
     }
     return array_values($out);
 }
+
+/**
+ * Resuelve la skin que se usará para una mascota NUEVA, a partir de la
+ * preferencia activa del usuario (gestionada desde la app de Temas en
+ * la pestaña "Personalización → Mascotas").
+ *
+ *   user_settings.active_mascot = id (tienda_items.id)
+ *     → tienda_items.slug         = slug
+ *       → assets/mascota/skins/{slug}/ debe existir físicamente.
+ *
+ * Si algo falla (no hay preferencia, slug vacío, carpeta no existe,
+ * etc.) caemos a 'gabriel' como skin por defecto — es la que viene
+ * con el repo y siempre debería estar disponible.
+ */
+function resolvePreferredMascotSlug(PDO $pdo, int $userId): string {
+    $fallback = 'gabriel';
+    try {
+        /* Sin mirar `activo`: una skin comprada y quitada luego del
+           catálogo de la tienda se conserva. */
+        $stmt = $pdo->prepare("
+            SELECT t.slug
+            FROM user_settings s
+            JOIN tienda_items t
+              ON t.id = CAST(s.value AS UNSIGNED)
+             AND t.categoria = 'mascotas'
+            WHERE s.user_id = ? AND s.key_name = 'active_mascot'
+            LIMIT 1
+        ");
+        $stmt->execute([$userId]);
+        $slug = (string)($stmt->fetchColumn() ?: '');
+    } catch (Throwable) {
+        /* Cualquier error de BD (tabla user_settings no existe en
+           instalaciones viejas, JOIN sin match, etc.) → fallback. */
+        $slug = '';
+    }
+    if ($slug === '') return $fallback;
+    /* Sanitización defensiva: solo letras, números, guion y subrayado.
+       Evita path traversal si algún slug viniese contaminado. */
+    if (!preg_match('/^[a-z0-9_-]+$/i', $slug)) return $fallback;
+    $skinDir = __DIR__ . '/skins/' . $slug;
+    if (!is_dir($skinDir)) return $fallback;
+    return $slug;
+}
+

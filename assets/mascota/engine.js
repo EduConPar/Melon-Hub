@@ -165,7 +165,6 @@
         idleTimer: 0,
         windowScanTimer: 0,
         heartbeatTimer: 0,
-        pendingPreguntas: [],
         bubbleActive: false,
         bubbleTimer: null,
         lastOpenApp: null,
@@ -370,48 +369,36 @@
         ].join(';');
         el.appendChild(bubble);
 
-        /* HUD barras — DEBAJO del sprite. Ya no se cortan porque
-           eliminamos `overflow: hidden` del #mascota-root y lo
-           expandimos a todo el viewport. */
+        /* HUD: cajita Win98 con las barras ENCIMA de la cabeza (sale
+           al pasar el ratón). Huevo → solo temperatura; mascota →
+           hambre, ánimo, energía e higiene. Con los tokens del tema. */
         var hud = document.createElement('div');
         hud.id = 'mascota-hud';
         hud.style.cssText = [
             'position:absolute',
-            'top:' + (SIZE_H + 6) + 'px',
+            'bottom:' + (SIZE_H + 4) + 'px',
             'left:50%',
             'transform:translateX(-50%)',
             'display:flex',
             'flex-direction:column',
             'gap:2px',
+            'padding:4px 5px',
+            'background:var(--btn-bg,silver)',
+            'box-shadow:inset -1px -1px var(--bezel-dark-1,#0a0a0a),inset 1px 1px var(--bezel-light-1,#fff),inset -2px -2px var(--bezel-dark-2,grey),inset 2px 2px var(--bezel-light-2,#dfdfdf)',
             'pointer-events:none',
             'opacity:0',
             'transition:opacity 0.2s',
-            'z-index:1',
+            'z-index:2',
         ].join(';');
-        /* HUD con TRES barras: hambre 🍖, felicidad ♥, temperatura 🔥.
-           updateHUD() decide cuáles mostrar según el estado:
-           - HUEVO  → solo 🔥 (temperatura)
-           - MASCOTA → 🍖 + ♥ (hambre + felicidad) */
-        hud.innerHTML = [
-            '<div id="mascota-bar-hambre-row" style="display:flex;align-items:center;gap:4px;">',
-                '<span style="font-size:9px;width:10px;">🍖</span>',
-                '<div style="width:60px;height:8px;background:#ccc;border:1px solid #888;">',
-                    '<div id="mascota-bar-hambre-fill" style="height:100%;background:#0a0;width:80%;transition:width 0.4s;"></div>',
-                '</div>',
-            '</div>',
-            '<div id="mascota-bar-happy-row" style="display:flex;align-items:center;gap:4px;">',
-                '<span style="font-size:9px;width:10px;">♥</span>',
-                '<div style="width:60px;height:8px;background:#ccc;border:1px solid #888;">',
-                    '<div id="mascota-bar-happy-fill" style="height:100%;background:#e05;width:80%;transition:width 0.4s;"></div>',
-                '</div>',
-            '</div>',
-            '<div id="mascota-bar-temp-row" style="display:none;align-items:center;gap:4px;">',
-                '<span style="font-size:9px;width:10px;">🔥</span>',
-                '<div style="width:60px;height:8px;background:#ccc;border:1px solid #888;">',
-                    '<div id="mascota-bar-temp-fill" style="height:100%;background:#f93;width:80%;transition:width 0.4s,background 0.4s;"></div>',
-                '</div>',
-            '</div>',
-        ].join('');
+        var fila = function (id, color, titulo) {
+            return '<div id="mascota-bar-' + id + '-row" title="' + titulo + '" style="display:flex;align-items:center;">' +
+                '<div style="width:72px;height:7px;padding:1px;background:var(--input-bg,#fff);box-shadow:inset 1px 1px var(--bezel-dark-2,grey),inset -1px -1px var(--bezel-light-1,#fff);">' +
+                '<div id="mascota-bar-' + id + '-fill" style="height:100%;background:' + color + ';width:80%;transition:width 0.4s,background 0.4s;"></div>' +
+                '</div></div>';
+        };
+        hud.innerHTML = fila('hambre', '#2e7d32', 'Hambre') + fila('happy', '#c2185b', 'Ánimo') +
+                        fila('energia', '#b06a00', 'Energía') + fila('higiene', '#1f5fbf', 'Higiene') +
+                        fila('temp', '#f93', 'Temperatura');
         el.appendChild(hud);
 
         state.el       = el;
@@ -422,7 +409,9 @@
         el.addEventListener('mousedown',  onEntityMouseDown);
         el.addEventListener('touchstart', onEntityTouchStart, { passive: false });
         el.addEventListener('click',      onEntityClick);
-        el.addEventListener('mouseenter', function () { state.hudEl.style.opacity = '1'; });
+        el.addEventListener('mouseenter', function () {
+            if (!state.bubbleActive && !state.escena) state.hudEl.style.opacity = '1';
+        });
         el.addEventListener('mouseleave', function () { if (!state.dragging) state.hudEl.style.opacity = '0'; });
     }
 
@@ -742,6 +731,8 @@
     function moveTick() {
         if (!state.mascota || !state.mascota.viva) return;
         if (state.dragging) return;
+        /* Durante una escena (juegos, pregunta) la mueve escenas.js. */
+        if (state.escena) return;
 
         var isEgg = !state.mascota.eclosionado;
 
@@ -1199,6 +1190,7 @@
         clearTimeout(state.bubbleTimer);
         state.bubbleEl.textContent = text;
         state.bubbleEl.style.opacity = '1';
+        if (state.hudEl) state.hudEl.style.opacity = '0';
         state.bubbleActive = true;
         var ms = (duration === 0) ? 0 : (duration || CFG.BUBBLE_MS);
         if (ms > 0) {
@@ -1218,37 +1210,23 @@
     /* ═══════════════════════════════════════════════════════════════
        PREGUNTAS PERSONALES
     ═══════════════════════════════════════════════════════════════ */
-    var PREGUNTAS_MAP = {
-        comida_favorita:  '¿Cuál es tu comida favorita? 🍕',
-        color_favorito:   '¿Tienes un color favorito? 🎨',
-        cancion_favorita: '¿Qué canción no puedes sacarte de la cabeza? 🎵',
-        juego_favorito:   '¿Cuál es tu juego favorito? 🎮',
-        mascota_favorita: '¿Qué tipo de mascota te gusta? 🐾',
-    };
-
-    function askNextPregunta() {
-        if (!state.pendingPreguntas.length) return;
-        var clave = state.pendingPreguntas[0];
-        var texto = PREGUNTAS_MAP[clave] || '¿Me cuentas algo de ti? 🤔';
-        showBubble(texto, 0);
-        if (typeof window.win98Prompt === 'function') {
-            window.win98Prompt(
-                texto, '',
-                function (val) {
-                    val = (val || '').trim();
-                    if (!val) { hideBubble(); return; }
-                    apiFetch('save-memoria', { clave: clave, valor: val }, function (err, d) {
-                        if (!err && d && d.ok) {
-                            state.memoria[clave] = val;
-                            state.pendingPreguntas.shift();
-                            showBubble('¡Anotado! Lo recordaré 😊');
-                        }
-                    });
-                },
-                function () { hideBubble(); },
-                'Una pregunta de ' + (state.mascota ? state.mascota.nombre : 'tu mascota')
-            );
-        }
+    /* Las preguntas son una escena del escritorio (escenas.js: se
+       apaga la luz, un foco y la mascota pregunta en voz baja). El
+       servidor decide si toca (como mucho cada 2 h) y lo avisa en
+       `pregunta_lista` del get/heartbeat; aquí solo se elige el
+       momento, sin molestar: nunca mientras arrastras, en otra escena
+       o con la pestaña oculta. */
+    function quizaPreguntar(lista, retraso) {
+        if (!lista || state.preguntaProgramada) return;
+        state.preguntaProgramada = true;
+        setTimeout(function () {
+            state.preguntaProgramada = false;
+            if (document.hidden || state.dragging || state.escena || !state.mascota || !state.mascota.viva) return;
+            preguntar(false);
+        }, retraso);
+    }
+    function preguntar(forzar) {
+        if (global.MascotaEscenas && global.MascotaEscenas.pregunta) global.MascotaEscenas.pregunta(!!forzar);
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -1256,11 +1234,13 @@
     ═══════════════════════════════════════════════════════════════ */
     function onEntityMouseDown(e) {
         if (e.button !== 0) return;
+        if (state.escena) return;
         e.preventDefault();
         startDrag(e.clientX, e.clientY);
     }
 
     function onEntityTouchStart(e) {
+        if (state.escena) return;
         if (e.touches.length !== 1) return;
         e.preventDefault();
         startDrag(e.touches[0].clientX, e.touches[0].clientY);
@@ -1391,9 +1371,11 @@
         document.addEventListener('touchend',  onUp);
     }
 
-    function onEntityClick() {
+    function onEntityClick(e) {
         if (state.dragging) return;
         if (!state.mascota) return;
+        /* En una escena el clic lo decide ella (p. ej. el escondite). */
+        if (state.escena) { if (state.onEscenaClick) state.onEscenaClick(e); return; }
 
         /* Mascota muerta → confirmación de revivir (mantenido — es una
            acción de "rescate", no el menú general). */
@@ -1444,26 +1426,11 @@
                 break;
 
             case 'play':
-                apiFetch('play', {}, function (err, d) {
-                    if (!err && d && d.ok) {
-                        state.mascota.hambre    = d.hambre;
-                        state.mascota.felicidad = d.felicidad;
-                        updateHUD();
-                        setAnim('play');
-                        showBubble('¡Yuhu! ⚽');
-                        waitAnimDone(function () { setAnim('idle'); });
-                    } else if (!err && d && d.error) {
-                        showBubble(d.error);
-                    }
-                });
+                jugar('tenis');
                 break;
 
             case 'ask':
-                if (state.pendingPreguntas.length) {
-                    askNextPregunta();
-                } else {
-                    showBubble('Ya sé todo lo que necesito 😊');
-                }
+                preguntar(true);
                 break;
 
             case 'status':
@@ -1505,36 +1472,119 @@
     ═══════════════════════════════════════════════════════════════ */
     function updateHUD() {
         if (!state.mascota) return;
-        var isEgg     = !state.mascota.eclosionado;
-        var hambreRow = document.getElementById('mascota-bar-hambre-row');
-        var happyRow  = document.getElementById('mascota-bar-happy-row');
-        var tempRow   = document.getElementById('mascota-bar-temp-row');
-
-        if (hambreRow) hambreRow.style.display = isEgg ? 'none' : 'flex';
-        if (happyRow)  happyRow.style.display  = isEgg ? 'none' : 'flex';
-        if (tempRow)   tempRow.style.display   = isEgg ? 'flex' : 'none';
+        var m = state.mascota;
+        var isEgg = !m.eclosionado;
+        ['hambre', 'happy', 'energia', 'higiene'].forEach(function (k) {
+            var row = document.getElementById('mascota-bar-' + k + '-row');
+            if (row) row.style.display = isEgg ? 'none' : 'flex';
+        });
+        var tempRow = document.getElementById('mascota-bar-temp-row');
+        if (tempRow) tempRow.style.display = isEgg ? 'flex' : 'none';
 
         if (isEgg) {
-            var t = state.mascota.temperatura || 0;
+            var t = m.temperatura || 0;
             var tFill = document.getElementById('mascota-bar-temp-fill');
             if (tFill) {
                 tFill.style.width = t + '%';
-                /* Color del frío→cálido: rojo (peligro) → naranja → verde. */
                 tFill.style.background = t < 20 ? '#06f' : t < 50 ? '#f93' : '#f60';
                 /* Si está muy frío parpadea para enfatizar el peligro. */
                 tFill.style.animation = t < 20 ? 'mascota-temp-pulse 0.8s ease-in-out infinite' : 'none';
             }
             return;
         }
+        var poner = function (id, v) {
+            var f = document.getElementById('mascota-bar-' + id + '-fill');
+            if (f) f.style.width = Math.max(0, Math.min(100, v || 0)) + '%';
+            return f;
+        };
+        var hFill = poner('hambre', m.hambre);
+        if (hFill) hFill.style.background = m.hambre > 60 ? '#2e7d32' : m.hambre > 30 ? '#d98a00' : '#c62828';
+        poner('happy', m.felicidad);
+        poner('energia', m.energia);
+        poner('higiene', m.higiene);
+    }
 
-        var hFill = document.getElementById('mascota-bar-hambre-fill');
-        var fFill = document.getElementById('mascota-bar-happy-fill');
-        if (hFill) {
-            hFill.style.width = state.mascota.hambre + '%';
-            var h = state.mascota.hambre;
-            hFill.style.background = h > 60 ? '#0a0' : h > 30 ? '#f90' : '#e05';
+    /* ═══════════════════════════════════════════════════════════════
+       TEXTOS FLOTANTES («+10 ánimo» sobre la cabeza)
+    ═══════════════════════════════════════════════════════════════ */
+    var floatCola = 0;
+    function floatText(text, color) {
+        var root = document.getElementById('mascota-root');
+        if (!root || !state.el) return;
+        if (!document.getElementById('mascota-float-css')) {
+            var st = document.createElement('style');
+            st.id = 'mascota-float-css';
+            st.textContent = '@keyframes mascota-float{0%{opacity:0;transform:translate(-50%,6px)}15%{opacity:1}' +
+                             '100%{opacity:0;transform:translate(-50%,-46px)}}';
+            document.head.appendChild(st);
         }
-        if (fFill) fFill.style.width = state.mascota.felicidad + '%';
+        /* Si salen varios a la vez, uno detrás de otro. */
+        var retraso = floatCola * 280;
+        floatCola++;
+        setTimeout(function () { floatCola = Math.max(0, floatCola - 1); }, retraso + 280);
+        setTimeout(function () {
+            var r = state.el.getBoundingClientRect();
+            var d = document.createElement('div');
+            d.className = 'mascota-float';
+            d.textContent = text;
+            d.style.cssText = 'position:fixed;left:' + (r.left + r.width / 2 + 36) + 'px;top:' + (r.top + r.height * 0.45) + 'px;' +
+                'font:bold 13px "Pixelated MS Sans Serif","ms_sans_serif",Tahoma,sans-serif;white-space:nowrap;pointer-events:none;' +
+                'color:' + (color || '#ffe14d') + ';text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000;' +
+                'animation:mascota-float 1.6s ease-out forwards;z-index:3;';
+            root.appendChild(d);
+            setTimeout(function () { d.remove(); }, 1700);
+        }, retraso);
+    }
+
+    /* Lo que devuelve una acción de api.php (feed, acariciar, banar,
+       dormir, cocinar, responder, juego-fin…): barras, textos «+N»,
+       animación y los eventos (nivel, retos, racha). Lo llaman la
+       ventana Mascota, la bandeja y escenas.js. */
+    var NOMBRE_CAMBIO = { hambre: 'hambre', animo: 'ánimo', energia: 'energía', higiene: 'higiene' };
+    function aplicar(tipo, d) {
+        if (!d) return;
+        if (d.m && state.mascota) {
+            /* La ficha de la API trae más campos; mezclar. */
+            Object.keys(d.m).forEach(function (k) { state.mascota[k] = d.m[k]; });
+        }
+        updateHUD();
+        var c = d.cambios || {};
+        Object.keys(NOMBRE_CAMBIO).forEach(function (k) {
+            if (c[k]) floatText((c[k] > 0 ? '+' : '') + c[k] + ' ' + NOMBRE_CAMBIO[k], c[k] > 0 ? '#ffe14d' : '#ff8a80');
+        });
+        if (tipo === 'feed') {
+            setAnim('eat');
+            waitAnimDone(function () { setAnim('idle'); });
+            var msgs = {
+                love:    ['¡Adoro ' + d.nombre + '! 😍', '¡Mi favorito! ❤'],
+                like:    ['¡Mmm, gracias! 😋', '¡Qué rico!'],
+                neutral: ['Gracias.', '…mh, vale.'],
+                dislike: ['Esto no me gusta 🙁', '¿Otra vez ' + d.nombre + '?'],
+                hate:    ['¡Puaj! 🤢', '¡Eso es asqueroso!'],
+            };
+            var arr = msgs[d.reaccion] || msgs.neutral;
+            showBubble((d.antojo ? '¡Justo lo que me apetecía! ' : '') + arr[Math.floor(Math.random() * arr.length)], 3000);
+        } else if (tipo === 'acariciar') {
+            showBubble(c.animo ? '*ronronea* 💕' : '😊', 1800);
+        } else if (tipo === 'banar') {
+            showBubble('¡Qué fresquito! 🫧', 2200);
+        } else if (tipo === 'dormir') {
+            setAnim('sit');
+            showBubble('Zzz… 💤', 3000);
+            setTimeout(function () { if (state.currentAnim === 'sit') setAnim('idle'); }, 3500);
+        } else if (tipo === 'cocinar' && d.nombre) {
+            floatText(d.emoji + ' ' + d.nombre);
+        }
+        if (d.xp && tipo === 'responder') floatText('+' + d.xp + ' XP', '#9be7ff');
+        if (d.eventos && d.eventos.length && global.MascotaEscenas) global.MascotaEscenas.eventos(d.eventos);
+        refrescarVentana();
+    }
+    /* La ventana Mascota (iframe), si está cargada, se repinta. */
+    function refrescarVentana() {
+        try {
+            var f = document.getElementById('mascota-frame');
+            if (f && f.contentWindow && f.contentWindow.mascotaRecargar) f.contentWindow.mascotaRecargar();
+        } catch (_) {}
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -1564,6 +1614,9 @@
                 if (!d.mascota.viva && state.currentAnim !== 'dead') {
                     setAnim('dead');
                 }
+                /* Pregunta esporádica: no en cuanto toca, sino un rato
+                   después y no siempre. */
+                if (d.pregunta_lista && Math.random() < 0.5) quizaPreguntar(true, 20000 + Math.random() * 120000);
             }
         });
     }
@@ -1650,7 +1703,6 @@
             if (err || !d || !d.ok) { state.spawned = false; return; }
 
             state.mascota          = d.mascota;
-            state.pendingPreguntas = d.pending_preguntas || [];
             state.skin             = d.mascota.skin || 'gabriel';
 
             buildDOM();
@@ -1708,9 +1760,7 @@
                     var saludos = ['¡Hola! 👋', '¡Estás de vuelta! 😊', '¡Yay! 🎉'];
                     showBubble(saludos[Math.floor(Math.random() * saludos.length)]);
                 }
-                if (state.pendingPreguntas.length) {
-                    setTimeout(askNextPregunta, 8000);
-                }
+                quizaPreguntar(d.pregunta_lista, 60000 + Math.random() * 120000);
             }, 1200);
         });
     }
@@ -1840,6 +1890,12 @@
         if (menuBtn) menuBtn.style.display = 'none';
     }
 
+    /* Juegos del escritorio (escenas.js). cb(error) si no se puede. */
+    function jugar(juego, cb) {
+        if (!global.MascotaEscenas) { if (cb) cb('Los juegos aún se están cargando.'); return; }
+        global.MascotaEscenas.jugar(juego, cb);
+    }
+
     /* ═══════════════════════════════════════════════════════════════
        API PÚBLICA
     ═══════════════════════════════════════════════════════════════ */
@@ -1853,6 +1909,17 @@
         hideBubble: hideBubble,
         feed:       function () { handleMenuAction('feed'); },
         play:       function () { handleMenuAction('play'); },
+        jugar:      jugar,
+        preguntar:  preguntar,
+        aplicar:    aplicar,
+        floatText:  floatText,
+        refrescarVentana: refrescarVentana,
+        /* Para escenas.js: lo justo para mover y animar a la mascota. */
+        _int: {
+            state: state, setAnim: setAnim, applyPosition: applyPosition, groundY: groundY,
+            updateHUD: updateHUD, waitAnimDone: waitAnimDone, apiFetch: apiFetch,
+            SIZE_W: SIZE_W, SIZE_H: SIZE_H,
+        },
         warm:       function () { handleMenuAction('warm'); },
         /* DEV: fuerza la eclosión saltándose el check de 3 días. Muestra
            el mismo prompt de nombre que el flujo normal. */

@@ -107,10 +107,10 @@ body.is-tablet .desktop-icon-img {
    con clamp() para tablet.
 ========================= */
 body.is-tablet .win-mascota {
-    width: min(380px, 92vw);
-    height: min(480px, 82svh);
-    height: min(480px, calc(var(--vh-fix) * 82));
-    height: min(480px, 82svh);
+    width: min(760px, 96vw);
+    height: min(540px, 82svh);
+    height: min(540px, calc(var(--vh-fix) * 82));
+    height: min(540px, 82svh);
 }
 
 body.is-tablet .win-folder-template {
