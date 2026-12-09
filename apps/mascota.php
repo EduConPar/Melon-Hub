@@ -781,16 +781,14 @@ $skinsHuevo = ($hasMascota && !$mascota['eclosionado'] && $mascota['viva'])
                 if (!err && d && d.ok) {
                     /* Si el escritorio padre tiene el huevo en pantalla,
                        hacer la transición visual ahí también. */
-                    if (window.parent && window.parent.MascotaEngine
-                        && window.parent.MascotaEngine.getState) {
-                        var st = window.parent.MascotaEngine.getState();
-                        if (st && st.mascota) {
-                            st.mascota.eclosionado = true;
-                            st.mascota.nombre = nombre;
-                            st.mascota.hambre = 80;
-                            st.mascota.felicidad = 80;
+                    /* Tocar solo state.mascota dejaba el huevo pintado y
+                       la mascota oculta: hatched() hace la transición. */
+                    try {
+                        if (window.parent && window.parent.MascotaEngine
+                            && window.parent.MascotaEngine.hatched) {
+                            window.parent.MascotaEngine.hatched(d.mascota);
                         }
-                    }
+                    } catch (_) {}
                     showMsg('msg-eliminar', '¡' + nombre + ' ha nacido! Recargando…', 'ok');
                     setTimeout(function() { window.location.reload(); }, 700);
                 } else {

@@ -1741,7 +1741,9 @@
             'user-select:none',
             'animation:mascota-egg-wobble 2.4s ease-in-out infinite',
         ].join(';');
-        egg.innerHTML = '<img src="/scrapbookOnline/assets/mascota/huevo/huevo1.png" alt="huevo" style="width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none;" draggable="false">';
+        /* Ruta relativa como la de las skins: la absoluta antigua
+           (/scrapbookOnline/…) daba 404 y solo se veía el alt. */
+        egg.innerHTML = '<img src="assets/mascota/huevo/huevo1.png" alt="huevo" style="width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none;" draggable="false">';
         state.el.appendChild(egg);
 
         /* Wobble del huevo + pulse de temperatura crítica (keyframes
@@ -1855,6 +1857,13 @@
         /* DEV: fuerza la eclosión saltándose el check de 3 días. Muestra
            el mismo prompt de nombre que el flujo normal. */
         forceHatch: function () { state.hatchPromptShown = false; promptHatchName({ dev: true }); },
+        /* La app Mascota (iframe) eclosionó el huevo por su cuenta: pasar
+           a la mascota con la fila que devolvió `hatch`. */
+        hatched:    function (mascota) {
+            if (!state.mascota || state.mascota.eclosionado || !mascota) return;
+            state.mascota = mascota;
+            transitionEggToMascota();
+        },
         getState:   function () { return state; },
     };
 
