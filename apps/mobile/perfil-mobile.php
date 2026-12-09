@@ -170,6 +170,15 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <!-- Marcos de perfil en las fotos de los usuarios (data-marco-user) -->
     <link rel="stylesheet" href="../../assets/css/marcos.css?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/css/marcos.css') ?>">
     <script src="../../assets/js/melon-marcos.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-marcos.js') ?>"></script>
+    <?php /* Premios de la comunidad (reseñas, "Premios recibidos" y los
+              expositores de la Galería). SOLO DEV hasta lanzar la Galería
+              con comunidad, como apps/perfil.php: sin MelonPremios no sale
+              nada de premios. Al lanzarla, quitar la condición. */
+    require_once dirname(__DIR__, 2) . '/assets/php/modo-dev.php';
+    if (melon_funcionesDev($pdo, $userKey)): ?>
+    <link rel="stylesheet" href="../../assets/css/premios.css?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/css/premios.css') ?>">
+    <script src="../../assets/js/melon-premios.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-premios.js') ?>"></script>
+    <?php endif; ?>
     <script>try{if(localStorage.getItem('lcd-filter')!=='0'){var c=document.documentElement.classList;c.add('lcd-filter-on');if(window.top===window)c.add('lcd-filter-top');}}catch(e){}</script>
     <?php /* Override del icon pack ANTES de cargar icon-pack.js. Sólo
               cuando visitamos a otro user. */ ?>
@@ -1097,6 +1106,69 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .pf2m-com-img { margin-top: 5px; }
         .pf2m-com-img img { max-width: 100%; max-height: 260px; display: block; }
         .pf2m-del { min-width: 0 !important; width: 26px; min-height: 24px !important; padding: 0 !important; flex-shrink: 0; }
+        /* Premios recibidos (como las medallas: solo los que tiene, con su
+           número; tocar = la lista con el nombre de cada uno). */
+        .pf2m-tile-ancha { grid-column: 1 / -1; }
+        .pf2m-premios { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+        .pf2m-premio { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; }
+        .pf2m-premio .mp-svg { width: 30px; height: 30px; }
+        .pf2m-mrow .mp-svg { width: 40px; height: 40px; }
+        /* Premios de una reseña (Melon reviews y la reseña suelta). */
+        .pf-premios-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+        .pf-premios-fila .mp-fila:empty { display: none; }
+        .pf-premios-fila .button { min-width: 0; min-height: 28px; padding: 0 10px; font-size: 11px; margin-left: auto; }
+        .pf-modal .pf-premios-fila { margin-top: 10px; padding-top: 8px; border-top: 1px dotted color-mix(in srgb, var(--text, #000) 30%, transparent); }
+        /* Expositores de la Galería (los del PC, perfil-v2.js gal_*, en una columna). */
+        .pf2m-gobras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+        .pf2m-gobra {
+            min-width: 0; padding: 3px; display: flex; flex-direction: column; cursor: pointer;
+            background: var(--input-bg, #fff); color: var(--input-text, var(--text, #000));
+            box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+        }
+        .pf2m-gobra-im { aspect-ratio: 4 / 5; overflow: hidden; background: var(--inset-bg, #808080); }
+        .pf2m-gobra-im img, .pf2m-gfeat-big img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .pf2m-gobra > b { font-size: 11px; margin: 4px 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pf2m-gobra-pr { min-height: 16px; margin: 3px 2px 2px; }
+        .pf2m-gfoot { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--text-muted, #444); }
+        .pf2m-gfoot .button { align-self: flex-start; min-width: 0; min-height: 28px; padding: 0 10px; }
+        .pf2m-gfaint { color: var(--text-faint, #777); font-size: 10px; }
+        .pf2m-gfeat-big {
+            aspect-ratio: 5 / 6; overflow: hidden; cursor: pointer; background: var(--inset-bg, #808080);
+            box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+        }
+        .pf2m-gfeat-t { font-weight: bold; font-size: 16px; margin-top: 8px; overflow-wrap: anywhere; }
+        .pf2m-gfeat-meta { color: var(--text-muted, #444); font-size: 11px; margin-top: 2px; }
+        .pf2m-gfeat-desc { font-size: 11px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; margin-top: 6px; }
+        .pf2m-gp7 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; }
+        .pf2m-gp {
+            display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 1px;
+            background: var(--btn-bg, silver); color: var(--btn-text, var(--text, #000)); font-size: 9px; text-align: center; line-height: 1.1;
+            box-shadow: inset -1px -1px var(--bezel-dark-1, #0a0a0a), inset 1px 1px var(--bezel-light-1, #fff),
+                        inset -2px -2px var(--bezel-dark-2, #808080), inset 2px 2px var(--bezel-light-2, #dfdfdf);
+        }
+        .pf2m-gp .mp-svg { width: 26px; height: 26px; }
+        .pf2m-gp b { font-size: 12px; }
+        .pf2m-gp.zero { opacity: .4; }
+        .pf2m-gcom {
+            display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; margin-top: 8px;
+            background: var(--input-bg, #fff); color: var(--input-text, var(--text, #000));
+            box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+        }
+        .pf2m-gcom > div { min-width: 0; font-size: 11px; }
+        .pf2m-gcom-txt { white-space: pre-line; overflow-wrap: anywhere; }
+        .pf2m-gfeat-btns { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+        .pf2m-gfeat-btns .button { min-width: 0; min-height: 30px; padding: 0 10px; }
+        .pf2m-gfeat-btns .pf2m-gfaint { margin-left: auto; }
+        /* Botón de acento: 98.css pinta el texto con text-shadow (y Kawaii
+           los botones planos con !important). */
+        .pf2m-x .button.pf2m-gacc { background: var(--accent, navy) !important; color: var(--accent-text, #fff) !important; text-shadow: 0 0 var(--accent-text, #fff); }
+        .pf2m-gstats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .pf2m-gstats > div {
+            padding: 6px 8px; min-width: 0; background: var(--input-bg, #fff); color: var(--input-text, var(--text, #000));
+            box-shadow: inset 1px 1px var(--bezel-dark-2, #808080), inset -1px -1px var(--bezel-light-1, #fff);
+        }
+        .pf2m-gstats b { display: block; font-size: 20px; }
+        .pf2m-gstats span { color: var(--text-muted, #444); font-size: 10px; }
         .pf2m-vacio { font-size: 11px; color: var(--text-muted, #444); padding: 8px 2px; }
 
         /* ── Expositores (renderPf2Expositores): los del PC en una columna,
@@ -2380,11 +2452,13 @@ function openReviewView(item) {
                     '<span class="pf-stars">' + makeStarsHtml(review.stars) + '</span>' +
                     '<span class="pf-stars-num">' + esc(review.stars) + '</span>' +
                 '</div>' +
+                '<div class="pf-premios-fila" hidden></div>' +
                 '<div class="modal-actions">' +
                     '<button class="button default" data-act="close" type="button">Cerrar</button>' +
                 '</div>' +
             '</div>' +
         '</div>';
+    pfPremiosResena(bd.querySelector('.pf-premios-fila'), item);
     /* Mount en <body> (NO en documentElement): el tema del usuario
        vive como `body.theme-X { --win-bg: ...; --accent: ...; }`, así
        que cualquier elemento debe ser descendiente de <body> para
@@ -2394,6 +2468,51 @@ function openReviewView(item) {
     bd.querySelector('[data-act="close"]').addEventListener('click', close);
     bd.querySelector('.title-bar-controls button').addEventListener('click', close);
     bd.addEventListener('click', function(e){ if (e.target === bd) close(); });
+}
+
+/* Premios de una reseña (assets/js/melon-premios.js, como en el PC): los
+   que tiene y, si no es mía, "🏆 Dar premio" (100 puntos que se lleva
+   quien la escribió). pfPintarPremios pinta la fila; `dar` = datos para
+   la ventana "Dar premio" (null en las mías). */
+function pfPintarPremios(box, premios, dar) {
+    var P = window.MelonPremios;
+    if (!P || !box) return;
+    box.innerHTML = P.fila(premios);
+    if (dar) {
+        var pb = document.createElement('button');
+        pb.className = 'button'; pb.type = 'button';
+        pb.textContent = '🏆 Dar premio';
+        pb.addEventListener('click', function(e) {
+            e.stopPropagation();
+            P.abrir({
+                objetivo: 'resena', id: dar.id, para: dar.para, paraLabel: dar.label,
+                titulo: dar.titulo, subtitulo: 'Reseña de ' + dar.label, mini: dar.mini ? pf2Ruta(dar.mini) : '',
+                mios: dar.mios,
+                onDado: function(tipo) {
+                    premios[tipo] = (premios[tipo] || 0) + 1;
+                    dar.mios.push(tipo);
+                    pfPintarPremios(box, premios, dar);
+                }
+            });
+        });
+        box.appendChild(pb);
+    }
+    box.hidden = !(box.querySelector('.mp-p') || dar);
+}
+/* La reseña suelta (openReviewView): es del perfil que se está viendo o
+   mía; sus premios se piden aparte porque las listas no los traen. */
+function pfPremiosResena(box, item) {
+    if (!window.MelonPremios || !box || !item || !item.id) return;
+    var autor = STATE.viewingUser || USER_KEY;
+    var label = STATE.viewingUser ? (STATE.viewingLabel || autor) : USER_LABEL;
+    fetch('../../assets/galeria/api.php?action=premios-resena&id=' + encodeURIComponent(item.id) + '&para=' + encodeURIComponent(autor), { credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (!d || !d.existe) return;
+            pfPintarPremios(box, d.premios || {}, d.mia ? null
+                : { id: item.id, para: autor, label: label, titulo: item.title, mini: item.image, mios: d.misPremios || [] });
+        })
+        .catch(function() {});
 }
 
 /* ─── Long-press menu (música) ───────────────────────────────────
@@ -4567,6 +4686,16 @@ function showMelonDetails(item) {
         t.className = 'pf-melon-review-time';
         t.textContent = rev.reviewedAt ? relTimeStr(rev.reviewedAt) : '';
         info.appendChild(t);
+        /* Premios de la reseña y, si no es mía, el botón para dar uno. */
+        if (window.MelonPremios && rev.itemId) {
+            var prem = document.createElement('div');
+            prem.className = 'pf-premios-fila';
+            rev.premios = rev.premios || {};
+            pfPintarPremios(prem, rev.premios, rev.user && rev.user !== USER_KEY
+                ? { id: rev.itemId, para: rev.user, label: rev.userLabel || '', titulo: item.title, mini: item.image, mios: (rev.misPremios = rev.misPremios || []) }
+                : null);
+            info.appendChild(prem);
+        }
 
         row.appendChild(info);
         listEl.appendChild(row);
@@ -4789,9 +4918,20 @@ function renderPerfil2() {
         return '<span class="pf2m-fav" data-marco-user="' + esc(f.key) + '">' +
             (f.image ? '<img src="' + esc(pf2Ruta(f.image)) + '" alt="">' : esc((f.label || '?').slice(0, 2))) + '</span>';
     }).join('');
+    /* Premios recibidos (Galería y reseñas): lo que en el PC son el panel
+       "Premios recibidos" y la fila de Actividad, en un recuadro a lo
+       ancho con los que tiene y su número; sin ninguno no sale. Solo con
+       MelonPremios (solo dev hasta lanzar la Galería). */
+    var prem = (window.MelonPremios && st.premios) || [];
+    var premTile = prem.length
+        ? '<div class="pf2m-relieve pf2m-tile pf2m-tile-ancha" data-t="prem"><div class="pf2m-tile-t">Premios recibidos <span>' + (c.premios || 0).toLocaleString('es') + '</span></div>' +
+          '<div class="pf2m-premios">' + prem.map(function(p) {
+              return '<span class="pf2m-premio">' + window.MelonPremios.svg(p.key) + '×' + p.n.toLocaleString('es') + '</span>';
+          }).join('') + '</div></div>'
+        : '';
     html += '<div class="pf2m-grid">' +
         tile('Medallas', ganadas.length, ganadas.slice(0, 3).map(pf2Medalla).join(''), 'med') +
-        tile('Amigos', fr.length, fotos, 'am') +
+        tile('Amigos', fr.length, fotos, 'am') + premTile +
         tile('Reseñas', c.reviews || 0) + tile('Capturas', c.shots || 0) +
         tile('Horas escuchadas', (c.hours || 0).toLocaleString('es')) +
         tile('En Melon Hub', (c.days || 0) + (c.days === 1 ? ' día' : ' días')) + '</div>';
@@ -4805,6 +4945,7 @@ function renderPerfil2() {
     box.querySelectorAll('.pf2m-tile[data-t]').forEach(function(t) {
         t.addEventListener('click', function() {
             if (t.dataset.t === 'med') pf2AbrirMedallas();
+            else if (t.dataset.t === 'prem') pf2AbrirPremios();
             else showView('social');   /* la página de Amigos (la tuya, como en el PC) */
         });
     });
@@ -4858,6 +4999,26 @@ function pf2AbrirMedallas() {
     bd.addEventListener('click', function(e) { if (e.target === bd) cerrar(); });
 }
 
+/* Tocar "Premios recibidos": cada premio con su nombre y cuántas veces
+   (lo que en el PC sale al pasar el ratón). */
+function pf2AbrirPremios() {
+    var prem = ((pf2v() || {}).stats || {}).premios || [];
+    if (!window.MelonPremios || !prem.length) return;
+    var bd = document.createElement('div');
+    bd.className = 'pf-modal-backdrop';
+    bd.innerHTML = '<div class="window pf-modal"><div class="title-bar"><div class="title-bar-text">Premios recibidos</div>' +
+        '<div class="title-bar-controls"><button aria-label="Close" type="button"></button></div></div>' +
+        '<div class="window-body">' + prem.map(function(p) {
+            return '<div class="pf2m-mrow">' + window.MelonPremios.svg(p.key) + '<div class="pf2m-mtxt"><b>' + esc(p.name) + '</b><br>' +
+                (p.n === 1 ? 'Recibido 1 vez' : 'Recibido ' + p.n.toLocaleString('es') + ' veces') + '</div></div>';
+        }).join('') + '<div class="modal-actions"><button class="button" data-act="close" type="button">Cerrar</button></div></div></div>';
+    document.body.appendChild(bd);
+    var cerrar = function() { if (bd.parentNode) bd.parentNode.removeChild(bd); };
+    bd.querySelector('.title-bar-controls button').addEventListener('click', cerrar);
+    bd.querySelector('[data-act="close"]').addEventListener('click', cerrar);
+    bd.addEventListener('click', function(e) { if (e.target === bd) cerrar(); });
+}
+
 /* ─── Expositores (los del PC, perfil-v2.js RENDER, en una columna) ───
    Decidido así (7/11, boceto aprobado en
    electron/.e2e/perfil-movil-mock/preview-expositores.png): cada uno en su
@@ -4875,7 +5036,12 @@ var PF2_TYPES = {
     steam_ach:  { label: 'Logros de Steam',       icon: 'steamIcon' },
     game_feat:  { label: 'Juego destacado',       icon: 'juegosIcon' },
     playlist:   { label: 'Playlist destacada',    icon: 'songIcon' },
-    text:       { label: 'Texto libre',           icon: 'newsIcon' }
+    text:       { label: 'Texto libre',           icon: 'newsIcon' },
+    /* Galería con comunidad (solo dev de momento: sin funciones de dev el
+       servidor no los manda y no salen en "Añadir expositor", v2.dev). */
+    gal_obras:   { label: 'Obras de la Galería',   icon: 'galeriaIcon' },
+    gal_feat:    { label: 'Obra destacada',        icon: 'galeriaIcon' },
+    gal_artista: { label: 'Artista de la Galería', icon: 'galeriaIcon' }
 };
 var PF2_MEDIA = {
     games:  { label: 'Juegos favoritos',    icon: 'juegosIcon' },
@@ -4902,6 +5068,9 @@ function pf2Vacio(sc) {
     if (sc.type.indexOf('steam_') === 0) return !(d.items || []).length;
     if (sc.type === 'playlist') return !d.id;
     if (sc.type === 'text') return !d.text;
+    if (sc.type === 'gal_obras') return !(d.items || []).length;
+    if (sc.type === 'gal_feat') return !d.id;
+    if (sc.type === 'gal_artista') return !d.obras;
     return !d.title;
 }
 function pf2TextoVacio(type) {
@@ -4912,6 +5081,7 @@ function pf2TextoVacio(type) {
         if (st['private']) return 'Tu perfil de Steam es privado: pon el perfil y "Detalles del juego" en público.';
         if (type === 'steam_rare') return 'Aún no hay logros que enseñar.';
     }
+    if (type === 'gal_artista') return 'Aún no has publicado obras en la Galería.';
     return 'Vacío: elige qué enseñar en Personalizar.';
 }
 function pf2Img(u, cls) {
@@ -4932,6 +5102,7 @@ function renderPf2Expositores() {
         if (!t) return;
         var sub = '';
         if (sc.type === 'shots' && v2.stats) sub = (sc.data || []).length + ' de ' + ((v2.stats.counts || {}).shots || 0);
+        if (sc.type === 'gal_obras' && sc.data && sc.data.total) sub = sc.data.total.toLocaleString('es') + (sc.data.total === 1 ? ' publicada' : ' publicadas');
         var w = document.createElement('div');
         w.className = 'window pf2m-x';
         w.innerHTML = '<div class="title-bar"><div class="title-bar-text">' + pf2Ic(t.icon) + esc(t.label) + (sub ? '<span>' + sub + '</span>' : '') +
@@ -5137,11 +5308,116 @@ var PF2_RENDER = {
             '<div><b>' + (tot.hours || 0).toLocaleString('es') + '</b><span>horas jugadas</span></div></div>';
         pf2Fichas(body, items.map(pf2Ach));
     },
+    /* ── Galería (assets/galeria/) ──
+       Obras de la Galería: las elegidas, con sus premios; tocar una la
+       abre en la Galería y "Ver todas" abre la Galería con sus obras. */
+    gal_obras: function(body, d) {
+        var who = STATE.viewingUser ? (STATE.viewingLabel || '') : 'ti';
+        body.innerHTML = '<div class="pf2m-gobras">' + d.items.map(function(o) {
+            return '<div class="pf2m-gobra" data-obra="' + o.id + '"><div class="pf2m-gobra-im">' + pf2ImgObra(o.mini) + '</div>' +
+                '<b>' + esc(o.titulo) + '</b>' +
+                '<div class="pf2m-gobra-pr">' + (pf2PremiosTotal(o.premios) && window.MelonPremios ? window.MelonPremios.fila(o.premios) : '') + '</div></div>';
+        }).join('') + '</div>' +
+            '<div class="pf2m-gfoot"><span>Elegidas por ' + esc(who) + ' · toca una para verla en la Galería</span>' +
+            '<button type="button" class="button" data-a="todas">Ver todas en la Galería ›</button></div>';
+        body.querySelectorAll('[data-obra]').forEach(function(el) {
+            el.addEventListener('click', function() { if (!PF2E.editing) pf2AbrirGaleria('obra=' + (+el.dataset.obra)); });
+        });
+        body.querySelector('[data-a="todas"]').addEventListener('click', function() {
+            if (PF2E.editing) return;
+            pf2AbrirGaleria('autor=' + encodeURIComponent(pf2ProfileKey()) + '&label=' + encodeURIComponent(STATE.viewingUser ? (STATE.viewingLabel || '') : USER_LABEL));
+        });
+    },
+    /* Obra destacada: en grande, con título, datos, descripción, los 7
+       premios (los que no tiene, apagados), el último comentario, "Dar
+       premio" (en la de otro) y "Abrir en la Galería". */
+    gal_feat: function(body, o) {
+        var P = window.MelonPremios;
+        var label = STATE.viewingUser ? (STATE.viewingLabel || '') : USER_LABEL;
+        /* Recién elegida en Personalizar aún no trae fecha ni vistas. */
+        var meta = [o.categoria, o.ts ? relTime(o.ts) : '', o.ts ? o.vistas.toLocaleString('es') + (o.vistas === 1 ? ' vista' : ' vistas') : '', o.oc ? 'OC: ' + o.oc : '']
+            .filter(Boolean);
+        var g7 = P ? P.TIPOS.map(function(t) {
+            var n = (o.premios || {})[t[0]] || 0;
+            return '<div class="pf2m-gp' + (n ? '' : ' zero') + '">' + P.svg(t[0]) + '<b>' + (n ? '×' + n.toLocaleString('es') : '—') + '</b><span>' + esc(t[1]) + '</span></div>';
+        }).join('') : '';
+        var u = o.ultimo;
+        body.innerHTML = '<div class="pf2m-gfeat-big" data-a="abrir">' + pf2ImgObra(o.imagen) + '</div>' +
+            '<div class="pf2m-gfeat-t">' + esc(o.titulo) + '</div>' +
+            '<div class="pf2m-gfeat-meta">' + esc(meta.join(' · ')) + '</div>' +
+            (o.descripcion ? '<div class="pf2m-gfeat-desc"></div>' : '') +
+            (g7 ? '<div class="pf2m-gp7">' + g7 + '</div>' : '') +
+            (u ? '<div class="pf2m-gcom"><span class="pf2m-com-av" data-marco-user="' + esc(u.key) + '" data-perfil="' + esc(u.key) + '">' +
+                    (u.img ? '<img src="' + esc(pf2Ruta(u.img)) + '" alt="">' : '') + '</span>' +
+                '<div><b data-perfil="' + esc(u.key) + '">' + esc(u.label) + '</b> <span class="pf2m-gfaint">' + esc(relTime(u.ts)) + '</span>' +
+                '<div class="pf2m-gcom-txt"></div></div></div>' : '') +
+            '<div class="pf2m-gfeat-btns">' +
+                (!o.mia && P ? '<button type="button" class="button pf2m-gacc" data-a="premio">🏆 Dar premio</button>' : '') +
+                '<button type="button" class="button" data-a="abrir">Abrir en la Galería</button>' +
+                (o.comentarios != null ? '<span class="pf2m-gfaint">💬 ' + o.comentarios.toLocaleString('es') + (o.comentarios === 1 ? ' comentario' : ' comentarios') + '</span>' : '') +
+            '</div>';
+        /* Textos del usuario con textContent (saltos de línea tal cual). */
+        var de = body.querySelector('.pf2m-gfeat-desc'); if (de) de.textContent = o.descripcion;
+        var ct = body.querySelector('.pf2m-gcom-txt'); if (ct) ct.textContent = u.texto;
+        body.querySelectorAll('[data-a="abrir"]').forEach(function(b) {
+            b.addEventListener('click', function() { if (!PF2E.editing) pf2AbrirGaleria('obra=' + o.id); });
+        });
+        body.querySelectorAll('[data-perfil]').forEach(function(b) {
+            b.addEventListener('click', function() { if (!PF2E.editing && b.dataset.perfil !== USER_KEY) viewOtherUser(b.dataset.perfil); });
+        });
+        var pb = body.querySelector('[data-a="premio"]');
+        if (pb) pb.addEventListener('click', function() {
+            if (PF2E.editing) return;
+            P.abrir({
+                objetivo: 'obra', id: o.id, paraLabel: label, titulo: o.titulo,
+                subtitulo: 'de ' + label + ' · ' + pf2PremiosTotal(o.premios) + ' premios', mini: pf2Ruta(o.mini),
+                mios: o.misPremios || [],
+                onDado: function(tipo) {
+                    /* Se pinta ya, sin volver a pedir el perfil. */
+                    o.premios = o.premios || {};
+                    o.premios[tipo] = (o.premios[tipo] || 0) + 1;
+                    o.misPremios = (o.misPremios || []).concat([tipo]);
+                    PF2_RENDER.gal_feat(body, o);
+                }
+            });
+        });
+    },
+    /* Artista de la Galería: sus números. */
+    gal_artista: function(body, d) {
+        var n = function(x) { return (x || 0).toLocaleString('es'); };
+        var desde = d.desde ? new Date(d.desde * 1000).toLocaleDateString('es', { month: 'long', year: 'numeric' }) : '';
+        var pie = [];
+        if (desde) pie.push('Publica desde ' + desde);
+        if (d.catFav) pie.push('categoría favorita: ' + d.catFav.nombre + ' (' + n(d.catFav.n) + ')');
+        body.innerHTML = '<div class="pf2m-gstats">' +
+            '<div><b>' + n(d.obras) + '</b><span>' + (d.obras === 1 ? 'obra publicada' : 'obras publicadas') + '</span></div>' +
+            '<div><b>' + n(d.vistas) + '</b><span>vistas</span></div>' +
+            '<div><b>' + n(d.premiosObras) + '</b><span>premios en sus obras</span></div>' +
+            '<div><b>' + n(d.premiosDados) + '</b><span>premios dados</span></div>' +
+        '</div>' + (pie.length ? '<div class="pf2m-gfoot"><span>' + esc(pie.join(' · ')) + '</span></div>' : '');
+    },
     text: function(body, d) {
         body.innerHTML = '<div class="pf2m-txt"></div>';
         body.firstChild.textContent = d.text;
     }
 };
+
+/* Utilidades de los expositores de la Galería. */
+function pf2PremiosTotal(p) { var t = 0; for (var k in (p || {})) t += p[k] || 0; return t; }
+/* Imagen de una obra: del archivo y, si un despliegue lo ha borrado, de
+   imagen.php (como galeria-explorar.js). */
+function pf2ImgObra(ruta) {
+    var f = String(ruta || '').split('/').pop();
+    return '<img src="' + esc(pf2Ruta(ruta)) + '" alt="" loading="lazy" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=\'../../assets/galeria/imagen.php?f=' + encodeURIComponent(f) + '\'}">';
+}
+/* La Galería es otra app de la carcasa (mobile.php, mensaje shell:open):
+   ?obra=N abre esa obra y ?autor=&label= las obras de alguien. */
+function pf2AbrirGaleria(qs) {
+    var url = 'apps/mobile/galeria-mobile.php?' + qs;
+    if (window.parent && window.parent !== window) {
+        try { window.parent.postMessage({ type: 'shell:open', url: url, name: 'Galería' }, location.origin); } catch (_) {}
+    } else location.href = '../../' + url;
+}
 
 /* ─── Personalizar (expositores) ──────────────────────────────────────
    Decidido así (7/11, boceto aprobado en
@@ -5183,6 +5459,9 @@ function pf2Vacia(t, cat) {
     if (t === 'game_feat') return { config: { title: '', ach: [] }, data: {} };
     if (t === 'playlist') return { config: { id: 0 }, data: {} };
     if (t === 'text') return { config: { text: '' }, data: {} };
+    if (t === 'gal_obras') return { config: { ids: [] }, data: { items: [], total: 0 } };
+    if (t === 'gal_feat') return { config: { id: 0 }, data: {} };
+    if (t === 'gal_artista') return { config: {}, data: {} };
     return { config: { ids: [] }, data: [] };
 }
 function pf2OwnList(cat) { return (STATE.lists && STATE.lists[cat]) || []; }
@@ -5494,13 +5773,13 @@ function renderPf2Edicion(box) {
         w.className = 'window pf2m-x pf2m-ed';
         w.dataset.idx = i;
         w.innerHTML = '<div class="title-bar pf2m-ed-bar"><div class="title-bar-text"><span class="pf2m-ed-asa" aria-hidden="true">⠿</span>' + pf2Ic(t.icon) + titulo +
-            (sc.type === 'steam_rare' || sc.locked ? '' : '<button type="button" class="button pf2m-ed-btn" data-a="edit">Editar</button>') +
+            (sc.type === 'steam_rare' || sc.type === 'gal_artista' || sc.locked ? '' : '<button type="button" class="button pf2m-ed-btn" data-a="edit">Editar</button>') +
             '<button type="button" class="button pf2m-ed-btn" data-a="del" aria-label="Quitar expositor">✕</button></div></div><div class="window-body"></div>';
         var body = w.querySelector('.window-body');
         if (sc.locked) body.innerHTML = '<div class="pf2m-vacio pf2m-ed-lock">Bloqueado: cómpralo en la tienda (pestaña Perfil) para que salga en tu perfil.</div>';
         else if (pf2Vacio(sc)) {
             /* Lo de Steam explica qué falta; lo demás, que se elige con Editar. */
-            var tv = pf2TextoVacio(sc.type);
+            var tv = sc.type === 'gal_artista' ? 'Tus números de la Galería salen al guardar (si has publicado alguna obra).' : pf2TextoVacio(sc.type);
             body.innerHTML = '<div class="pf2m-vacio">' + esc(/^Vacío/.test(tv) ? 'Pulsa "Editar" para elegir qué enseñar.' : tv) + '</div>';
         }
         else PF2_RENDER[sc.type](body, sc.data, sc);
@@ -5614,6 +5893,8 @@ function pf2AbrirTipos() {
     libres.forEach(function(c) { filas.push({ t: 'media', cat: c, label: PF2_MEDIA[c].label, icon: PF2_MEDIA[c].icon }); });
     Object.keys(PF2_TYPES).forEach(function(t) {
         if (t === 'media' || usados.indexOf(t) >= 0 || !pf2Libre(t)) return;
+        /* Los de la Galería, solo con funciones de dev (v2.dev). */
+        if (t.indexOf('gal_') === 0 && !(pf2v() || {}).dev) return;
         filas.push({ t: t, label: PF2_TYPES[t].label, icon: PF2_TYPES[t].icon, pago: PF2_PAID.indexOf(t) >= 0 });
     });
     var bd = pf2Ventana('Añadir expositor');
@@ -5629,7 +5910,7 @@ function pf2AbrirTipos() {
             PF2E.draft.push({ type: f.t, config: b.config, data: b.data });
             renderPf2Expositores();
             /* Los raros se calculan solos al guardar. */
-            if (f.t !== 'steam_rare') pf2AbrirSelector(PF2E.draft.length - 1);
+            if (f.t !== 'steam_rare' && f.t !== 'gal_artista') pf2AbrirSelector(PF2E.draft.length - 1);
         });
     });
 }
@@ -5770,7 +6051,69 @@ function pf2DrivePublico(id) {
     });
 }
 
+/* Selector de mis obras de la Galería (los dos expositores): con max 1
+   es elegir una; si no, numeradas en el orden en que se tocan. */
+function pf2GalPicker(titulo, sel, max, onOk) {
+    var v = pf2Ventana(titulo);
+    v.body.innerHTML = '<div class="pf2m-buscar"><input type="search" placeholder="Buscar…"></div><div class="pf2m-pk-grid"><div class="pf2m-vacio">Cargando tus obras…</div></div>';
+    var grid = v.body.querySelector('.pf2m-pk-grid'), input = v.body.querySelector('input');
+    var obras = [];
+    var info = pf2Pie(v, function() { onOk(obras); });
+    var cuenta = function() { info.textContent = max > 1 ? sel.length + ' de ' + max : ''; };
+    var pintar = function() {
+        var q = input.value.trim().toLowerCase();
+        var r = obras.filter(function(o) { return !q || o.titulo.toLowerCase().indexOf(q) >= 0; });
+        grid.innerHTML = r.length ? r.map(function(o) {
+            var n = sel.indexOf(o.id) + 1;
+            return pf2Casilla('id', o.id, o.mini, o.titulo + (o.amigos ? ' (solo amigos)' : ''), max > 1 ? n : 0, 'square' + (n ? ' on' : ''));
+        }).join('') : '<div class="pf2m-vacio" style="grid-column:1/-1">' + (obras.length ? 'Ninguna con ese nombre.' : 'Aún no has publicado obras: se publican en la Galería, pestaña Explorar.') + '</div>';
+        grid.querySelectorAll('.pf2m-pk').forEach(function(el) {
+            el.addEventListener('click', function() {
+                var id = +el.dataset.id, k = sel.indexOf(id);
+                if (max === 1) { sel.length = 0; sel.push(id); }
+                else if (k >= 0) sel.splice(k, 1);
+                else if (sel.length < max) sel.push(id);
+                if (max > 1) pf2Marcar(grid, 'id', sel, Number);
+                else grid.querySelectorAll('.pf2m-pk').forEach(function(e) { e.classList.toggle('on', e === el); });
+                cuenta();
+            });
+        });
+        cuenta();
+    };
+    input.addEventListener('input', pintar);
+    pf2Api('my-gallery-works').then(function(d) {
+        obras = (d && d.obras) || [];
+        /* Las que ya no están publicadas salen de la selección. */
+        for (var i = sel.length - 1; i >= 0; i--) if (!obras.some(function(o) { return o.id === sel[i]; })) sel.splice(i, 1);
+        pintar();
+    }).catch(function() { grid.innerHTML = '<div class="pf2m-vacio" style="grid-column:1/-1">No se pudieron cargar tus obras.</div>'; });
+}
+
 var PF2_PICK = {
+    /* Obras de la Galería: mis obras publicadas, numeradas en el orden en
+       que salen (hasta 3, 5 con las mejoras de la tienda). */
+    gal_obras: function(sc) {
+        var max = pf2Perks().galObras || 3;
+        var sel = (sc.config.ids || []).slice(0, max);
+        pf2GalPicker('Obras de la Galería · elige hasta ' + max, sel, max, function(obras) {
+            sc.config = { ids: sel.slice() };
+            sc.data = { total: (sc.data && sc.data.total) || obras.length, items: sel.map(function(id) {
+                return obras.find(function(o) { return o.id === id; });
+            }).filter(Boolean) };
+        });
+    },
+    /* Obra destacada: una de mis obras publicadas. Los datos completos
+       (comentario, vistas…) llegan al guardar. */
+    gal_feat: function(sc) {
+        var sel = sc.config.id ? [sc.config.id] : [];
+        pf2GalPicker('Obra destacada', sel, 1, function(obras) {
+            var o = obras.find(function(x) { return x.id === sel[0]; });
+            if (!o) return;
+            sc.config = { id: o.id };
+            sc.data = { id: o.id, titulo: o.titulo, imagen: o.mini, mini: o.mini, categoria: '', ts: 0, vistas: 0,
+                        premios: o.premios, misPremios: [], comentarios: null, ultimo: null, mia: true, descripcion: '' };
+        });
+    },
     /* Juegos, películas, series, libros: del catálogo de todos; los
        elegidos salen primero, numerados por orden. "＋ Crear …" abre el
        diálogo de añadir a la lista y lo deja elegido. */

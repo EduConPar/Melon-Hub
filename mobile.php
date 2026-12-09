@@ -6249,6 +6249,40 @@ window.MuShell = (function(){
     });
 })();
 
+<?php if ($funcionesDev): ?>
+/* ── Premios recibidos (como pollPremios de desktop-base.php, donde
+   avisa el haro): aviso de la carcasa con quién te lo ha dado y los
+   puntos; si es de una obra, "Abrir" la enseña en la Galería. Se pide
+   premio-avisos al abrir y cuando suena el timbre 'premio'. SOLO DEV
+   hasta lanzar la Galería con comunidad (fuera, la API contesta 403). ── */
+(function mPremios(){
+    if (!window.mToast) return;
+    function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function pedir(){
+        fetch('assets/galeria/api.php?action=premio-avisos', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+                ((d && d.avisos) || []).forEach(function(a){
+                    var o = {
+                        id:      'premio-' + a.id,
+                        title:   '🏆 Premio',
+                        message: '¡' + esc(a.de.label) + ' te ha dado «' + esc(a.nombre) + '» en tu ' + (a.objetivo === 'obra' ? 'obra' : 'reseña de') + ' «' + esc(a.titulo) + '»! +' + (a.puntos | 0) + ' puntos',
+                        duration: 8000
+                    };
+                    if (a.obraId) o.actions = [
+                        { label: 'Cerrar', fn: function(){} },
+                        { label: 'Abrir',  fn: function(){ if (window.mOpenApp) window.mOpenApp('apps/mobile/galeria-mobile.php?obra=' + encodeURIComponent(a.obraId), 'Galería'); } }
+                    ];
+                    window.mToast(o);
+                });
+            })
+            .catch(function(){});
+    }
+    setTimeout(pedir, 6500);
+    if (window.melonTimbre) window.melonTimbre.on('premio', pedir, 120000);
+})();
+<?php endif; ?>
+
 /* ── Encuesta de satisfacción (como en el escritorio, donde avisa el
    haro): se pregunta una vez al abrir si toca; si sí, sale un aviso.
    Rechazar = no la quiere; Responder abre la ventana. Cerrarla sin

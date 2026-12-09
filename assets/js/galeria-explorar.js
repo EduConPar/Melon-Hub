@@ -13,10 +13,14 @@
    Usa del script principal de galeria.php: galDriveOn, _files,
    listDriveFiles, downloadDriveBlob, ensureDriveAuth, isWip, hasWipTag,
    renderGrid, _thumbCache.
+
+   También lo carga la galería del móvil (apps/mobile/galeria-mobile.php),
+   con window.GX_ROOT = '../../' (raíz del sitio desde allí), GX_MOVIL y
+   GX_YO (mi user_key); el HTML tiene los mismos id y el CSS es el suyo.
    ────────────────────────────────────────────── */
 (function () {
     'use strict';
-    var ROOT = '../';
+    var ROOT = window.GX_ROOT || '../';
     var API = ROOT + 'assets/galeria/api.php';
     var CATS = [
         ['ilustracion', 'Ilustración'], ['pixelart', 'Pixel art'], ['ocs', 'OCs'], ['fanart', 'Fanart'],
@@ -69,6 +73,15 @@
        la carcasa (openProfileAtUser de desktop-base.php). */
     function verPerfil(key) {
         if (!key) return;
+        /* En el móvil el perfil es otra app del shell (mobile.php, mensaje
+           shell:open), igual que los enlaces melonhub://perfil. */
+        if (window.GX_MOVIL) {
+            var url = 'apps/mobile/perfil-mobile.php' + (key === window.GX_YO ? '' : '?as=' + encodeURIComponent(key));
+            if (window.parent && window.parent !== window) {
+                try { window.parent.postMessage({ type: 'shell:open', url: url, name: 'Perfil' }, location.origin); } catch (_) {}
+            } else location.href = ROOT + url;
+            return;
+        }
         try { if (window.parent && window.parent.openProfileAtUser) window.parent.openProfileAtUser(key); } catch (_) {}
     }
     function setEstado(msg, err) {
