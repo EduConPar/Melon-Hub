@@ -32,6 +32,7 @@ select:disabled { color: var(--text-muted, grey); }
 /* Alto automático: 98.css lo fija a 21 px y en Kawaii (letra más
    grande) se cortaba el texto. */
 .bm-libre select { flex: 1; height: auto; min-height: 21px; }
+.bm-dia-nombre { flex: 1; font-size: 13px; }
 .bm-inf-line { margin-bottom: 6px; line-height: 1.5; }
 /* ── Menú del Buscaminas: secciones como ventanitas ── */
 .bm-win {
@@ -100,7 +101,8 @@ body.jg-kawaii .bm-contador { box-shadow: inset 0 0 0 2px var(--border, #49388B)
 .bm-rk .bm-rk-n { text-align: right; color: var(--text-muted, #444); }
 .bm-rk .bm-rk-n.bm-med { justify-self: end; color: #2a2a2a; }
 .bm-rk .bm-rk-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bm-rk .bm-rk-v { font-weight: bold; white-space: nowrap; }
+.bm-rk .bm-rk-v { font-weight: bold; white-space: nowrap; text-align: right; }
+.bm-rk .bm-rk-v small { display: block; font-weight: normal; }
 .bm-rk.yo { background: var(--accent, navy); color: var(--accent-text, #fff); }
 .bm-rk.yo .bm-rk-n { color: inherit; }
 .bm-rk-sep { text-align: center; color: var(--text-muted, #444); line-height: 1; }

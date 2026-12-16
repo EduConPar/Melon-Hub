@@ -382,25 +382,21 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
                 <div class="bm-dia-izq"><div class="bm-board bm-prev" id="bm-dia-prev"></div></div>
                 <div class="bm-dia-der">
                     <div class="bm-libre">
-                        <select id="bm-dia-nivel">
-                            <option value="1">Principiante (9×9, 10 minas)</option>
-                            <option value="2">Intermedio (16×16, 40 minas)</option>
-                            <option value="3">Experto (30×16, 99 minas)</option>
-                        </select>
-                        <button type="button" id="bm-dia-jugar">Jugar</button>
+                        <b class="bm-dia-nombre" id="bm-dia-nombre"></b>
+                        <button type="button" id="bm-dia-jugar" disabled>Jugar</button>
                     </div>
                     <div class="bm-campos" id="bm-dia-campos"></div>
                     <div class="bm-dia-info" id="bm-dia-info"></div>
                     <div class="bm-premios">
                         <div class="bm-premios-tit">Premios del día</div>
                         <div class="bm-premios-fila">
-                            <span><i class="bm-med m1">1</i> +50</span>
-                            <span><i class="bm-med m2">2</i> +30</span>
-                            <span><i class="bm-med m3">3</i> +15</span>
+                            <span><i class="bm-med m1">1</i> +100</span>
+                            <span><i class="bm-med m2">2</i> +50</span>
+                            <span><i class="bm-med m3">3</i> +25</span>
                         </div>
-                        <div class="bm-nota">Para los 3 más rápidos de cada tablero, al acabar el día.</div>
+                        <div class="bm-nota">Para los 3 primeros al acabar el día, completo o no: cuenta el % despejado y, a igualdad, el tiempo.</div>
                     </div>
-                    <div class="bm-nota">Solo puedes hacer uno al día y tienes un intento. El tiempo empieza al darle a Jugar.</div>
+                    <div class="bm-nota">Cada día toca una dificultad al azar, la misma para todos, y tienes un intento. El tiempo empieza al darle a Jugar.</div>
                 </div>
             </div>
         </section>
@@ -692,8 +688,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         <div class="window-body">
             Destapa todas las casillas sin mina. Cada número dice cuántas minas hay en las 8 casillas de alrededor.
             Toca para destapar. Para poner o quitar una bandera, mantén pulsada la casilla o cambia a 🚩 con el botón de arriba. Toca un número con todas sus banderas puestas para destapar las de alrededor.
-            <div style="margin-top:6px"><b>Tablero del día</b>: hay tres (iguales para todos) y eliges uno al día, con un intento. Empiezan con una zona abierta y se pueden resolver sin adivinar. Despejarlos da 50, 100 y 200 puntos de Autismo; si pisas una mina, la parte de las minas que tuvieras bien marcadas con bandera. Al acabar el día, los 3 más rápidos de cada tablero se llevan +50, +30 y +15.</div>
-            <div style="margin-top:6px"><b>Infinito</b>: rondas cada vez más difíciles y, al llegar a Experto, con menos tiempo. Cada ronda superada duplica lo que llevas. Al pasar una ronda eliges: seguir o retirarte con lo ganado. Si pierdes (mina o tiempo), lo pierdes todo.</div>
+            <div style="margin-top:6px"><b>Tablero del día</b>: uno al día, el mismo para todos y de una dificultad al azar, con un intento. Empieza con una zona abierta y se puede resolver sin adivinar. Despejarlo da 50 (Principiante), 100 (Intermedio) o 250 (Experto) puntos de Autismo; si pisas una mina, la parte del % que hayas despejado. La clasificación va por % despejado y, a igualdad, por tiempo. Al acabar el día, los 3 primeros se llevan +100, +50 y +25, lo hayan completado o no.</div>
+            <div style="margin-top:6px"><b>Infinito</b>: rondas cada vez más difíciles y, al llegar a Experto, con menos tiempo. Cada ronda superada duplica lo ganado, se suma a tus puntos al momento y la siguiente empieza sola. Si pierdes (mina o tiempo) se acaba la partida, pero te quedas con todo lo ganado.</div>
             <div style="margin-top:6px"><b>Libre</b>: eliges la dificultad; no da puntos.</div>
             <div class="wd-modal-btns"><button type="button" id="bm-modal-ok">Aceptar</button></div>
         </div>

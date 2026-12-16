@@ -8,14 +8,14 @@
      GET  ?action=wordelon-hoy        → resumen de hoy (Estadísticas)
      GET  ?action=wordelon-hoy-img&cols=N&escala=1|2 → PNG de las tarjetas
    Buscaminas (assets/juegos/buscaminas.php):
-     GET  ?action=bm-dia               → los 3 tableros de hoy (y reparte
+     GET  ?action=bm-dia               → el tablero de hoy (y reparte
                                           los premios de días pasados)
-     POST ?action=bm-dia-abrir         {nivel} → abre/retoma ese tablero
+     POST ?action=bm-dia-abrir         {} → abre/retoma el de hoy
      POST ?action=bm-jugar             {id, tipo: abrir|acorde|bandera, celda}
      GET  ?action=bm-inf               → estado del modo infinito
      GET  ?action=bm-rank-inf          → récords del infinito de todos
-     GET  ?action=bm-rank-dia&nivel=N  → 3 mejores tiempos de hoy
-     POST ?action=bm-inf-empezar | bm-inf-continuar | bm-inf-retirarse
+     GET  ?action=bm-rank-dia          → clasificación de hoy (% y tiempo)
+     POST ?action=bm-inf-empezar | bm-inf-continuar
    Ajedrez (assets/juegos/ajedrez.php y ajedrez-torneos.php):
      GET  ?action=ajz-estado           → saldo, retos, mis partidas, torneos
      GET  ?action=ajz-amigos           → amigos a los que se puede retar
@@ -138,22 +138,19 @@ try {
         case 'bm-dia-abrir':
         case 'bm-jugar':
         case 'bm-inf-empezar':
-        case 'bm-inf-continuar':
-        case 'bm-inf-retirarse': {
+        case 'bm-inf-continuar': {
             if ($_SERVER['REQUEST_METHOD'] !== 'POST') jsonError('Método no permitido', 405);
             $b = jsonBody();
             try {
-                if ($action === 'bm-dia-abrir')      $r = ['partida' => bm_abrirDia($pdo, $uid, (int)($b['nivel'] ?? 0))];
+                if ($action === 'bm-dia-abrir')      $r = ['partida' => bm_abrirDia($pdo, $uid)];
                 elseif ($action === 'bm-jugar')      $r = bm_jugar($pdo, $uid, (int)($b['id'] ?? 0), (string)($b['tipo'] ?? ''), (int)($b['celda'] ?? -1));
-                elseif ($action === 'bm-inf-retirarse') $r = bm_infRetirarse($pdo, $uid);
                 else                                 $r = ['infinito' => bm_infAvanzar($pdo, $uid, $action === 'bm-inf-continuar')];
             } catch (InvalidArgumentException $e) {
                 jsonResponse(['ok' => false, 'error' => $e->getMessage()]);
             }
-            /* Partida acabada (ganada, perdida o ronda superada) o retirarse
-               del infinito: enciende la racha (racha.php). */
-            if ($action === 'bm-inf-retirarse'
-                || (isset($r['partida']['estado']) && $r['partida']['estado'] !== 'jugando')
+            /* Partida acabada (ganada, perdida o ronda superada): enciende
+               la racha (racha.php). */
+            if ((isset($r['partida']['estado']) && $r['partida']['estado'] !== 'jugando')
                 || (isset($r['infinito']['estado']) && $r['infinito']['estado'] !== 'jugando' && $action !== 'bm-inf-empezar')) {
                 racha_marcar($pdo, $uid);
             }
@@ -169,7 +166,7 @@ try {
             jsonResponse(['ok' => true] + bm_rankingInf($pdo, $uid));
 
         case 'bm-rank-dia':
-            jsonResponse(['ok' => true] + bm_rankingDia($pdo, $uid, (int)($_GET['nivel'] ?? 0)));
+            jsonResponse(['ok' => true] + bm_rankingDia($pdo, $uid));
 
         /* ── Ajedrez ── */
         case 'ajz-estado':
