@@ -171,14 +171,9 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <link rel="stylesheet" href="../../assets/css/marcos.css?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/css/marcos.css') ?>">
     <script src="../../assets/js/melon-marcos.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-marcos.js') ?>"></script>
     <?php /* Premios de la comunidad (reseñas, "Premios recibidos" y los
-              expositores de la Galería). SOLO DEV hasta lanzar la Galería
-              con comunidad, como apps/perfil.php: sin MelonPremios no sale
-              nada de premios. Al lanzarla, quitar la condición. */
-    require_once dirname(__DIR__, 2) . '/assets/php/modo-dev.php';
-    if (melon_funcionesDev($pdo, $userKey)): ?>
+              expositores de la Galería). */ ?>
     <link rel="stylesheet" href="../../assets/css/premios.css?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/css/premios.css') ?>">
     <script src="../../assets/js/melon-premios.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/melon-premios.js') ?>"></script>
-    <?php endif; ?>
     <script>try{if(localStorage.getItem('lcd-filter')!=='0'){var c=document.documentElement.classList;c.add('lcd-filter-on');if(window.top===window)c.add('lcd-filter-top');}}catch(e){}</script>
     <?php /* Override del icon pack ANTES de cargar icon-pack.js. Sólo
               cuando visitamos a otro user. */ ?>
@@ -4920,8 +4915,7 @@ function renderPerfil2() {
     }).join('');
     /* Premios recibidos (Galería y reseñas): lo que en el PC son el panel
        "Premios recibidos" y la fila de Actividad, en un recuadro a lo
-       ancho con los que tiene y su número; sin ninguno no sale. Solo con
-       MelonPremios (solo dev hasta lanzar la Galería). */
+       ancho con los que tiene y su número; sin ninguno no sale. */
     var prem = (window.MelonPremios && st.premios) || [];
     var premTile = prem.length
         ? '<div class="pf2m-relieve pf2m-tile pf2m-tile-ancha" data-t="prem"><div class="pf2m-tile-t">Premios recibidos <span>' + (c.premios || 0).toLocaleString('es') + '</span></div>' +
@@ -5037,8 +5031,7 @@ var PF2_TYPES = {
     game_feat:  { label: 'Juego destacado',       icon: 'juegosIcon' },
     playlist:   { label: 'Playlist destacada',    icon: 'songIcon' },
     text:       { label: 'Texto libre',           icon: 'newsIcon' },
-    /* Galería con comunidad (solo dev de momento: sin funciones de dev el
-       servidor no los manda y no salen en "Añadir expositor", v2.dev). */
+    /* Galería con comunidad. */
     gal_obras:   { label: 'Obras de la Galería',   icon: 'galeriaIcon' },
     gal_feat:    { label: 'Obra destacada',        icon: 'galeriaIcon' },
     gal_artista: { label: 'Artista de la Galería', icon: 'galeriaIcon' }
@@ -5893,8 +5886,6 @@ function pf2AbrirTipos() {
     libres.forEach(function(c) { filas.push({ t: 'media', cat: c, label: PF2_MEDIA[c].label, icon: PF2_MEDIA[c].icon }); });
     Object.keys(PF2_TYPES).forEach(function(t) {
         if (t === 'media' || usados.indexOf(t) >= 0 || !pf2Libre(t)) return;
-        /* Los de la Galería, solo con funciones de dev (v2.dev). */
-        if (t.indexOf('gal_') === 0 && !(pf2v() || {}).dev) return;
         filas.push({ t: t, label: PF2_TYPES[t].label, icon: PF2_TYPES[t].icon, pago: PF2_PAID.indexOf(t) >= 0 });
     });
     var bd = pf2Ventana('Añadir expositor');

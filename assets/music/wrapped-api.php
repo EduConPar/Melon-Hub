@@ -6,6 +6,7 @@
      POST log    — registra una reproducción
                    body: { videoId, title, artist, playlistId, durationS }
      GET  stats  — devuelve top songs/artists/playlists del año actual
+                   (403 fuera de las fechas del Wrapped, wrapped-fechas.php)
    ────────────────────────────────────────────── */
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__, 2) . '/db.php';
@@ -205,7 +206,13 @@ function actionLogAlbum(): void {
  *  Param `year` opcional (default año actual). Para testeo dev se
  *  pasa `all=1` para incluir todo lo registrado sin filtro de año. */
 function actionStats(): void {
-    global $pdo, $userId;
+    global $pdo, $userId, $userKey;
+    require_once __DIR__ . '/wrapped-fechas.php';
+    if (!melon_wrappedAbierto($pdo, $userKey)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'El Melon Wrapped vuelve el ' . melon_wrappedProximo()]);
+        return;
+    }
     $year = (int)($_GET['year'] ?? date('Y'));
     $all  = !empty($_GET['all']);
 
@@ -217,7 +224,7 @@ function actionStats(): void {
          (WR_RED_SEG): pasado, solo lo que ya está en caché; lo que falte
          sale sin imagen o sin ese género y se completa en la siguiente. */
     $cacheKey = 'wrapped_stats_' . (int)$userId . '_' . $year . ($all ? '_all' : '')
-              . '_' . filemtime(__FILE__) . '_' . filemtime(__DIR__ . '/wrapped-extras.php');
+              . '_' . filemtime(__FILE__) . '_' . filemtime(__DIR__ . '/wrapped-extras.php') . '_' . filemtime(__DIR__ . '/lastfm-helpers.php');
     $hit = cacheGet($cacheKey);
     if ($hit !== null) { echo $hit; return; }
     $GLOBALS['wr_red_hasta'] = microtime(true) + WR_RED_SEG;
@@ -425,9 +432,11 @@ function actionStats(): void {
     }
     unset($a);
 
-    /* Top GÉNEROS — primario: Last.fm tags POR CANCIÓN (top 50
-       canciones más escuchadas). Fallback: Spotify géneros por
-       artista (top 20 artistas). Ambos cachean 7 días. */
+    /* Top GÉNEROS — primario: Last.fm por canción (top 50 canciones más
+       escuchadas; si la canción no tiene tags, los de su artista). Ya
+       suelen estar guardados: los recopila el cron todo el año
+       (lastfm_recopilarGeneros). Fallback: Spotify, géneros por artista
+       (top 20 artistas). */
     $genreCounts = [];
     /* genre slug → array de canciones que contribuyeron a ese género.
        Lo usamos al final para adjuntar candidatos al pool de cada

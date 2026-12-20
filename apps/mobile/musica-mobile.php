@@ -44,17 +44,11 @@ $resolveAvatar = function($label) {
     return '';
 };
 $userImg = $resolveAvatar($userLabel);
-/* Programa beta (notas/beta.md): la portada nueva de Playlists (mixes,
-   tendencias…) y el visor de álbum nuevo solo para los suscritos. Esta
-   página va en un iframe: lee la suscripción ella misma. Sin BD, no beta. */
-require_once dirname(__DIR__, 2) . '/assets/php/beta.php';
-$esBeta = melon_esBeta(null, $userKey);
 /* Horas escuchadas (bajo "N playlists" en la cabecera), contadas como la
    medalla del perfil (pf2_stats): lo escuchado de verdad y 3 min si una
-   escucha no trae duración. null si no hay BD: sale "playlists".
-   SOLO BETA de momento (revamp de playlists): sin beta, "playlists". */
+   escucha no trae duración. null si no hay BD: sale "playlists". */
 $horasEscuchadas = null;
-if ($esBeta) try {
+try {
     $_pdoMu = melon_pdo();
     if ($_pdoMu) {
         $_st = $_pdoMu->prepare("SELECT id FROM usuarios WHERE user_key = ? OR CONCAT('user', id) = ? LIMIT 1");
@@ -112,7 +106,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
 }
 ?>
 <!DOCTYPE html>
-<html lang="es" class="<?= $esBeta ? 'mh-beta' : '' ?>">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <!-- PWA GUARD: fuera de standalone → fuera de la app. -->
@@ -1627,7 +1621,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
             height: 1px;
             opacity: 0;
         }
-        /* ════ BETA (MU_BETA) — visor de álbum "ficha Win98" (opción B de
+        /* ════ Visor de álbum "ficha Win98" (opción B de
            electron/.e2e/album-movil/) ════
            Portada de 120 px a la izquierda con tipo, nombre, artista,
            año · canciones · duración y nota; barra con ▶ Reproducir y las
@@ -1658,7 +1652,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .mu-av2 .mu-album-actions .play-album { flex: 1 1 auto; font-weight: bold; font-size: 12px; }
         .mu-av2 .mu-album-footer { display: none; }
         .mu-album-pie2 { flex-shrink: 0; }
-        /* Visor beta = ventana como la de Música (mh-window): el fondo de
+        /* Visor = ventana como la de Música (mh-window): el fondo de
            alrededor, el del escritorio (como Buscar y Artista). */
         #mu-album-fullview.mu-av2 { background: var(--desktop-bg, var(--win-bg, silver)); }
         #mu-album-fullview.mu-av2 > .mh-window { flex: 1; min-height: 0; height: auto; }
@@ -1704,9 +1698,9 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .mu-av2 .mu-album-track.is-playing .mu-eq { display: inline-flex; }
         .mu-av2 .mu-album-track.is-playing .mu-num-n { display: none; }
 
-        /* ════ BETA — portada de Playlists (maqueta movil-completo de
+        /* ════ Portada de Playlists (maqueta movil-completo de
            electron/.e2e/playlists-revamp/, mismo orden que el escritorio) ════ */
-        html.mh-beta .mu-filter-bar.mpt-oculto { display: none; }
+        .mu-filter-bar.mpt-oculto { display: none; }
         .mpt-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 2px 0 8px; }
         .mpt-quick {
             position: relative; display: flex; align-items: center; gap: 6px; height: 44px; overflow: hidden;
@@ -1725,7 +1719,6 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .mpt-sec { margin-bottom: 8px; }
         .mpt-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 0 4px; }
         .mpt-titulo { font-size: 14px; font-weight: bold; color: var(--text); }
-        .mpt-titulo .beta-tag { margin-left: 6px; }
         .mpt-more { font-size: 11px; color: var(--text-faint); text-decoration: underline; cursor: pointer; padding: 4px 2px; }
         .mpt-msg { font-size: 12px; color: var(--text-faint); padding: 6px 2px; }
         .mpt-row { display: grid; grid-auto-flow: column; grid-auto-columns: 128px; gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
@@ -1806,7 +1799,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         </div>
 
         <!-- Filtro: busca entre las canciones de las playlists. -->
-        <div class="mu-filter-bar<?= $esBeta ? ' mpt-oculto' : '' ?>"><?php /* beta: la portada no lleva filtro */ ?>
+        <div class="mu-filter-bar mpt-oculto"><?php /* la portada no lleva filtro; "Ver todo" sí */ ?>
             <input type="text" id="mu-pl-filter" autocomplete="off"
                    placeholder="Filtrar canciones de las playlists…">
         </div>
@@ -1978,7 +1971,7 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
 var EMBEDDED = (function(){ try { return window.parent !== window; } catch (_) { return false; } })();
 var SHELL    = EMBEDDED ? window.parent.MuShell : null;
 
-/* Portada beta: dentro de un "Ver todo" la barra de abajo pone "‹ Volver"
+/* Portada: dentro de un "Ver todo" la barra de abajo pone "‹ Volver"
    y vuelve a la portada (_mptVolverFn, lo pone mptPie). Va antes que el
    "‹ Menú" de siempre (registrado antes, en captura) y sin shell también. */
 document.addEventListener('click', function(e){
@@ -2059,7 +2052,6 @@ var ME_KEY    = <?= json_encode($userKey) ?>;
 var ME_LABEL  = <?= json_encode($userLabel) ?>;
 var PLAYLISTS = [];        /* respuesta del API */
 var MU_FILTER = '';        /* texto del filtro de canciones de las playlists */
-var MU_BETA   = <?= $esBeta ? 'true' : 'false' ?>;   /* portada nueva + visor de álbum B */
 var _mptVolverFn = null;   /* "‹ Volver" de la barra de abajo en un Ver todo (null = "‹ Menú") */
 var USERS     = <?= json_encode($usersForJs, JSON_UNESCAPED_SLASHES) ?>;
                             /* todos los usuarios con sus avatares resueltos
@@ -2191,12 +2183,12 @@ function restoreHighlightFromShell() {
 
 function renderPlaylists() {
     var listEl = document.getElementById('mu-list');
-    /* Beta: la portada nueva (muPtPortada) en lugar de la lista; la lista
+    /* La portada (muPtPortada) en lugar de la lista; la lista
        de siempre solo al abrir una playlist ({ idx }) o "Ver todo"
        ({ todas }), con ◄ Volver arriba. */
-    var vista = MU_BETA ? MU_PT_VISTA : null;
+    var vista = MU_PT_VISTA;
     if (vista && vista.idx != null && !PLAYLISTS[vista.idx]) vista = MU_PT_VISTA = null;
-    if (MU_BETA && !vista) { muPtPortada(listEl.scrollTop); return; }
+    if (!vista) { muPtPortada(listEl.scrollTop); return; }
     var fb = document.querySelector('.mu-filter-bar');
     if (fb && vista) fb.classList.toggle('mpt-oculto', !vista.todas);
     /* Se vuelve con la barra de abajo ("‹ Volver", mptPie). */
@@ -2365,7 +2357,7 @@ function _lpCancel() {
    debe disparar el long-press. Centralizado para no duplicar la lógica
    entre touchstart y mousedown. */
 function _lpResolve(target) {
-    /* Tarjetas de la portada beta (mptToque con long-press). */
+    /* Tarjetas de la portada (mptToque con long-press). */
     var mpt = target.closest('.mpt-lp');
     if (mpt && mpt._mptLp) return { el: mpt, cb: mpt._mptLp };
     var headEl = target.closest('.mu-pl-head');
@@ -3971,8 +3963,8 @@ function loadProfileMusic() {
             .filter(function(m){ return m && !m.sharedFrom; });
         _muPerfilT = Date.now();
         buildReviewsMap();
-        /* La portada beta no enseña reseñas: no hace falta repintarla. */
-        if (PLAYLISTS.length && !(MU_BETA && !MU_PT_VISTA)) renderPlaylists();
+        /* La portada no enseña reseñas: no hace falta repintarla. */
+        if (PLAYLISTS.length && MU_PT_VISTA) renderPlaylists();
     });
 }
 /* Guarda la lista de música y refresca el cache local con la respuesta
@@ -3984,7 +3976,7 @@ function saveProfileMusic(music, onSuccess) {
         MY_PROFILE_MUSIC = fresh.filter(function(m){ return m && !m.sharedFrom; });
         _muPerfilT = Date.now();
         buildReviewsMap();
-        if (PLAYLISTS.length && !(MU_BETA && !MU_PT_VISTA)) renderPlaylists();
+        if (PLAYLISTS.length && MU_PT_VISTA) renderPlaylists();
         onSuccess && onSuccess(MY_PROFILE_MUSIC);
     });
 }
@@ -4967,7 +4959,7 @@ function _muAlbumFullview() {
                     '<button class="button" type="button" data-act="savePl" style="display:none;">+ Guardar</button>' +
                     '<button class="button" type="button" data-act="link">🔗 Enlace</button>' +
                 '</div>' +
-                /* listwrap/cabecera: solo cuentan en el visor beta (mu-av2);
+                /* listwrap/cabecera: solo cuentan en la ficha (mu-av2);
                    sin él, el wrap es display:contents y la cabecera no sale. */
                 '<div class="mu-album-listwrap">' +
                     '<div class="mu-album-cab mu-av2-solo"><span>#</span><span>Título</span><span>Duración</span></div>' +
@@ -4982,7 +4974,7 @@ function _muAlbumFullview() {
                     '</button>' +
                     '<button class="button back-btn" type="button" data-act="back">‹ Volver</button>' +
                 '</div>' +
-                /* Beta: barra "‹ Volver" al pie, como Buscar y Artista
+                /* Barra "‹ Volver" al pie, como Buscar y Artista
                    (pedido 30/11; el pie de arriba no sale en mu-av2). */
                 '<div class="mh-statusbar mu-av2-solo mu-album-pie2"><button type="button" data-act="back2">‹ Volver</button></div>' +
             '</div>';
@@ -4994,32 +4986,30 @@ function _muAlbumFullview() {
            sigue ganando a esta. */
         var ventana = document.querySelector('.mh-window');
         if (ventana) fv.style.fontFamily = getComputedStyle(ventana).fontFamily;
-        /* Beta: ficha Win98 (opción B). ▶ Reproducir pasa a la barra de
+        /* Ficha Win98 (opción B). ▶ Reproducir pasa a la barra de
            acciones (el pie con "‹ Volver" no sale; se cierra con la X). */
-        if (MU_BETA) {
-            fv.classList.add('mu-av2');
-            /* Misma ventana que la pantalla de Música, Buscar y Artista
-               (pedido 1/12): .window.mh-window con su bisel, barra de
-               título con los tres botones y la barra "‹ Volver" en su
-               recuadro dentro de la ventana. */
-            var ventanaAv = document.createElement('div');
-            ventanaAv.className = 'window mh-window';
-            var tbAv = fv.querySelector('.ma-titlebar .title-bar');
-            tbAv.querySelector('.title-bar-controls').insertAdjacentHTML('afterbegin',
-                '<button aria-label="Minimize" type="button"></button><button aria-label="Maximize" type="button"></button>');
-            var wbAv = document.createElement('div');
-            wbAv.className = 'window-body';
-            wbAv.appendChild(fv.querySelector('.mu-album-body'));
-            ventanaAv.appendChild(tbAv);
-            ventanaAv.appendChild(wbAv);
-            fv.querySelector('.ma-titlebar').remove();
-            fv.appendChild(ventanaAv);
-            var acts = fv.querySelector('.mu-album-actions');
-            acts.insertBefore(fv.querySelector('[data-act="playAlbum"]'), acts.firstChild);
-            var ln = fv.querySelector('[data-act="link"]');
-            ln.textContent = '🔗';
-            ln.setAttribute('aria-label', 'Copiar enlace');
-        }
+        fv.classList.add('mu-av2');
+        /* Misma ventana que la pantalla de Música, Buscar y Artista
+           (pedido 1/12): .window.mh-window con su bisel, barra de
+           título con los tres botones y la barra "‹ Volver" en su
+           recuadro dentro de la ventana. */
+        var ventanaAv = document.createElement('div');
+        ventanaAv.className = 'window mh-window';
+        var tbAv = fv.querySelector('.ma-titlebar .title-bar');
+        tbAv.querySelector('.title-bar-controls').insertAdjacentHTML('afterbegin',
+            '<button aria-label="Minimize" type="button"></button><button aria-label="Maximize" type="button"></button>');
+        var wbAv = document.createElement('div');
+        wbAv.className = 'window-body';
+        wbAv.appendChild(fv.querySelector('.mu-album-body'));
+        ventanaAv.appendChild(tbAv);
+        ventanaAv.appendChild(wbAv);
+        fv.querySelector('.ma-titlebar').remove();
+        fv.appendChild(ventanaAv);
+        var acts = fv.querySelector('.mu-album-actions');
+        acts.insertBefore(fv.querySelector('[data-act="playAlbum"]'), acts.firstChild);
+        var ln = fv.querySelector('[data-act="link"]');
+        ln.textContent = '🔗';
+        ln.setAttribute('aria-label', 'Copiar enlace');
 
         document.getElementById('mu-album-view-close').addEventListener('click', _muCloseAlbumViewer);
         fv.querySelector('[data-act="back"]').addEventListener('click', _muCloseAlbumViewer);
@@ -5090,7 +5080,7 @@ function _muOpenAlbumViewer(albumId, albumName, albumArtist) {
             return;
         }
         album.tracks.forEach(function(t, idx){
-            var row = _muAvFila(idx, t.title || '', MU_BETA ? (t.artist || album.artist || '') : (t.artist || ''), t.duration);
+            var row = _muAvFila(idx, t.title || '', t.artist || album.artist || '', t.duration);
             row.dataset.title = t.title || '';
             row.dataset.artist = t.artist || album.artist || '';
             tracksEl.appendChild(row);
@@ -5109,10 +5099,10 @@ function _muOpenAlbumViewer(albumId, albumName, albumArtist) {
                 else row.insertAdjacentHTML('beforeend', mrBadge(rt));
             });
             var own = mrLookup('albums', album.name || albumName, album.artist);
-            /* Beta: la nota va en su propia línea de la ficha. */
-            var artEl = document.getElementById(MU_BETA ? 'mu-album-view-nota' : 'mu-album-view-artist');
+            /* La nota va en su propia línea de la ficha. */
+            var artEl = document.getElementById('mu-album-view-nota');
             if (own && artEl && !artEl.querySelector('.mu-sr-rating')) {
-                artEl.insertAdjacentHTML('beforeend', (MU_BETA ? '' : ' ') + mrBadge(own));
+                artEl.insertAdjacentHTML('beforeend', mrBadge(own));
             }
         });
     }
@@ -5172,7 +5162,7 @@ function _muAlbumViewMode(mode, albumId) {
     save.textContent = '+ Guardar';
     /* Mixes también (muCompartirMix). */
     fv.querySelector('[data-act="link"]').style.display = (mode === 'playlist' || mode === 'mix' || (!pl && _muAlbumKeyLinkable(albumId))) ? '' : 'none';
-    fv.querySelector('[data-act="playAlbum"]').lastChild.textContent = (pl || MU_BETA) ? ' Reproducir' : ' Reproducir álbum';
+    fv.querySelector('[data-act="playAlbum"]').lastChild.textContent = ' Reproducir';
 }
 
 /* Playlist de otra persona abierta desde un enlace (?playlist=N, lo pone
@@ -6167,50 +6157,41 @@ loadProfileMusic();
     });
 })();
 
-/* ════════════════ BETA: visor de álbum B + portada de Playlists ════════
-   Solo con MU_BETA (notas/beta.md). El visor es el mismo de siempre
+/* ════════════════ Visor de álbum B + portada de Playlists ══════════════
+   El visor es el mismo de siempre
    (#mu-album-fullview) con la clase mu-av2; la portada se pinta en
    #mu-list en lugar de la lista de playlists (renderPlaylists). Es la del
    escritorio (renderHome de reproductor.php) adaptada a la maqueta del
    móvil: mismos datos (assets/music/para-ti.php y get-recent). */
 
-/* Fila del visor. Beta: número (o ecualizador si suena) · título y
-   artista en dos líneas · duración. Sin beta, la fila de siempre. */
-/* extra (opcional, solo beta): { img: miniatura de la canción (playlists),
+/* Fila del visor: número (o ecualizador si suena) · título y
+   artista en dos líneas · duración. */
+/* extra (opcional): { img: miniatura de la canción (playlists),
    addedBy: quién la añadió (playlists con más gente) }. */
 function _muAvFila(idx, title, artist, dur, extraCls, extra) {
     var row = document.createElement('div');
     row.className = 'mu-album-track' + (extraCls ? ' ' + extraCls : '');
     row.dataset.idx = String(idx);
     extra = extra || {};
-    if (MU_BETA) {
-        var por = '';
-        if (extra.addedBy) {
-            var av = userAvatarByLabel(extra.addedBy);
-            /* Igual que en la lista de siempre: cuadrada, con el marco de
-               foto Win98 y el marco de perfil (melon-marcos). */
-            por = '<div class="mu-track-addedby" title="Añadido por ' + esc(extra.addedBy) + '">' +
-                  (av ? '<span class="mh-marco-av" data-marco-user="' + esc(userKeyByLabel(extra.addedBy)) + '"><img class="mu-track-addedby-av" src="' + esc(av) + '" alt=""></span>'
-                      : '<span class="mu-track-addedby-av mu-track-addedby-av-ph">' + esc(extra.addedBy.substring(0, 1)) + '</span>') + '</div>';
-        }
-        row.innerHTML =
-            '<div class="mu-album-track-num"><span class="mu-eq"><i></i><i></i><i></i></span><span class="mu-num-n">' + (idx + 1) + '</span></div>' +
-            (extra.img !== undefined
-                ? (extra.img ? '<img class="mu-av2-thumb" src="' + esc(extra.img) + '" alt="" loading="lazy">'
-                             : '<span class="mu-av2-thumb mu-av2-thumb-ph">♪</span>')
-                : '') +
-            '<div class="mu-album-track-title"><div class="mu-av2-t">' + esc(title) + '</div>' +
-                (artist ? '<div class="mu-av2-a">' + esc(artist) + '</div>' : '') + '</div>' +
-            por +
-            '<div class="mu-album-track-dur">' + (dur ? fmtDur(dur) : '—') + '</div>';
-    } else {
-        row.innerHTML =
-            '<div class="mu-album-track-num">' + (idx + 1) + '</div>' +
-            '<div class="mu-album-track-title">' + esc(title) +
-                (artist ? ' <span style="color:var(--text-faint,#888);">— ' + esc(artist) + '</span>' : '') +
-            '</div>' +
-            '<div class="mu-album-track-dur">' + (dur ? fmtDur(dur) : '—') + '</div>';
+    var por = '';
+    if (extra.addedBy) {
+        var av = userAvatarByLabel(extra.addedBy);
+        /* Igual que en la lista de siempre: cuadrada, con el marco de
+           foto Win98 y el marco de perfil (melon-marcos). */
+        por = '<div class="mu-track-addedby" title="Añadido por ' + esc(extra.addedBy) + '">' +
+              (av ? '<span class="mh-marco-av" data-marco-user="' + esc(userKeyByLabel(extra.addedBy)) + '"><img class="mu-track-addedby-av" src="' + esc(av) + '" alt=""></span>'
+                  : '<span class="mu-track-addedby-av mu-track-addedby-av-ph">' + esc(extra.addedBy.substring(0, 1)) + '</span>') + '</div>';
     }
+    row.innerHTML =
+        '<div class="mu-album-track-num"><span class="mu-eq"><i></i><i></i><i></i></span><span class="mu-num-n">' + (idx + 1) + '</span></div>' +
+        (extra.img !== undefined
+            ? (extra.img ? '<img class="mu-av2-thumb" src="' + esc(extra.img) + '" alt="" loading="lazy">'
+                         : '<span class="mu-av2-thumb mu-av2-thumb-ph">♪</span>')
+            : '') +
+        '<div class="mu-album-track-title"><div class="mu-av2-t">' + esc(title) + '</div>' +
+            (artist ? '<div class="mu-av2-a">' + esc(artist) + '</div>' : '') + '</div>' +
+        por +
+        '<div class="mu-album-track-dur">' + (dur ? fmtDur(dur) : '—') + '</div>';
     return row;
 }
 /* "12 canciones · 41 min". Los minutos solo si se sabe lo que dura cada
@@ -6225,10 +6206,9 @@ function _muAvCuenta(tracks) {
     }
     return txt;
 }
-/* Ficha del visor beta: tipo (según el modo), título de la ventana
+/* Ficha del visor: tipo (según el modo), título de la ventana
    ("Álbum — AM"), línea de datos y nota (vacía hasta que llegue). */
 function _muAvFicha(nombre, meta) {
-    if (!MU_BETA) return;
     var fv = _muAlbumFullview();
     var modo = fv.dataset.modo || 'album';
     var tipo = modo === 'mix' ? 'Mix' : (modo === 'playlist' ? 'Playlist' : 'Álbum');
@@ -6242,9 +6222,9 @@ function _muAvFicha(nombre, meta) {
 }
 
 /* Escuchas recientes (las mismas del escritorio, music_recent): los
-   accesos rápidos de la portada. Solo con beta. */
+   accesos rápidos de la portada. */
 function muRecordRecent(type, key, name, image, artist) {
-    if (!MU_BETA || !type || !key) return;
+    if (!type || !key) return;
     _muPt.rec = null;   /* la portada las vuelve a pedir */
     fetch(API_MUSIC + '?action=record-recent', {
         method: 'POST', credentials: 'same-origin', keepalive: true,
@@ -6659,12 +6639,11 @@ function mptGustaCard(g) {
             .catch(function(){});
     } });
 }
-/* Sección: título (+ BETA), "Ver todo" opcional y cuerpo. */
-function mptSeccion(parent, titulo, beta) {
+/* Sección: título, "Ver todo" opcional y cuerpo. */
+function mptSeccion(parent, titulo) {
     var wrap = mptEl('div', 'mpt-sec');
     var head = mptEl('div', 'mpt-sec-head');
     var tit = mptEl('span', 'mpt-titulo', titulo);
-    if (beta) tit.appendChild(mptEl('span', 'beta-tag', 'BETA'));
     head.appendChild(tit);
     wrap.appendChild(head);
     var body = mptEl('div');
@@ -6758,7 +6737,7 @@ function muPtPortada(scrollTo) {
 }
 /* Mixes, tendencias y recientes se piden nada más abrir Música, a la vez
    que las playlists (no al llegar ellas). */
-if (MU_BETA) { muPtInicio(); muPtTendencias(); muPtRecientes(); }
+muPtInicio(); muPtTendencias(); muPtRecientes();
 function mptPintar(items, d, t) {
     listEl.innerHTML = '';
 
@@ -6781,7 +6760,7 @@ function mptPintar(items, d, t) {
     if (quick.childNodes.length) listEl.appendChild(quick);
 
     /* 2–4) Mixes. */
-    var sDaily = mptSeccion(listEl, 'Hecho para ti', true);
+    var sDaily = mptSeccion(listEl, 'Hecho para ti');
     if (d.error) sDaily.msg('No se pudieron preparar tus mixes. Vuelve a abrir Música en un rato.');
     else if (d.sinEscuchas || (!d.daily.length && !d.mixes.length && !d.descubre.length)) sDaily.msg('Escucha música y aquí saldrán tus mixes.');
     else if (d.daily.length) sDaily.fila(d.daily.map(mptMixCard), function(){

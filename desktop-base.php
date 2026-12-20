@@ -108,11 +108,15 @@ $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUI
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $desktopUserKey);
 $betaSuscrito = melon_betaSuscrito($pdo, $desktopUserKey);   /* la casilla; en dev $esBeta es siempre true */
-/* Melon Wrapped: en diciembre sale en el menú Inicio y lo anuncia el haro.
+/* Melon Wrapped: en sus fechas (wrapped-fechas.php, del 2 al 20 de
+   diciembre) sale en el menú Inicio y lo anuncia el haro.
    Hasta lanzarlo (melon_wrappedParaTodos), solo con las funciones de dev. */
 require_once __DIR__ . '/assets/music/wrapped-fechas.php';
 $wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
 $wrappedAnio = melon_wrappedAnio();
+/* Visto = en la cuenta (wrapped_vistos), no en este navegador: visto en el
+   móvil, aquí ya no se anuncia. Solo se consulta en sus fechas. */
+$wrappedAvisar = $wrappedDisponible && !melon_wrappedVisto($pdo, (int)userIdByKey((string)$desktopUserKey), $wrappedAnio);
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -1034,7 +1038,7 @@ window.DesktopState.whenReady = function(cb){
         <div id="start-sidebar">MelonOS 98</div>
         <div id="start-menu-items">
             <?php if ($wrappedDisponible): ?>
-            <!-- Melon Wrapped (diciembre, assets/music/wrapped-fechas.php): volver a abrirlo cuando se quiera. -->
+            <!-- Melon Wrapped (del 2 al 20 de diciembre, assets/music/wrapped-fechas.php): volver a abrirlo cuando se quiera. -->
             <a class="menu-item" href="#" id="menu-wrapped">Melon Wrapped <?= $wrappedAnio ?>...</a>
             <?php endif; ?>
             <?php if ($funcionesDev): ?>
@@ -3094,12 +3098,8 @@ window.notifSystem = (function() {
             })
             .catch(function() {});
     }
-    /* SOLO DEV hasta lanzar la Galería con comunidad (la API de la
-       Galería contesta 403 fuera de dev). */
-    if (<?= $funcionesDev ? 'true' : 'false' ?>) {
-        setTimeout(pollPremios, 6500);
-        window.melonTimbre.on('premio', pollPremios, 120000);
-    }
+    setTimeout(pollPremios, 6500);
+    window.melonTimbre.on('premio', pollPremios, 120000);
 
     /* Racha encendida sola (assets/profile/racha.php, racha_auto): al
        escuchar, reseñar, jugar o escribir, el servidor la enciende y toca
@@ -4892,20 +4892,18 @@ window.notifSystem = (function() {
         }
     });
 
-    /* Melon Wrapped disponible (diciembre, assets/music/wrapped-fechas.php):
+    /* Melon Wrapped disponible (assets/music/wrapped-fechas.php):
        aviso ESPECIAL del haro (pedido así: más llamativo y con botones
        para que se sepa que hay que responder): "Abrir" lo abre y ya no
        vuelve a salir ese año; "Más tarde" lo cierra y sale otra vez la
        próxima vez que se abra Melon Hub. Abrirlo desde el menú Inicio
-       ("Melon Wrapped AAAA...") también cuenta como visto. */
-    var wrappedAvisoKey = 'wrapped-avisado-<?= (int)$wrappedAnio ?>-' + <?= json_encode((string)$desktopUserKey) ?>;
-    function wrappedVisto() { try { localStorage.setItem(wrappedAvisoKey, '1'); } catch (_) {} }
+       ("Melon Wrapped AAAA...") o en el móvil también cuenta como visto:
+       lo apunta apps/wrapped.php en la cuenta al abrirse ($wrappedAvisar). */
     var menuWrapped = document.getElementById('menu-wrapped');
     if (menuWrapped) menuWrapped.addEventListener('click', function (e) {
         e.preventDefault();
         document.getElementById('start-menu').style.display = 'none';
         document.getElementById('start-btn').classList.remove('active');
-        wrappedVisto();
         openWrappedWindow(false);
     });
     /* El aviso en sí. `id` aparte porque notifSystem no repite un id ya
@@ -4926,16 +4924,15 @@ window.notifSystem = (function() {
             rejectLabel:   'Más tarde',
             acceptLabel:   'Abrir',
             acceptPrimary: true,
-            onAccept:      function () { wrappedVisto(); openWrappedWindow(false); },
+            onAccept:      function () { openWrappedWindow(false); },
         });
     }
     (function avisoWrapped() {
-        if (!<?= $wrappedDisponible ? 'true' : 'false' ?>) return;
-        try { if (localStorage.getItem(wrappedAvisoKey)) return; } catch (_) {}
+        if (!<?= $wrappedAvisar ? 'true' : 'false' ?>) return;
         setTimeout(function () { mostrarAvisoWrapped('wrapped-<?= (int)$wrappedAnio ?>'); }, 4000);
     })();
     /* Solo dev: "Reenviar aviso del Wrapped" del menú Inicio lo saca ya,
-       aunque se haya visto o no sea diciembre (para probarlo). */
+       aunque se haya visto o no sean sus fechas (para probarlo). */
     var menuWrappedAviso = document.getElementById('menu-wrapped-aviso');
     if (menuWrappedAviso) menuWrappedAviso.addEventListener('click', function (e) {
         e.preventDefault();

@@ -236,3 +236,46 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 
 - Arreglado el bug que hacia que al importar canciones a una playlist conjunta no saliera quien las habia añadido
 - Arreglado el bug que hacia que no pudieras registrarte a google drive desde el escritorio
+
+---
+
+# Alfa 0.2.4
+
+## Nuevas funciones y cambios
+
+### Musica
+- Ahora puedes compartir canciones en Instagram, WhatsApp, Telegram, X y Discord, con un video de 15 segundos para tus historias y la opcion de que la cancion empiece en el momento que estas escuchando
+- Se ha añadido un menu para importar playlists de Spotify, YouTube y Tidal tanto en escritorio como en movil. Al importar una playlist se crea una nueva con su nombre original, y de Spotify puedes importar varias a la vez
+- El revamp de las playlists y los mixes salen de la beta, ahora estan disponibles para todos los usuarios tanto en escritorio como en movil
+- La portada de playlists ahora muestra tus accesos rapidos, tus mixes diarios y de artistas, las canciones y artistas del momento y lo que mas gusta en la Melon Hub
+- Se ha rediseñado la vista de las playlists, ahora puedes ver la portada, la duracion total, los colaboradores y quien ha añadido cada cancion
+- Se ha rediseñado la vista de los albumes en movil
+- Ahora puedes copiar el enlace de los mixes para compartirlos
+- En movil se ha cambiado el vinilo flotante por una barra de musica en la parte de abajo que no tapa el contenido
+- En movil se han unificado los menus que salen al mantener pulsada una cancion, album, playlist o mix
+
+### Galeria
+- Se ha añadido la seccion Explorar a la galeria, donde puedes publicar tus obras, ver las de los demas, comentarlas y guardarlas en favoritas, tanto en escritorio como en movil
+- Se han añadido 3 expositores gratuitos para el perfil: Obras de la Galeria, Obra destacada y Artista de la Galeria. El de Obras de la Galeria se puede ampliar desde la tienda
+
+### Premios
+- Ahora puedes dar premios a las reseñas de otros usuarios. Hay 7 distintos: Gracioso, Pensamientos profundos, Triste, Me encanta, Hot take, Falta de comprension lectora y GENIO
+- Los premios tambien se pueden dar a las obras de la galeria
+- Cada premio cuesta 100 puntos de autismo, que se lleva la persona que lo recibe, y puedes acompañarlo de un mensaje
+- Los premios que has recibido se muestran en tu perfil
+
+### Juegos
+- Ahora el Buscaminas tiene un unico tablero del dia para todos con dificultad aleatoria y un solo intento. La clasificacion va por porcentaje despejado y, en caso de empate, por tiempo
+- Ahora en el modo infinito del Buscaminas los puntos se duplican con cada ronda y se cobran al superarla, por lo que ya no los pierdes si fallas
+
+### Tienda
+- Ahora puedes ver una vista previa de las interfaces y fuentes de la tienda antes de comprarlas
+
+## Bugs y mejoras
+
+- Arreglado el bug que hacia que al escuchar juntos la musica saltara a otra cancion si el anfitrion tenia la Melon Hub abierta en varios sitios
+- Arreglado el bug que hacia que la aplicacion de escritorio se quedara en negro y no respondiera
+- Arreglado el bug que hacia que la ventana para conectar Google Drive se quedara en blanco en la aplicacion de escritorio
+- Arreglado el bug que hacia que en movil no se marcara la cancion que estaba sonando dentro de un album
+- Arreglado el bug que hacia que al añadir un album al perfil desde el movil se pudiera duplicar
+- Mejorada la velocidad de carga de los albumes, los mixes y la seccion de musica en movil

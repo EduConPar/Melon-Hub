@@ -38,7 +38,6 @@
 require_once dirname(__DIR__) . '/cache-helpers.php';   /* portadas de álbum en caché (find-album) */
 require_once __DIR__ . '/steam.php';                     /* fase 2: horas y logros de Steam */
 require_once __DIR__ . '/racha.php';                     /* racha diaria (fueguito) e invitaciones */
-require_once dirname(__DIR__) . '/php/modo-dev.php';     /* expositores de la Galería: solo dev de momento */
 
 const PF2_BASE_SLOTS   = 2;
 const PF2_SLOT_SLUGS   = ['expositor-hueco-3', 'expositor-hueco-4', 'expositor-hueco-5'];
@@ -58,11 +57,6 @@ const PF2_PLAYLIST_TRACKS = 5;
 const PF2_MAX_SHOTS    = 3;
 const PF2_GAL_BASE     = 3;                                        /* Obras de la Galería: + gal-obras-4 y -5 */
 const PF2_GAL_MAX      = 5;
-/* SOLO DEV hasta lanzar la Galería con comunidad en main: sin funciones
-   de dev (melon_funcionesDev de quien mira) los gal_* no se mandan, y al
-   guardar desde fuera de dev se conservan los que ya hubiera. */
-function pf2_galDev(PDO $pdo): bool { return melon_funcionesDev($pdo); }
-function pf2_esGal(string $type): bool { return strpos($type, 'gal_') === 0; }
 
 /* Medallas: [clave, nombre, emoji, unidad, umbrales bronce/plata/oro].
    De dónde sale cada número: pf2_stats. "Veterano" va por años (365,
@@ -493,10 +487,9 @@ function pf2_stats(PDO $pdo, int $uid): array {
     }
     /* Premios recibidos (Galería y reseñas, assets/galeria/premios.php):
        como las medallas, solo los que tiene, en el orden de los tipos. Si
-       la tabla aún no existe (nadie ha abierto la Galería), ninguno.
-       Solo dev de momento (pf2_galDev). */
+       la tabla aún no existe (nadie ha abierto la Galería), ninguno. */
     $premios = [];
-    if (pf2_galDev($pdo)) try {
+    try {
         require_once dirname(__DIR__) . '/galeria/premios.php';
         $porTipo = [];
         $st = $pdo->prepare('SELECT tipo, COUNT(*) n FROM melon_premios WHERE para_id = ? GROUP BY tipo');
@@ -682,14 +675,9 @@ function pf2_saveShowcases(PDO $pdo, int $uid, array $list): array {
         if ($n) $clean[] = $n;
     }
     $clean = pf2_dedupeMedia($clean);
-    $galDev = pf2_galDev($pdo);
-    if (!$galDev) $clean = array_values(array_filter($clean, fn($s) => !pf2_esGal($s['type'])));
     if (count($clean) > $slots) {
         return ['ok' => false, 'error' => 'Solo tienes ' . $slots . ' huecos de expositor.'];
     }
-    /* Fuera de dev no se ven: se guardan detrás (sin contar hueco, que
-       quien guarda no los ve) para no perderlos. */
-    if (!$galDev) foreach (pf2_rawShowcases($pdo, $uid) as $s) if (pf2_esGal($s['type'])) $clean[] = $s;
     $pdo->beginTransaction();
     try {
         $pdo->prepare("DELETE FROM profile_showcases WHERE user_id = ?")->execute([$uid]);
@@ -716,7 +704,6 @@ function pf2_showcases(PDO $pdo, int $uid, int $viewerUid = 0): array {
         if ($s['type'] === 'media' && $s['config']['cat'] === 'games') $favTitles = array_slice($s['config']['titles'], 0, $perks['media']['games']);
     }
     $viewerUid = $viewerUid ?: $uid;
-    if (!pf2_galDev($pdo)) $raw = array_values(array_filter($raw, fn($s) => !pf2_esGal($s['type'])));
     foreach ($raw as $s) {
         $cfg = $s['config'];
         $data = [];
@@ -1107,6 +1094,5 @@ function pf2_profile(PDO $pdo, int $uid, int $viewerUid): array {
         'friends'   => pf2_friends($pdo, $uid),
         'steam'     => steam_state($pdo, $uid),
         'racha'     => racha_estado($pdo, $uid, $uid === $viewerUid),
-        'dev'       => pf2_galDev($pdo),   /* perfil-v2.js: tipos gal_* en "Añadir expositor" */
     ];
 }

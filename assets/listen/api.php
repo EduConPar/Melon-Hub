@@ -122,6 +122,11 @@ melon_esquema($pdo, 'escuchar-juntos', __FILE__, function (PDO $pdo) {
             INDEX idx_host (host_user_id, status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+
+    /* Qué copia de Melon Hub del anfitrión lleva la sesión (ver
+       update-state) y cuándo escribió por última vez. */
+    $pdo->exec("ALTER TABLE listening_sessions ADD COLUMN IF NOT EXISTS host_client VARCHAR(32) NULL");
+    $pdo->exec("ALTER TABLE listening_sessions ADD COLUMN IF NOT EXISTS host_client_at TIMESTAMP NULL");
 });
 
 /* ── Helpers ────────────────────────────────────────────────────── */
@@ -160,6 +165,11 @@ function getHostLabel(PDO $pdo, int $hostId): string {
     $st = $pdo->prepare("SELECT label FROM usuarios WHERE id = ?");
     $st->execute([$hostId]);
     return (string)($st->fetchColumn() ?: '?');
+}
+/* Identificador de la copia de Melon Hub que llama (uno por carga de
+   página: LT_CLIENT en apps/reproductor.php y mobile.php). */
+function ltClientId(array $j): string {
+    return substr(preg_replace('/[^A-Za-z0-9]/', '', (string)($j['clientId'] ?? '')), 0, 32);
 }
 function bodyJson(): array {
     $raw = file_get_contents('php://input');
@@ -205,8 +215,13 @@ if ($action === 'create') {
        en "Invitar" cerraban la sesión justo recién creada y los
        invites quedaban huérfanos (sesión cerrada → la query de
        invites los filtraba). */
+    /* Quien crea la sesión o invita (acción hecha a mano) se queda como
+       la copia que la lleva: ver update-state. */
+    $cid = ltClientId(bodyJson());
     $existing = getActiveSessionAsHost($pdo, $userId);
     if ($existing) {
+        $pdo->prepare("UPDATE listening_sessions SET host_client = ?, host_client_at = NOW() WHERE id = ?")
+            ->execute([$cid, (int)$existing['id']]);
         /* Aseguramos que el host también esté como participante (para
            que el wrapped cuente sus minutos junto a los invitados). Si
            había salido, reabrir su fila. */
@@ -225,8 +240,8 @@ if ($action === 'create') {
     $pdo->prepare("UPDATE listening_participants SET left_at = NOW() WHERE user_id = ? AND left_at IS NULL")
         ->execute([$userId]);
     /* Creamos nueva sesión host. */
-    $pdo->prepare("INSERT INTO listening_sessions (host_user_id) VALUES (?)")
-        ->execute([$userId]);
+    $pdo->prepare("INSERT INTO listening_sessions (host_user_id, host_client, host_client_at) VALUES (?, ?, NOW())")
+        ->execute([$userId, $cid]);
     $sid = (int)$pdo->lastInsertId();
     /* El host también se registra como participante para que sus
        minutos cuenten en el wrapped junto a cada invitado. */
@@ -243,10 +258,29 @@ if ($action === 'update-state') {
         echo json_encode(['ok' => false, 'error' => 'No active host session']);
         exit;
     }
+    /* Una sola copia de Melon Hub lleva la sesión. Si el anfitrión lo tiene
+       abierto en más sitios (móvil, otra pestaña, app y navegador), todas
+       se ponen de anfitrionas al cargar (`current`) y cada una mandaba SU
+       canción cada 5 s: los invitados saltaban de una a otra. Ahora manda
+       la que creó la sesión o invitó; otra copia solo la releva si esa
+       lleva 15 s callada (cerrada o recargada) o si en la otra suena
+       música y en la que manda no. A las demás se les contesta `otro` y no
+       se guarda nada. */
+    $cid = ltClientId($j);
+    $stD = $pdo->prepare("SELECT host_client_at IS NOT NULL AND host_client_at > DATE_SUB(NOW(), INTERVAL 15 SECOND)
+                            FROM listening_sessions WHERE id = ?");
+    $stD->execute([(int)$host['id']]);
+    $duenoVivo = (bool)$stD->fetchColumn();
+    if ($duenoVivo && $cid !== (string)($host['host_client'] ?? '')
+        && !(!empty($j['isPlaying']) && !(int)$host['is_playing'])) {
+        echo json_encode(['ok' => true, 'otro' => true]);
+        exit;
+    }
     $pdo->prepare("
         UPDATE listening_sessions
            SET video_id = ?, track_title = ?, track_artist = ?, cover_url = ?,
-               current_time_s = ?, duration_s = ?, is_playing = ?
+               current_time_s = ?, duration_s = ?, is_playing = ?,
+               host_client = ?, host_client_at = NOW()
          WHERE id = ?
     ")->execute([
         (string)($j['videoId']     ?? ''),
@@ -256,6 +290,7 @@ if ($action === 'update-state') {
         (int)   ($j['currentTimeS'] ?? 0),
         (int)   ($j['durationS']    ?? 0),
         !empty($j['isPlaying']) ? 1 : 0,
+        $cid,
         (int)$host['id'],
     ]);
     /* Lo que suena, en el archivo estático de la sesión (rt_urlSesion):

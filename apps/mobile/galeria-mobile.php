@@ -26,15 +26,6 @@ session_start();
 require_once dirname(__DIR__, 2) . '/assets/config.php';
 require_once dirname(__DIR__, 2) . '/assets/themes/theme-helpers.php';
 
-/* SOLO DEV: la Galería con comunidad (Explorar, premios) solo con
-   melon_funcionesDev (build de dev o modo dev). Fuera, la de siempre
-   (galeria-mobile-clasica.php). Al lanzarla en main, quitar esto. */
-require_once dirname(__DIR__, 2) . '/assets/php/modo-dev.php';
-if (!empty($_SESSION['user']) && !melon_funcionesDev(null, (string)$_SESSION['user'])) {
-    require __DIR__ . '/galeria-mobile-clasica.php';
-    exit;
-}
-
 $userKey = $_SESSION['user'] ?? null;
 if (!$userKey || !isset($loginUsers[$userKey])) {
     header('Location: ../../index.php');

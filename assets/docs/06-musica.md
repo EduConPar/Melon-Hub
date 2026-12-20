@@ -131,6 +131,8 @@ El host es la fuente de verdad. Cada N segundos:
 
 Render con html2canvas → PNG descargable + share vía Web Share API. Ver [README.md](../../README.md) para detalle.
 
+Solo se abre del 2 al 20 de diciembre (`assets/music/wrapped-fechas.php`); que un usuario ya lo ha visto se guarda en `wrapped_vistos`. Los géneros salen de Last.fm y los va recopilando `assets/push/cron.php` cada hora durante todo el año.
+
 ## APIs externas — config
 
 ### Spotify

@@ -278,10 +278,8 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
             <!-- Cabecera como la de un álbum: portada (imagen de la playlist
                  o mosaico de las 4 primeras), nombre, dueña, nº de canciones,
                  duración, colaboradores con su foto y "Reproducir". El nombre
-                 y la imagen se cambian con el lápiz del pie.
-                 SOLO BETA de momento (revamp de playlists): sin beta sale la
-                 de antes (Nombre/Imagen arriba y ". . ." con Colaboradores). -->
-            <div id="pl-head" class="solo-beta">
+                 y la imagen se cambian con el lápiz del pie. -->
+            <div id="pl-head">
                 <div id="pl-head-cover"></div>
                 <div id="pl-head-info">
                     <div id="pl-head-kind">PLAYLIST</div>
@@ -293,14 +291,6 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
                     </div>
                 </div>
             </div>
-            <div id="pl-name-row" class="sin-beta">
-                <label for="pl-name-input">Nombre</label>
-                <input type="text" id="pl-name-input" placeholder="Nombre de la playlist">
-            </div>
-            <div id="pl-image-row" class="sin-beta">
-                <label for="pl-image-input">Imagen</label>
-                <input type="url" id="pl-image-input" placeholder="URL de imagen (opcional)">
-            </div>
             <div id="pl-editor-search-row">
                 <input type="text" id="pl-editor-search-input" autocomplete="off"
                        placeholder="Filtrar canciones de esta playlist…">
@@ -308,14 +298,8 @@ $youtubePlaylist = array_merge($youtubePlaylist, $stmt->fetchAll(PDO::FETCH_ASSO
             <div id="pl-list"></div>
             <div id="pl-footer">
                 <button class="button" id="pl-add">+ Añadir</button>
-                <div id="pl-more-wrap" class="sin-beta">
-                    <button class="button" id="pl-more">. . .</button>
-                    <div id="pl-more-menu" class="window">
-                        <div class="pl-menu-item" id="pl-more-collab">Colaboradores</div>
-                    </div>
-                </div>
-                <button class="button pl-icon-btn solo-beta" id="pl-edit-info" title="Editar nombre e imagen"><svg class="pl-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 1.3a1 1 0 0 1 1.4 0l2 2a1 1 0 0 1 0 1.4L6 13.4 2 14l.6-4z M10.5 3.5l2 2"/></svg></button>
-                <button class="button pl-icon-btn solo-beta" id="pl-collab-btn" title="Colaboradores"><svg class="pl-ico pl-ico-fill" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="4.5" r="2.5"/><path d="M1 13.5c0-2.8 2-4.5 4.5-4.5S10 10.7 10 13.5z"/><circle cx="11" cy="5" r="2"/><path d="M10.6 9.1c2.4-.2 4.4 1.4 4.4 4.4h-4c0-1.7-.2-3.1-1.2-4.2z"/></svg></button>
+                <button class="button pl-icon-btn" id="pl-edit-info" title="Editar nombre e imagen"><svg class="pl-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 1.3a1 1 0 0 1 1.4 0l2 2a1 1 0 0 1 0 1.4L6 13.4 2 14l.6-4z M10.5 3.5l2 2"/></svg></button>
+                <button class="button pl-icon-btn" id="pl-collab-btn" title="Colaboradores"><svg class="pl-ico pl-ico-fill" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="4.5" r="2.5"/><path d="M1 13.5c0-2.8 2-4.5 4.5-4.5S10 10.7 10 13.5z"/><circle cx="11" cy="5" r="2"/><path d="M10.6 9.1c2.4-.2 4.4 1.4 4.4 4.4h-4c0-1.7-.2-3.1-1.2-4.2z"/></svg></button>
                 <span style="flex:1"></span>
                 <button class="button" id="pl-back">← Atrás</button>
                 <button class="button" id="pl-save">Guardar</button>
@@ -2109,6 +2093,11 @@ function sendWrappedLog(track, listenedS, playlistId) {
    Endpoints: assets/listen/api.php?action=<...>
 ═════════════════════════════════════════════════════════════════════ */
 const LT_URL = 'assets/listen/api.php';
+/* Esta copia de Melon Hub (una por carga de página). La API solo deja
+   mandar el estado de la sesión a una: si el anfitrión lo tiene abierto en
+   más sitios, las demás no pisan lo que suena (update-state en
+   assets/listen/api.php). */
+const LT_CLIENT = Math.random().toString(36).slice(2) + Date.now().toString(36);
 /* Umbral de re-sincronización del guest (segundos). Por debajo de esto NO
    se hace seek: evita micro-saltos atrás/alante por desfases pequeños. */
 const LT_SEEK_THRESHOLD_S = 2;
@@ -2187,6 +2176,7 @@ async function ltHostBroadcast() {
     let isPlaying = false;
     try { isPlaying = ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1; } catch (_) {}
     const r = await ltFetch('update-state', { body: {
+        clientId:     LT_CLIENT,
         videoId:      track.videoId,
         title:        track.title  || '',
         artist:       track.artist || '',
@@ -2342,7 +2332,7 @@ async function ltGuestPoll() {
 
 /* ── INICIAR como HOST ───────────────────────────────────────────── */
 async function ltStartAsHost() {
-    const r = await ltFetch('create', { body: {} });
+    const r = await ltFetch('create', { body: { clientId: LT_CLIENT } });
     if (!r || !r.ok) {
         if (window.notifSystem) window.notifSystem.show({ type: 'error', title: 'Error', message: 'No se pudo crear sesión.' });
         return;
@@ -4965,13 +4955,6 @@ var addTrackCallback = null;
     var plHeadName   = document.getElementById('pl-head-name');
     var plHeadOwner  = document.getElementById('pl-head-owner');
     var plHeadCollab = document.getElementById('pl-head-collab');
-    /* Vista de antes (sin beta): nombre e imagen en inputs arriba. */
-    var plNameInput  = document.getElementById('pl-name-input');
-    var plImageInput = document.getElementById('pl-image-input');
-    /* SOLO BETA de momento: la vista nueva de la playlist (cabecera de
-       álbum, columnas, nº/▶, fotos de "añadida por", duración). Se mira
-       al pintar porque MELON_BETA cambia en vivo al suscribirse. */
-    function plVistaNueva() { return !!window.MELON_BETA; }
     var editList     = [];
     var allPlaylists = [];
     var editingPlIdx = -1;
@@ -5021,10 +5004,6 @@ var addTrackCallback = null;
     function showEditorView(idx) {
         var pl = allPlaylists[idx];
         editingPlIdx = idx;
-        plNameInput.value     = pl.name;
-        plNameInput.disabled  = !!pl.sharedFrom;
-        plImageInput.value    = pl.image || '';
-        plImageInput.disabled = !!pl.sharedFrom;
         editList = pl.tracks.map(function(t) {
             return { title: t.title, artist: t.artist || '', videoId: t.videoId, duration: t.duration || 0, addedBy: t.addedBy || '' };
         });
@@ -5036,7 +5015,6 @@ var addTrackCallback = null;
            no se puede cambiar el nombre ni gestionar colaboradores). */
         document.getElementById('pl-edit-info').style.display  = pl.sharedFrom ? 'none' : '';
         document.getElementById('pl-collab-btn').style.display = pl.sharedFrom ? 'none' : '';
-        if (!plVistaNueva()) plTitleText.textContent = '▶ Ver playlist';
         renderList();
     }
 
@@ -5329,7 +5307,7 @@ var addTrackCallback = null;
     /* Se piden por adelantado (4 s después de cargar, para no competir con
        el arranque del escritorio): al abrir Playlists ya están. En el
        servidor van en caché (el usuario por día, tendencias 1 h). */
-    if (window.MELON_BETA) setTimeout(function(){ ptInicio(); ptTendencias(); }, 4000);
+    setTimeout(function(){ ptInicio(); ptTendencias(); }, 4000);
     function ptBuscarMix(id) {
         /* Mix de un enlace (en recientes): su copia guardada. */
         var lk = /^link:([a-f0-9]{10})$/.exec(String(id));
@@ -5610,104 +5588,11 @@ var addTrackCallback = null;
             .then(function(d){ var items = (d && d.ok && d.items) ? d.items : []; _pt.rec = items; _pt.recT = Date.now(); return items; })
             .catch(function(){ return null; });
     }
-    /* ── Portada clásica (sin beta) ──
-       La de antes del revamp (6160ad5): "Tus playlists" + "Escuchas
-       recientes". La nueva (mixes "Para ti", tendencias…) es beta: solo
-       la ven los suscritos (window.MELON_BETA; para-ti.php también lo
-       comprueba). Sacarla al público = borrar esto y el if de renderHome. */
-    /* Sección "Escuchas recientes" (canciones, álbumes, playlists). */
-    function renderRecentClasica() {
-        var title = document.createElement('div');
-        title.className = 'pl-section-title';
-        title.textContent = 'Escuchas recientes';
-        plHomeList.appendChild(title);
-        var box = document.createElement('div');
-        box.className = 'pl-recent-box';
-        box.innerHTML = '<div class="pl-home-msg">Cargando…</div>';
-        plHomeList.appendChild(box);
-        fetch('assets/music/api.php?action=get-recent')
-        .then(function(r){ return r.json(); })
-        .then(function(d){
-            /* Los mixes (de cuando era beta) solo los sabe abrir la portada nueva. */
-            var items = ((d && d.ok && d.items) ? d.items : []).filter(function(it){ return it.type !== 'mix'; });
-            if (!items.length) { box.innerHTML = '<div class="pl-home-msg">Aún no has escuchado nada.</div>'; return; }
-            box.innerHTML = '';
-            var grid = document.createElement('div'); grid.className = 'pl-card-grid';
-            items.forEach(function(it){
-                var card = document.createElement('div'); card.className = 'pl-card';
-                var cover = document.createElement('div'); cover.className = 'pl-card-cover';
-                var src = it.image || (it.type === 'song' && it.key ? ('https://i.ytimg.com/vi/' + it.key + '/mqdefault.jpg') : '');
-                if (src) { var im = document.createElement('img'); im.src = src; im.alt = '';
-                    im.onerror = function(){ cover.classList.add('pl-card-cover--empty'); im.remove(); }; cover.appendChild(im);
-                    /* Canción → usa la carátula del álbum si se resuelve. */
-                    if (it.type === 'song' && it.key && typeof _resolveSongThumb === 'function') {
-                        _resolveSongThumb({ videoId: it.key, title: it.name, artist: it.artist }, im);
-                    }
-                }
-                else cover.classList.add('pl-card-cover--empty');
-                var nm = document.createElement('div'); nm.className = 'pl-card-name'; nm.textContent = it.name || ''; nm.title = it.name || '';
-                var sub = document.createElement('div'); sub.className = 'pl-card-sub';
-                sub.textContent = it.type === 'song' ? 'Canción' : (it.type === 'album' ? 'Álbum' : (it.type === 'playlist' ? 'Playlist' : 'Artista'));
-                card.appendChild(cover); card.appendChild(nm); card.appendChild(sub);
-                card.addEventListener('click', function(){
-                    if (it.type === 'song') {
-                        melonPlaySong({ videoId: it.key, title: it.name, artist: it.artist });
-                    } else if (it.type === 'album') {
-                        if (typeof openAlbumViewer === 'function') openAlbumViewer(it.key, it.name);
-                        melonRecordRecent('album', it.key, it.name, it.image, it.artist);
-                    } else if (it.type === 'playlist') {
-                        var found = null;
-                        allPlaylists.forEach(function(p){ if (String(p.id) === String(it.key)) found = p; });
-                        if (found) playPlaylist(found);
-                    }
-                });
-                /* Click derecho → añadir a playlist / al perfil (canciones y
-                   álbumes; las playlists no tienen menú). */
-                card.addEventListener('contextmenu', function(e){
-                    if (it.type === 'song') {
-                        e.preventDefault();
-                        if (typeof window.openTrackCtxMenu === 'function') {
-                            window.openTrackCtxMenu(e, { videoId: it.key, title: it.name, artist: it.artist || '', duration: 0 });
-                        }
-                    } else if (it.type === 'album') {
-                        e.preventDefault();
-                        if (typeof showSearchAlbumCtxMenu === 'function') {
-                            showSearchAlbumCtxMenu(e.clientX, e.clientY, { albumKey: it.key, name: it.name, artist: it.artist || '', image: it.image || '' });
-                        }
-                    }
-                });
-                grid.appendChild(card);
-            });
-            box.appendChild(grid);
-        })
-        .catch(function(){ box.innerHTML = '<div class="pl-home-msg">No se pudieron cargar.</div>'; });
-    }
-
-    function renderHomeClasica() {
-        plHomeList.innerHTML = '';
-        var title = document.createElement('div');
-        title.className = 'pl-section-title';
-        title.textContent = 'Tus playlists';
-        plHomeList.appendChild(title);
-        if (allPlaylists.length === 0) {
-            var msg = document.createElement('div');
-            msg.className = 'pl-home-msg';
-            msg.textContent = 'Sin playlists. Crea una nueva.';
-            plHomeList.appendChild(msg);
-        } else {
-            var grid = document.createElement('div'); grid.className = 'pl-card-grid';
-            allPlaylists.forEach(function(pl, idx){ grid.appendChild(buildPlaylistCard(pl, idx)); });
-            plHomeList.appendChild(grid);
-        }
-        renderRecentClasica();
-    }
-
     var _ptRender = 0;
     /* Toda la portada sale de golpe cuando han llegado recientes, mixes y
        tendencias (antes las secciones aparecían a destiempo y movían lo
        de debajo). Mientras, un solo "Cargando…". */
     function renderHome(scrollTo) {
-        if (!window.MELON_BETA) { ++_ptRender; renderHomeClasica(); return; }
         var token = ++_ptRender;
         var listo = _pt.inicio && _pt.tend && _pt.rec;
         if (!listo) {
@@ -5747,10 +5632,6 @@ var addTrackCallback = null;
 
         /* 2–4) Mixes. */
         var sDaily = ptSeccion(plHomeList, 'Hecho para ti', true);
-        /* Etiqueta BETA (notas/beta.md) en la primera sección de mixes. */
-        var betaTag = ptEl('span', 'beta-tag', 'BETA');
-        betaTag.style.marginLeft = '6px';
-        sDaily.wrap.querySelector('.pl-section-title').appendChild(betaTag);
         if (d.error) sDaily.msg('No se pudieron preparar tus mixes. Vuelve a abrir Playlists en un rato.');
         else if (d.sinEscuchas || (!d.daily.length && !d.mixes.length && !d.descubre.length)) sDaily.msg('Escucha música y aquí saldrán tus mixes.');
         else if (d.daily.length) sDaily.fila(d.daily.map(ptMixCard), function(){
@@ -5845,8 +5726,6 @@ var addTrackCallback = null;
     function renderPlHead() {
         var pl = allPlaylists[editingPlIdx];
         if (!pl) return;
-        plNameInput.value = pl.name;
-        if (!plVistaNueva()) return;
         plTitleText.textContent = '▶ ' + pl.name;
         plHeadName.textContent = pl.name;
         plHeadName.title = pl.name;
@@ -5906,14 +5785,12 @@ var addTrackCallback = null;
     function renderList() {
         renderPlHead();
         plList.innerHTML = '';
-        var nueva = plVistaNueva();
-        plList.classList.toggle('pl-list--clasica', !nueva);
         /* Cabecera de columnas (fija al hacer scroll). */
         var cols = document.createElement('div');
         cols.className = 'pl-cols';
         cols.innerHTML = '<span class="pl-num">#</span><span class="pl-cols-thumb"></span><span class="pl-cols-t">Título</span>' +
                          '<span class="pl-item-by">Añadida por</span><span class="pl-item-dur">Duración</span><span class="pl-item-btns"></span>';
-        if (nueva && editList.length) plList.appendChild(cols);
+        if (editList.length) plList.appendChild(cols);
         var isCurrentPl = allPlaylists[editingPlIdx] && allPlaylists[editingPlIdx].id === currentPlaylistId;
         /* Filtro del buscador de la playlist: solo se ocultan filas que no
            coinciden; el índice `i` sigue siendo el real dentro de editList,
@@ -5951,8 +5828,8 @@ var addTrackCallback = null;
             var thumbImg = document.createElement('img');
             thumbImg.src = track.videoId ? 'https://img.youtube.com/vi/' + track.videoId + '/mqdefault.jpg' : '';
             thumbImg.alt = '';
-            thumbImg.width = nueva ? 36 : 44;
-            thumbImg.height = nueva ? 36 : 44;
+            thumbImg.width = 36;
+            thumbImg.height = 36;
             thumbWrap.appendChild(thumbImg);
 
             var infoDiv = document.createElement('div');
@@ -6004,12 +5881,6 @@ var addTrackCallback = null;
                         }).catch(function(){});
                 });
             })(track, albumSpan);
-            if (!nueva && track.addedBy) {
-                var addedBySpan = document.createElement('span');
-                addedBySpan.className = 'pl-item-addedby';
-                addedBySpan.textContent = track.addedBy;
-                t2.appendChild(addedBySpan);
-            }
             infoDiv.appendChild(t1);
             infoDiv.appendChild(t2);
 
@@ -6045,11 +5916,7 @@ var addTrackCallback = null;
                     /* Resalta la nueva sin repintar la lista. */
                     window.updatePlaylistPlayingHighlight(pl.id, trackIndex);
                 }
-                if (nueva) { numCell.addEventListener('click', tocarDesdeAqui); return; }
-                /* Vista de antes: botón ▶ delante de ✎ ✕. */
-                var playTrackBtn = makeBtn('▶', 'pl-action-btn', tocarDesdeAqui);
-                playTrackBtn.title = 'Reproducir (encola el resto de la playlist)';
-                btnsDiv.appendChild(playTrackBtn);
+                numCell.addEventListener('click', tocarDesdeAqui);
             })(i);
             var editBtn = makeBtn('✎', 'pl-action-btn', function() { startEdit(row, infoDiv, btnsDiv, i); });
             editBtn.title = 'Corregir título y artista';
@@ -6084,20 +5951,11 @@ var addTrackCallback = null;
 
             row.addEventListener('contextmenu', function(e) { showTrackCtxMenu(e, track); });
 
-            if (nueva) {
-                row.appendChild(numCell);
-            } else {
-                var handle = document.createElement('div');
-                handle.className = 'pl-drag-handle';
-                handle.textContent = '⠿';
-                row.appendChild(handle);
-            }
+            row.appendChild(numCell);
             row.appendChild(thumbWrap);
             row.appendChild(infoDiv);
-            if (nueva) {
-                row.appendChild(byCell);
-                row.appendChild(durCell);
-            }
+            row.appendChild(byCell);
+            row.appendChild(durCell);
             row.appendChild(btnsDiv);
             plList.appendChild(row);
         });
@@ -6674,15 +6532,7 @@ var addTrackCallback = null;
     function saveCurrentPlaylist(onSuccess) {
         if (editingPlIdx < 0) return;
         var pl = allPlaylists[editingPlIdx];
-        /* Vista nueva: nombre e imagen se cambian aparte (lápiz →
-           "Editar playlist"). Vista de antes: salen de los inputs (solo en
-           propias; en compartidas están deshabilitados y el backend la
-           ignora). */
-        if (!plVistaNueva()) {
-            var newName = plNameInput.value.trim();
-            if (newName) pl.name = newName;
-            if (!pl.sharedFrom) pl.image = plImageInput.value.trim();
-        }
+        /* El nombre y la imagen se cambian aparte (lápiz → "Editar playlist"). */
         pl.tracks = editList.slice();
         var savePayload = { id: pl.id, name: pl.name, tracks: pl.tracks };
         if (!pl.sharedFrom) savePayload.image = pl.image || '';
@@ -6853,21 +6703,11 @@ var addTrackCallback = null;
     (function() {
         var impBtn     = document.getElementById('pl-import');
         var impMenu    = document.getElementById('pl-import-menu');
-        /* ". . ." con Colaboradores: la vista de antes (sin beta). */
-        var moreBtn    = document.getElementById('pl-more');
-        var moreMenu   = document.getElementById('pl-more-menu');
-
-        moreBtn.addEventListener('click', function(e) {
-            e.stopPropagation();
-            moreMenu.style.display = moreMenu.style.display === 'block' ? 'none' : 'block';
-        });
-
         impBtn.addEventListener('click', function(e) {
             e.stopPropagation();
             impMenu.style.display = impMenu.style.display === 'block' ? 'none' : 'block';
         });
         document.addEventListener('click', function() {
-            moreMenu.style.display = 'none';
             impMenu.style.display = 'none';
         });
 
@@ -7356,7 +7196,6 @@ var addTrackCallback = null;
         var collabStatus   = document.getElementById('collab-status');
 
         function openCollabDialog() {
-            moreMenu.style.display = 'none';
             if (editingPlIdx < 0) return;
             var pl = allPlaylists[editingPlIdx];
             if (pl.sharedFrom) { alert('Solo el propietario puede gestionar colaboradores.'); return; }
@@ -7445,7 +7284,6 @@ var addTrackCallback = null;
         }
 
         document.getElementById('pl-collab-btn').addEventListener('click', openCollabDialog);
-        document.getElementById('pl-more-collab').addEventListener('click', openCollabDialog);
 
         document.getElementById('collab-close').addEventListener('click', function() { collabDlg.style.display = 'none'; });
         document.getElementById('collab-cancel').addEventListener('click', function() { collabDlg.style.display = 'none'; });

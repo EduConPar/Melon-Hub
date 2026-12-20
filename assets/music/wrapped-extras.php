@@ -159,7 +159,7 @@ function wr_comunidad(PDO $pdo, int $year, bool $all): array {
     }
 
     /* Tribu de cada uno con SOLO lo que ya está en la caché de Last.fm
-       (lastfm_tags_<md5> de getLastFmTrackGenres, en app_cache): sin
+       (lastfmClaveCancion, en app_cache; la va llenando el cron): sin
        pedir nada a Last.fm. Quien no tenga sus canciones ahí (no abrió
        su Wrapped ni nadie con su música) se queda sin tribu. Mismas 50
        canciones top que usa actionStats. */
@@ -170,7 +170,7 @@ function wr_comunidad(PDO $pdo, int $year, bool $all): array {
             if (($users[$u]['plays'] ?? 0) < 10) continue;
             usort($lista, fn($a, $b) => $b[2] <=> $a[2]);
             $tops[$u] = array_slice($lista, 0, 50);
-            foreach ($tops[$u] as $c) $claves['lastfm_tags_' . md5(mb_strtolower($c[0] . '|' . $c[1]))] = true;
+            foreach ($tops[$u] as $c) $claves[lastfmClaveCancion($c[0], $c[1])] = true;
         }
         $tags = [];
         $cp = function_exists('cachePdo') ? cachePdo() : $pdo;
@@ -181,7 +181,7 @@ function wr_comunidad(PDO $pdo, int $year, bool $all): array {
         }
         foreach ($tops as $u => $lista) {
             $gen = [];
-            foreach ($lista as $c) foreach ($tags['lastfm_tags_' . md5(mb_strtolower($c[0] . '|' . $c[1]))] ?? [] as $g) $gen[$g] = ($gen[$g] ?? 0) + $c[2];
+            foreach ($lista as $c) foreach ($tags[lastfmClaveCancion($c[0], $c[1])] ?? [] as $g) $gen[$g] = ($gen[$g] ?? 0) + $c[2];
             $gan = wr_tribuGanadora(wr_pesosTribu($gen));
             if ($gan) $tribus[$u] = $gan['tribu'];
         }
