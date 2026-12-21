@@ -265,7 +265,7 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 - Los premios que has recibido se muestran en tu perfil
 
 ### Aniversario
-- Cada 22 de diciembre, por el aniversario de Melon, todo el que entre en la Melon Hub recibe 1000 puntos de autismo. ¡Este año es el 6º aniversario!
+- Cada 22 de diciembre, por el aniversario de Melon, todo el que entre en la Melon Hub recibe 1000 puntos de autismo. FELIZ 6º ANIVERSARIO!
 
 ### Juegos
 - Ahora el Buscaminas tiene un unico tablero del dia para todos con dificultad aleatoria y un solo intento. La clasificacion va por porcentaje despejado y, en caso de empate, por tiempo
@@ -275,7 +275,7 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 
 ### Tienda
 - Ahora puedes ver una vista previa de las interfaces y fuentes de la tienda antes de comprarlas
-- Cada 24 de diciembre llegaran a la tienda objetos de Navidad por tiempo limitado, todos los años
+- Cada 24 de diciembre llegaran a la tienda objetos de Navidad por tiempo limitado hasta el 6 de enero (incluido), todos los años
 
 ### General
 - Ahora cada vez que haya una actualizacion el haro te avisara, y desde el aviso podras abrir el changelog directamente en la ultima version, tanto en escritorio como en movil
@@ -284,7 +284,7 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 
 - Arreglado el bug que hacia que al escuchar juntos la musica saltara a otra cancion si el anfitrion tenia la Melon Hub abierta en varios sitios
 - Arreglado el bug que hacia que la aplicacion de escritorio se quedara en negro y no respondiera
-- Arreglado el bug que hacia que la ventana para conectar Google Drive se quedara en blanco en la aplicacion de escritorio
+- Arreglado el bug que hacia que la ventana para conectar Google Drive se quedara en blanco en la aplicacion de escritorio (espero que con esto ya este)
 - Arreglado el bug que hacia que en movil no se marcara la cancion que estaba sonando dentro de un album
 - Arreglado el bug que hacia que al añadir un album al perfil desde el movil se pudiera duplicar
 - Mejorada la velocidad de carga de los albumes, los mixes y la seccion de musica en movil
