@@ -271,10 +271,14 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 - Ahora el Buscaminas tiene un unico tablero del dia para todos con dificultad aleatoria y un solo intento. La clasificacion va por porcentaje despejado y, en caso de empate, por tiempo
 - Ahora en el modo infinito del Buscaminas los puntos se duplican con cada ronda y se cobran al superarla, por lo que ya no los pierdes si fallas
 - Al superar una ronda del modo infinito del Buscaminas ahora puedes elegir entre salir o continuar, y si no eliges nada la siguiente ronda empieza sola a los 10 segundos
+- Ahora puedes hacer zoom en el tablero del Buscaminas con los botones - y +, con Ctrl + rueda del raton en escritorio o pellizcando con dos dedos en movil. El zoom se recuerda para las siguientes partidas
 
 ### Tienda
 - Ahora puedes ver una vista previa de las interfaces y fuentes de la tienda antes de comprarlas
 - Cada 24 de diciembre llegaran a la tienda objetos de Navidad por tiempo limitado, todos los años
+
+### General
+- Ahora cada vez que haya una actualizacion el haro te avisara, y desde el aviso podras abrir el changelog directamente en la ultima version, tanto en escritorio como en movil
 
 ## Bugs y mejoras
 
