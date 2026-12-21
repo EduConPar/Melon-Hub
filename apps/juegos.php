@@ -545,7 +545,14 @@ if ($activeTheme !== '' && isset(((array)$_ut['themes'])[$activeTheme])) {
         <div class="bmj-main" id="bmj-main">
             <div class="bm-bar">
                 <div class="bm-cont" id="bmj-minas" title="Minas sin marcar">0</div>
-                <div class="bm-info" id="bmj-info"></div>
+                <!-- En medio, lo ganado (infinito) y el zoom del tablero
+                     (también Ctrl + rueda sobre el tablero). -->
+                <div class="bm-centro">
+                    <div class="bm-info" id="bmj-info"></div>
+                    <div class="bm-zoom" role="group" aria-label="Zoom del tablero">
+                        <button type="button" data-z="-1" title="Alejar (Ctrl + rueda)" aria-label="Alejar"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 4h8v2H1z"/></svg></button><span class="bm-zoom-v">100%</span><button type="button" data-z="1" title="Acercar (Ctrl + rueda)" aria-label="Acercar"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M4 1h2v3h3v2H6v3H4V6H1V4h3z"/></svg></button>
+                    </div>
+                </div>
                 <div class="bm-cont" id="bmj-tiempo" title="Tiempo">0:00</div>
             </div>
             <div class="bm-wrap"><div class="bm-board" id="bmj-board"></div></div>

@@ -237,7 +237,10 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .bmj-main { justify-content: flex-start; flex: none; }
         #jg-bm-juego .bm-side { width: auto; max-width: none; }
         .bm-wrap { max-width: 100%; overflow: auto; }
-        .bm-board { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        /* pan-x pan-y: sin el zoom del navegador al pellizcar; el pellizco
+           lo lleva buscaminas.js (zoom del tablero). */
+        .bm-wrap, .bm-board { touch-action: pan-x pan-y; }
+        .bm-board { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         #jg-bm-juego .bm-info { margin: 0 0 6px; min-height: 0; }
         #jg-bm-juego .bm-info:empty { display: none; }
         .bm-modo { display: flex; justify-self: center; }
@@ -245,6 +248,11 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .bm-modo button.on { box-shadow: inset 1px 1px var(--bezel-dark-1, #0a0a0a), inset -1px -1px var(--bezel-light-1, #fff),
             inset 2px 2px var(--bezel-dark-2, grey), inset -2px -2px var(--bezel-light-2, #dfdfdf); background: var(--input-bg, #fff); }
         body.jg-kawaii .bm-modo button.on { background: var(--accent, #FF66B2) !important; }
+        .bm-zoom button { width: 30px; height: 30px; }
+        /* Con zoom el tablero pasa de la pantalla: la barra (minas, ⛏/🚩,
+           zoom, tiempo) se queda arriba mientras se desliza. */
+        #bmj-main > .bm-bar { position: sticky; top: -6px; z-index: 2; margin: 0; padding: 6px 0;
+            background: var(--win-bg, silver); }
         /* Ajedrez, partida: todo en la pantalla sin deslizar. El tablero
            (ajustaTablero mira el sitio de #azp-main) encoge si no cabe; lo
            que sobra de alto es para la caja de Jugadas / Chat. */
@@ -446,8 +454,14 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
                 <div class="bm-cont" id="bmj-minas" title="Minas sin marcar">0</div>
                 <!-- Móvil: sin clic derecho. ⛏ destapar / 🚩 bandera (además,
                      mantener pulsada una casilla pone bandera). -->
-                <div class="bm-modo" role="group" aria-label="Modo">
-                    <button type="button" data-m="0" class="on" aria-pressed="true" title="Destapar">⛏</button><button type="button" data-m="1" aria-pressed="false" title="Bandera">🚩</button>
+                <!-- Y el zoom del tablero (también pellizcando con dos dedos). -->
+                <div class="bm-centro">
+                    <div class="bm-modo" role="group" aria-label="Modo">
+                        <button type="button" data-m="0" class="on" aria-pressed="true" title="Destapar">⛏</button><button type="button" data-m="1" aria-pressed="false" title="Bandera">🚩</button>
+                    </div>
+                    <div class="bm-zoom" role="group" aria-label="Zoom del tablero">
+                        <button type="button" data-z="-1" title="Alejar" aria-label="Alejar"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 4h8v2H1z"/></svg></button><span class="bm-zoom-v">100%</span><button type="button" data-z="1" title="Acercar" aria-label="Acercar"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M4 1h2v3h3v2H6v3H4V6H1V4h3z"/></svg></button>
+                    </div>
                 </div>
                 <div class="bm-cont" id="bmj-tiempo" title="Tiempo">0:00</div>
             </div>

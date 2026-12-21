@@ -26,6 +26,9 @@
    (16 de ancho y 30 de alto: mismo tablero, cada casilla guarda su índice
    de verdad en data-i) y las casillas son más grandes (se desliza si no
    cabe); el ranking va debajo del tablero (CSS del móvil).
+   Zoom del tablero (21/12): botones − / + de la barra, Ctrl + rueda en el
+   PC y pellizcar en el móvil. Multiplica el tamaño automático de las
+   casillas y se recuerda en cada dispositivo (localStorage).
    ────────────────────────────────────────────────────────────────────── */
 (function () {
     'use strict';
@@ -262,11 +265,12 @@
         var b = $('bmj-board');
         b.innerHTML = '';
         var cols = girado(juego.w, juego.h) ? juego.h : juego.w;
-        var cs = tamCasilla(cols, girado(juego.w, juego.h) ? juego.w : juego.h);
-        b.style.setProperty('--cs', cs + 'px');
-        b.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cs + 'px)';
-        /* Los contadores, del mismo ancho que el tablero (con su borde). */
-        document.querySelector('#bmj-main .bm-bar').style.width = (cols * cs + 6) + 'px';
+        /* El tamaño que cabe; el zoom lo multiplica (medir()). */
+        juego.cols = cols;
+        juego.base = tamCasilla(cols, girado(juego.w, juego.h) ? juego.w : juego.h);
+        medir();
+        b.parentNode.scrollLeft = 0;
+        b.parentNode.scrollTop = 0;
         /* juego.els[i] = la casilla de verdad i (girada, en otro sitio). */
         juego.els = [];
         orden(juego.w, juego.h).forEach(function (i) {
@@ -276,6 +280,55 @@
             juego.els[i] = c;
         });
         pintar();
+    }
+
+    /* ── Zoom ── */
+    var ZOOM_MIN = 0.5, ZOOM_MAX = 3, ZOOM_PASO = 0.25, ZOOM_CLAVE = 'melonBuscaminasZoom';
+    var zoom = 1;
+    try { var zGuardado = parseFloat(localStorage.getItem(ZOOM_CLAVE)); if (zGuardado >= ZOOM_MIN && zGuardado <= ZOOM_MAX) zoom = zGuardado; } catch (_) {}
+
+    function pintaZoom() {
+        Array.prototype.forEach.call(document.querySelectorAll('.bm-zoom-v'), function (el) { el.textContent = Math.round(zoom * 100) + '%'; });
+    }
+    /* Casillas = tamaño que cabe × zoom. Los contadores, del ancho del
+       tablero (con su borde) mientras quepa en su zona. */
+    function medir() {
+        var b = $('bmj-board');
+        var cs = Math.max(8, Math.round(juego.base * zoom));
+        b.style.setProperty('--cs', cs + 'px');
+        b.style.gridTemplateColumns = 'repeat(' + juego.cols + ', ' + cs + 'px)';
+        document.querySelector('#bmj-main .bm-bar').style.width = Math.min(juego.cols * cs + 6, $('bmj-main').clientWidth) + 'px';
+        pintaZoom();
+    }
+    /* Cambia el zoom dejando quieto el punto (px, py) de la pantalla (el
+       ratón o el centro de los dedos); sin punto, el centro de lo que se
+       ve del tablero. */
+    function ponerZoom(z, px, py) {
+        zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+        try { localStorage.setItem(ZOOM_CLAVE, String(Math.round(zoom * 1000) / 1000)); } catch (_) {}
+        if (!juego || !juego.base) { pintaZoom(); return; }
+        var b = $('bmj-board'), wrap = b.parentNode, r = b.getBoundingClientRect();
+        if (px == null) {
+            var wr = wrap.getBoundingClientRect();
+            px = (Math.max(wr.left, 0) + Math.min(wr.right, innerWidth)) / 2;
+            py = (Math.max(wr.top, 0) + Math.min(wr.bottom, innerHeight)) / 2;
+        }
+        var fx = Math.min(1, Math.max(0, (px - r.left) / r.width));
+        var fy = Math.min(1, Math.max(0, (py - r.top) / r.height));
+        medir();
+        r = b.getBoundingClientRect();
+        wrap.scrollLeft += r.left + fx * r.width - px;
+        wrap.scrollTop += r.top + fy * r.height - py;
+        /* En el móvil lo que se desliza en vertical es la vista entera. */
+        if (MOVIL) {
+            r = b.getBoundingClientRect();
+            $('jg-bm-juego').scrollTop += r.top + fy * r.height - py;
+        }
+    }
+    /* Botones: al siguiente múltiplo de 25 %. */
+    function pasoZoom(dir) {
+        var n = dir > 0 ? Math.floor(zoom / ZOOM_PASO + 1e-6) + 1 : Math.ceil(zoom / ZOOM_PASO - 1e-6) - 1;
+        ponerZoom(n * ZOOM_PASO);
     }
 
     function claseCelda(ch) {
@@ -582,8 +635,10 @@
     /* ── Eventos ── */
     var board = $('bmj-board');
     var largoHecho = false;    /* el clic que llega al soltar tras mantener */
+    var finPellizco = 0;       /* móvil: el toque que suelta un pellizco no cuenta */
     board.addEventListener('click', function (e) {
         if (largoHecho) { largoHecho = false; e.preventDefault(); return; }
+        if (Date.now() - finPellizco < 400) { e.preventDefault(); return; }
         enClic(e, false);
     });
     board.addEventListener('contextmenu', function (e) {
@@ -614,6 +669,29 @@
         });
         board.addEventListener('pointerup', cancelar);
         board.addEventListener('pointercancel', cancelar);
+        /* Pellizcar con dos dedos = zoom (el del navegador está quitado con
+           touch-action en el CSS del móvil). Ni bandera ni destapar. */
+        var pinza = null;
+        var distancia = function (t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; };
+        var wrapTablero = board.parentNode;
+        wrapTablero.addEventListener('touchstart', function (e) {
+            if (e.touches.length !== 2) return;
+            cancelar();
+            pinza = { d: distancia(e.touches), z: zoom };
+        }, { passive: true });
+        wrapTablero.addEventListener('touchmove', function (e) {
+            if (!pinza || e.touches.length !== 2) return;
+            e.preventDefault();
+            var t = e.touches;
+            ponerZoom(pinza.z * distancia(t) / pinza.d, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+        }, { passive: false });
+        var soltar = function (e) {
+            if (!pinza || e.touches.length >= 2) return;
+            pinza = null;
+            finPellizco = Date.now();
+        };
+        wrapTablero.addEventListener('touchend', soltar);
+        wrapTablero.addEventListener('touchcancel', soltar);
         /* Botón de modo: ⛏ destapar / 🚩 bandera. */
         Array.prototype.forEach.call(document.querySelectorAll('.bm-modo [data-m]'), function (b) {
             b.addEventListener('click', function () {
@@ -625,6 +703,17 @@
             });
         });
     }
+    /* Zoom: botones − / + y, en el PC, Ctrl + rueda sobre el tablero
+       (también el pellizco del panel táctil, que llega así). */
+    Array.prototype.forEach.call(document.querySelectorAll('.bm-zoom [data-z]'), function (b) {
+        b.addEventListener('click', function () { pasoZoom(+b.dataset.z); });
+    });
+    pintaZoom();
+    board.parentNode.addEventListener('wheel', function (e) {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        ponerZoom(zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    }, { passive: false });
     $('jg-open-bm').addEventListener('click', abrirMenu);
     $('jg-open-bm').addEventListener('keydown', function (e) { if (e.key === 'Enter') abrirMenu(); });
     $('bm-back').addEventListener('click', function () { JG.show('jg-home'); });
