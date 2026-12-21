@@ -5,6 +5,7 @@
    Acciones (vía ?action= o $_POST['action']):
 
    GET   ?action=get-profile
+   POST  ?action=novedad-vista     (aviso de versión nueva visto, assets/php/novedades.php)
    GET   ?action=get-lists
    GET   ?action=get-profile-notifs
    GET   ?action=get-followers
@@ -648,6 +649,14 @@ function pf_tryWebPush(PDO $pdo, int $toUid, string $fromKey, string $text): voi
 switch ($action) {
 
 /* ─── Perfil básico ─────────────────────────────────────── */
+
+/* El aviso de versión nueva (haro / aviso del móvil): pulsado "Ver
+   changelog" o "Cerrar", no vuelve a salir hasta la siguiente versión. */
+case 'novedad-vista': {
+    require_once dirname(__DIR__) . '/php/novedades.php';
+    nov_marcar($pdo, $userKey);
+    jsonResponse(['ok' => true]);
+}
 
 case 'get-profile': {
     $uid = pf_uid($pdo, $userKey);

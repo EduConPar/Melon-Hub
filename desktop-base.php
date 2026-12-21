@@ -71,6 +71,10 @@ require_once __DIR__ . '/assets/php/timbre.php';
     return [$url, is_array($datos) ? $datos : []];
 })();
 
+/* Versión nueva sin anunciar (assets/php/novedades.php): la dice el haro. */
+require_once __DIR__ . '/assets/php/novedades.php';
+$novedad = nov_pendiente($pdo, (string)$desktopUserKey);
+
 /* Enlace compartido que espera desde index.php?abrir=… (assets/links.php):
    lo abre melonOpenLink al cargar. */
 require_once __DIR__ . '/assets/links.php';
@@ -1742,6 +1746,36 @@ var _betaSuscrito = <?php echo $betaSuscrito ? 'true' : 'false'; ?>;
     function close(){ modal.style.display = 'none'; }
     link.addEventListener('click', open);
     document.getElementById('changelog-x').addEventListener('click', close);
+    /* Para el aviso de versión nueva: abierto por arriba, que es donde
+       está la última versión. */
+    window.melonAbrirChangelog = function(){ open(); bodyEl.scrollTop = 0; };
+})();
+
+/* Versión nueva (assets/php/novedades.php): el haro avisa de que ha habido
+   una update con dos botones, "Ver changelog" (lo abre por la última
+   versión) y "Cerrar". Los dos la dan por vista; sin pulsar ninguno,
+   vuelve a salir la próxima vez que se abra Melon Hub. */
+(function avisoNovedad(){
+    var version = <?= json_encode($novedad) ?>;
+    if (!version) return;
+    function vista(){
+        fetch('assets/profile/api.php?action=novedad-vista', { method: 'POST', credentials: 'same-origin' }).catch(function(){});
+    }
+    setTimeout(function(){
+        if (!window.notifSystem) return;
+        window.notifSystem.show({
+            id:            'novedad-' + version,
+            type:          'action',
+            title:         'Nueva actualización',
+            message:       'Melon Hub se ha actualizado a la ' + version + '. ¿Quieres ver qué hay de nuevo?',
+            sentAt:        Math.floor(Date.now() / 1000),
+            rejectLabel:   'Cerrar',
+            acceptLabel:   'Ver changelog',
+            acceptPrimary: true,
+            onReject:      vista,
+            onAccept:      function(){ vista(); if (window.melonAbrirChangelog) window.melonAbrirChangelog(); }
+        });
+    }, 3000);
 })();
 
 /* Estilos básicos para el body del changelog en desktop. */

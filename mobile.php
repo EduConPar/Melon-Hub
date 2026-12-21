@@ -169,6 +169,9 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $userKey);
 $betaSuscrito = melon_betaSuscrito($pdo, $userKey);   /* Ajustes; en dev $esBeta es siempre true */
+/* Versión nueva sin anunciar (assets/php/novedades.php): la dice el aviso. */
+require_once __DIR__ . '/assets/php/novedades.php';
+$novedad = nov_pendiente($pdo, (string)$userKey);
 /* Modo dev (assets/php/modo-dev.php): la misma casilla que la del menú
    Inicio del escritorio, en Ajustes. Solo para quien tiene la tag y solo
    en la build normal (en la de dev ya está todo). */
@@ -5763,6 +5766,9 @@ window.MuShell = (function(){
                 });
         }
         function closeModal(){ clBp.classList.remove('is-open'); }
+        /* Para el aviso de versión nueva: abierto por arriba, que es donde
+           está la última versión. */
+        window.mhAbrirChangelog = function(){ openModal(); clBody.scrollTop = 0; };
         clOpen.addEventListener('click', openModal);
         clClose.addEventListener('click', closeModal);
         clBp.addEventListener('click', function(e){ if (e.target === clBp) closeModal(); });
@@ -6311,6 +6317,29 @@ window.MuShell = (function(){
     }, <?= $anivEspera ? ($anivEspera + random_int(2, 60)) * 1000 : 4000 ?>);
 })();
 <?php endif; ?>
+
+/* ── Versión nueva (assets/php/novedades.php), como el haro del
+   escritorio: "Ver changelog" (lo abre por la última versión) y
+   "Cerrar"; los dos la dan por vista. Sin pulsar ninguno, vuelve a salir
+   la próxima vez. ── */
+(function mNovedad(){
+    var version = <?= json_encode($novedad) ?>;
+    if (!version || !window.mToast) return;
+    function vista(){
+        fetch('assets/profile/api.php?action=novedad-vista', { method: 'POST', credentials: 'same-origin' }).catch(function(){});
+    }
+    setTimeout(function(){
+        window.mToast({
+            id: 'novedad',
+            title: 'Nueva actualización',
+            message: 'Melon Hub se ha actualizado a la ' + version.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '. ¿Quieres ver qué hay de nuevo?',
+            actions: [
+                { label: 'Cerrar',        fn: vista },
+                { label: 'Ver changelog', fn: function(){ vista(); if (window.mhAbrirChangelog) window.mhAbrirChangelog(); } }
+            ]
+        });
+    }, 4000);
+})();
 
 /* ── Encuesta de satisfacción (como en el escritorio, donde avisa el
    haro): se pregunta una vez al abrir si toca; si sí, sale un aviso.
