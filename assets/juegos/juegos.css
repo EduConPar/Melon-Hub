@@ -32,6 +32,7 @@ select:disabled { color: var(--text-muted, grey); }
 /* Alto automático: 98.css lo fija a 21 px y en Kawaii (letra más
    grande) se cortaba el texto. */
 .bm-libre select { flex: 1; height: auto; min-height: 21px; }
+.bm-dia-nombre { flex: 1; font-size: 13px; }
 .bm-inf-line { margin-bottom: 6px; line-height: 1.5; }
 /* ── Menú del Buscaminas: secciones como ventanitas ── */
 .bm-win {
@@ -100,7 +101,8 @@ body.jg-kawaii .bm-contador { box-shadow: inset 0 0 0 2px var(--border, #49388B)
 .bm-rk .bm-rk-n { text-align: right; color: var(--text-muted, #444); }
 .bm-rk .bm-rk-n.bm-med { justify-self: end; color: #2a2a2a; }
 .bm-rk .bm-rk-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bm-rk .bm-rk-v { font-weight: bold; white-space: nowrap; }
+.bm-rk .bm-rk-v { font-weight: bold; white-space: nowrap; text-align: right; }
+.bm-rk .bm-rk-v small { display: block; font-weight: normal; }
 .bm-rk.yo { background: var(--accent, navy); color: var(--accent-text, #fff); }
 .bm-rk.yo .bm-rk-n { color: inherit; }
 .bm-rk-sep { text-align: center; color: var(--text-muted, #444); line-height: 1; }
@@ -142,9 +144,23 @@ body.jg-kawaii .bm-side { box-shadow: inset 0 0 0 2px var(--border, #49388B); }
 #bmj-tiempo { justify-self: end; }
 .bm-cont.urge { color: #c00000; }
 .bm-info { text-align: center; font-weight: bold; }
-.bm-wrap { flex: 0 0 auto; max-width: 100%; overflow: auto; }
+/* El tablero encoge (y se desliza) si con el zoom no cabe; la barra y el
+   panel del final no. */
+.bm-wrap { flex: 0 1 auto; min-height: 0; max-width: 100%; overflow: auto; }
+#bmj-main > .bm-bar, #bmj-main > .bm-info, #bmj-main > .wd-end { flex-shrink: 0; }
+/* Centro de la barra: lo ganado (PC) o ⛏/🚩 (móvil), y el zoom (− 100 % +).
+   La barra va del ancho del tablero, pero nunca más estrecha que esto. */
+.bm-bar { min-width: max-content; }
+.bm-centro { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.bm-zoom { display: flex; align-items: center; gap: 2px; }
+.bm-zoom button { min-width: 0; width: 24px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.bm-zoom svg { fill: var(--btn-text, #000); }
+.bm-zoom-v { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+/* max-content: con zoom, el tablero mide lo que sus casillas aunque no
+   quepa (si no, se queda del ancho de .bm-wrap y no se puede deslizar a
+   su sitio). */
 .bm-board {
-    display: grid; padding: 3px; user-select: none; -webkit-user-select: none;
+    display: grid; width: max-content; padding: 3px; user-select: none; -webkit-user-select: none;
     background: var(--bezel-dark-2, grey);
     box-shadow: inset -1px -1px var(--bezel-light-1, #fff), inset 1px 1px var(--bezel-dark-2, grey),
                 inset -3px -3px var(--bezel-light-2, #dfdfdf), inset 3px 3px var(--bezel-dark-1, #0a0a0a);

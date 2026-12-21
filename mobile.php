@@ -169,6 +169,9 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $userKey);
 $betaSuscrito = melon_betaSuscrito($pdo, $userKey);   /* Ajustes; en dev $esBeta es siempre true */
+/* Versión nueva sin anunciar (assets/php/novedades.php): la dice el aviso. */
+require_once __DIR__ . '/assets/php/novedades.php';
+$novedad = nov_pendiente($pdo, (string)$userKey);
 /* Modo dev (assets/php/modo-dev.php): la misma casilla que la del menú
    Inicio del escritorio, en Ajustes. Solo para quien tiene la tag y solo
    en la build normal (en la de dev ya está todo). */
@@ -176,12 +179,18 @@ require_once __DIR__ . '/assets/php/modo-dev.php';
 [$esDevUsuario, $modoDev] = melon_estadoDev($pdo, $userKey);
 $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD);
 $funcionesDev = melon_funcionesDev($pdo, $userKey);
-/* Melon Wrapped (assets/music/wrapped-fechas.php): en diciembre, entrada
+/* Melon Wrapped (assets/music/wrapped-fechas.php): en sus fechas, entrada
    en Ajustes para volver a abrirlo (el aviso push solo sale una vez). */
 require_once __DIR__ . '/assets/music/wrapped-fechas.php';
 /* Hasta lanzarlo (melon_wrappedParaTodos), solo con las funciones de dev. */
 $wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
 $wrappedAnio = melon_wrappedAnio();
+
+/* Aniversario de Melon (22 de diciembre): puntos por entrar ese día.
+   $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
+require_once __DIR__ . '/assets/php/aniversario.php';
+$anivEspera = aniv_espera();
+aniv_dar($pdo, (int)userIdByKey((string)$userKey));
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
@@ -1538,7 +1547,7 @@ melonVistaPreviaBarra("if (window.mOpenApp) window.mOpenApp('apps/mobile/tienda-
         </div>
         <div class="window-body">
             <?php if ($wrappedDisponible): ?>
-            <!-- Melon Wrapped (diciembre): volver a abrirlo cuando se quiera. -->
+            <!-- Melon Wrapped (en sus fechas): volver a abrirlo cuando se quiera. -->
             <button class="mh-set-btn" type="button" id="mh-set-wrapped">
                 <span class="mh-set-emoji">🎁</span>
                 <span class="mh-set-text">Melon Wrapped <?= (int)$wrappedAnio ?>
@@ -5757,6 +5766,9 @@ window.MuShell = (function(){
                 });
         }
         function closeModal(){ clBp.classList.remove('is-open'); }
+        /* Para el aviso de versión nueva: abierto por arriba, que es donde
+           está la última versión. */
+        window.mhAbrirChangelog = function(){ openModal(); clBody.scrollTop = 0; };
         clOpen.addEventListener('click', openModal);
         clClose.addEventListener('click', closeModal);
         clBp.addEventListener('click', function(e){ if (e.target === clBp) closeModal(); });
@@ -6255,6 +6267,78 @@ window.MuShell = (function(){
     window.addEventListener('hashchange', function(){
         if (/#notif=/i.test(location.hash)) poll(true);
     });
+})();
+
+/* ── Premios recibidos (como pollPremios de desktop-base.php, donde
+   avisa el haro): aviso de la carcasa con quién te lo ha dado y los
+   puntos; si es de una obra, "Abrir" la enseña en la Galería. Se pide
+   premio-avisos al abrir y cuando suena el timbre 'premio'. ── */
+(function mPremios(){
+    if (!window.mToast) return;
+    function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function pedir(){
+        fetch('assets/galeria/api.php?action=premio-avisos', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+                ((d && d.avisos) || []).forEach(function(a){
+                    var o = {
+                        id:      'premio-' + a.id,
+                        title:   '🏆 Premio',
+                        message: '¡' + esc(a.de.label) + ' te ha dado «' + esc(a.nombre) + '» en tu ' + (a.objetivo === 'obra' ? 'obra' : 'reseña de') + ' «' + esc(a.titulo) + '»! +' + (a.puntos | 0) + ' puntos',
+                        duration: 8000
+                    };
+                    if (a.obraId) o.actions = [
+                        { label: 'Cerrar', fn: function(){} },
+                        { label: 'Abrir',  fn: function(){ if (window.mOpenApp) window.mOpenApp('apps/mobile/galeria-mobile.php?obra=' + encodeURIComponent(a.obraId), 'Galería'); } }
+                    ];
+                    window.mToast(o);
+                });
+            })
+            .catch(function(){});
+    }
+    setTimeout(pedir, 6500);
+    if (window.melonTimbre) window.melonTimbre.on('premio', pedir, 120000);
+})();
+
+<?php if ($anivEspera !== null): ?>
+/* ── Aniversario de Melon (assets/php/aniversario.php; en el escritorio
+   avisa el haro): hoy, al abrir; la víspera, pasada la medianoche si la
+   app sigue abierta. ── */
+(function mAniversario(){
+    if (!window.mToast) return;
+    setTimeout(function(){
+        fetch('assets/profile/api.php?action=aniversario', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+                var a = d && d.aviso;
+                if (a) window.mToast({ id: a.id, title: '🎂 ' + a.titulo, message: a.mensaje, duration: 10000 });
+            })
+            .catch(function(){});
+    }, <?= $anivEspera ? ($anivEspera + random_int(2, 60)) * 1000 : 4000 ?>);
+})();
+<?php endif; ?>
+
+/* ── Versión nueva (assets/php/novedades.php), como el haro del
+   escritorio: "Ver changelog" (lo abre por la última versión) y
+   "Cerrar"; los dos la dan por vista. Sin pulsar ninguno, vuelve a salir
+   la próxima vez. ── */
+(function mNovedad(){
+    var version = <?= json_encode($novedad) ?>;
+    if (!version || !window.mToast) return;
+    function vista(){
+        fetch('assets/profile/api.php?action=novedad-vista', { method: 'POST', credentials: 'same-origin' }).catch(function(){});
+    }
+    setTimeout(function(){
+        window.mToast({
+            id: 'novedad',
+            title: 'Nueva actualización',
+            message: 'Melon Hub se ha actualizado a la ' + version.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '. ¿Quieres ver qué hay de nuevo?',
+            actions: [
+                { label: 'Cerrar',        fn: vista },
+                { label: 'Ver changelog', fn: function(){ vista(); if (window.mhAbrirChangelog) window.mhAbrirChangelog(); } }
+            ]
+        });
+    }, 4000);
 })();
 
 /* ── Encuesta de satisfacción (como en el escritorio, donde avisa el

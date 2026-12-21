@@ -3,21 +3,23 @@
    BUSCAMINAS (app Juegos; decidido así)
    ──────────────────────────────────────────────────────────────────────
    Tres modos:
-     - Tablero del día: hay tres (Principiante 9×9/10, Intermedio
-       16×16/40, Experto 30×16/99), los mismos para todos, pero cada
-       persona ELIGE UNO al día (el primero que abre) y tiene UN intento. Día
-       en hora de Madrid, como Wordelon. Despejarlo da BM_NIVELES[base]
-       (50 / 100 / 200); si pisas una mina, la parte proporcional a las
-       minas bien marcadas con bandera (5 de 10 → la mitad). Al acabar el
-       día, los 3 más rápidos de cada tablero se llevan BM_PREMIOS (+50 /
-       +30 / +15); se reparten la primera vez que alguien abre el
-       Buscaminas otro día (bm_premiar), no hay cron.
+     - Tablero del día: UNO, el mismo para todos, y la dificultad sale al
+       azar cada día (bm_sorteo; Principiante 9×9/10, Intermedio 16×16/40,
+       Experto 30×16/99). Un intento. Día en hora de Madrid, como
+       Wordelon. Despejarlo da BM_NIVELES[base] (50 / 100 / 250); si pisas
+       una mina, la parte proporcional al % despejado. El % son las
+       casillas sin mina destapadas, sin contar la zona que ya sale
+       abierta. La clasificación va por % y, a igualdad, por tiempo
+       (bm_clasificacion): salen también los que no lo han completado. Al
+       acabar el día, los 3 primeros se llevan BM_PREMIOS (+100 / +50 /
+       +25), completo o no; se reparten la primera vez que alguien abre
+       el Buscaminas otro día (bm_premiar), no hay cron.
      - Infinito: rondas BM_RONDAS; primero sube la dificultad y, ya en
        Experto, baja el tiempo. La ronda 1 da 1 punto y cada ronda superada
-       después duplica lo acumulado (1, 2, 4, 8…). Al pasar una ronda se
-       elige: continuar o retirarse con lo acumulado; si se pierde (mina o tiempo),
-       se pierde todo lo acumulado. Récord = la ronda más alta superada
-       (de siempre).
+       después duplica lo acumulado (1, 2, 4, 8…). Lo de cada ronda va al
+       saldo AL SUPERARLA y se sigue solo con la siguiente: perder (mina o
+       tiempo) acaba la partida, pero no quita nada. Récord = la ronda más
+       alta superada (de siempre).
      - Libre: se juega solo en el navegador (apps/juegos.php), no da
        puntos y aquí no pasa nada.
    Los tableros con puntos los lleva el SERVIDOR: las minas no llegan al
@@ -37,9 +39,12 @@ const BM_TZ = 'Europe/Madrid';
 const BM_NIVELES = [
     1 => ['nombre' => 'Principiante', 'w' => 9,  'h' => 9,  'm' => 10, 'base' => 50],
     2 => ['nombre' => 'Intermedio',   'w' => 16, 'h' => 16, 'm' => 40, 'base' => 100],
-    3 => ['nombre' => 'Experto',      'w' => 30, 'h' => 16, 'm' => 99, 'base' => 200],
+    3 => ['nombre' => 'Experto',      'w' => 30, 'h' => 16, 'm' => 99, 'base' => 250],
 ];
-const BM_PREMIOS = [50, 30, 15];
+const BM_PREMIOS = [100, 50, 25];
+/* Los de antes de haber un solo tablero al día (solo entre los que lo
+   despejaban): para los días de entonces que queden por repartir. */
+const BM_PREMIOS_ANTES = [50, 30, 15];
 /* Ronda => [ancho, alto, minas, segundos]. De la 10 en adelante: Experto
    y 30 s menos cada ronda (mínimo 120) (bm_ronda). */
 const BM_RONDAS = [
@@ -92,6 +97,11 @@ function bm_ensure(PDO $pdo): void {
             premiado   TINYINT NOT NULL DEFAULT 0,
             PRIMARY KEY (dia, nivel)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        /* Qué dificultad ha tocado cada día. */
+        $pdo->exec("CREATE TABLE IF NOT EXISTS bm_sorteo (
+            dia   DATE PRIMARY KEY,
+            nivel TINYINT NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec("CREATE TABLE IF NOT EXISTS bm_partidas (
             id         INT AUTO_INCREMENT PRIMARY KEY,
             user_id    INT NOT NULL,
@@ -121,6 +131,9 @@ function bm_ensure(PDO $pdo): void {
             mejor      INT NOT NULL DEFAULT 0,
             mejor_en   TIMESTAMP NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        /* Cuánto de 'pendientes' (lo ganado en la partida) está ya en el
+           saldo (bm_infCobrar). */
+        $pdo->exec("ALTER TABLE bm_infinito ADD COLUMN IF NOT EXISTS cobrado INT NOT NULL DEFAULT 0");
     });
 }
 
@@ -145,6 +158,19 @@ function bm_tablero(PDO $pdo, int $id): array {
     $t['w'] = (int)$t['w']; $t['h'] = (int)$t['h']; $t['inicio'] = (int)$t['inicio'];
     $t['m'] = substr_count($t['minas'], '1');
     return $t;
+}
+
+/* Dificultad del día: al azar la primera vez que alguien la pide (si dos
+   llegan a la vez, vale la del primero). No sale de la fecha porque el
+   repo es público. */
+function bm_nivelDia(PDO $pdo, string $dia): int {
+    $st = $pdo->prepare("SELECT nivel FROM bm_sorteo WHERE dia = ?");
+    $st->execute([$dia]);
+    $nv = $st->fetchColumn();
+    if ($nv !== false) return (int)$nv;
+    $pdo->prepare("INSERT IGNORE INTO bm_sorteo (dia, nivel) VALUES (?,?)")->execute([$dia, array_rand(BM_NIVELES)]);
+    $st->execute([$dia]);
+    return (int)$st->fetchColumn();
 }
 
 /* Tablero del día de ese nivel (lo genera la primera vez; si dos llegan a
@@ -179,6 +205,19 @@ function bm_partida(PDO $pdo, int $id, bool $bloquear = false): ?array {
     $st->execute([$id]);
     $p = $st->fetch(PDO::FETCH_ASSOC);
     return $p ?: null;
+}
+
+/* Casillas sin mina que ya salen abiertas y las que hay que destapar. */
+function bm_porDestapar(array $t): array {
+    $n = $t['w'] * $t['h'];
+    $ab = str_repeat('0', $n);
+    bm_abrir(bm_numeros($t['minas'], $t['w'], $t['h']), $ab, $t['inicio'], $t['w'], $t['h']);
+    $ini = substr_count($ab, '1');
+    return [$ini, $n - $t['m'] - $ini];
+}
+/* % despejado con un decimal, hacia abajo (100 solo si está entero). */
+function bm_pct(int $abiertas, int $ini, int $total): float {
+    return $total > 0 ? intdiv(max(0, $abiertas - $ini) * 1000, $total) / 10 : 100.0;
 }
 
 /* Lo que ve el navegador de una partida. */
@@ -216,6 +255,8 @@ function bm_vista(PDO $pdo, array $p): array {
         $out['nombre'] = BM_NIVELES[(int)$p['nivel']]['nombre'];
         $out['base'] = BM_NIVELES[(int)$p['nivel']]['base'];
         $out['dia'] = $p['dia'];
+        [$ini, $total] = bm_porDestapar($t);
+        $out['pct'] = bm_pct(substr_count($p['abiertas'], '1'), $ini, $total);
     } else {
         $r = bm_ronda((int)$p['ronda']);
         $out['ronda'] = (int)$p['ronda'];
@@ -226,66 +267,75 @@ function bm_vista(PDO $pdo, array $p): array {
     return $out;
 }
 
-/* ── Tableros del día ─────────────────────────────────────────────── */
+/* ── Tablero del día ──────────────────────────────────────────────── */
 
-/* Cómo van los 3 de hoy para este usuario. */
+/* Partida del día de este usuario (una al día), o null. */
+function bm_miaDia(PDO $pdo, int $uid, string $dia): ?array {
+    $st = $pdo->prepare("SELECT * FROM bm_partidas WHERE user_id = ? AND dia = ? AND modo = 'dia' ORDER BY id LIMIT 1");
+    $st->execute([$uid, $dia]);
+    return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+
+/* El tablero de hoy y cómo lo lleva este usuario. */
 function bm_dia(PDO $pdo, int $uid): array {
     bm_premiar($pdo);
     $hoy = bm_hoy();
-    $st = $pdo->prepare("SELECT * FROM bm_partidas WHERE user_id = ? AND dia = ? AND modo = 'dia'");
-    $st->execute([$uid, $hoy]);
-    $mias = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $mias[(int)$p['nivel']] = $p;
-    $out = [];
-    foreach (BM_NIVELES as $nv => $n) {
-        $p = $mias[$nv] ?? null;
-        $out[] = [
-            'nivel'  => $nv, 'nombre' => $n['nombre'], 'w' => $n['w'], 'h' => $n['h'], 'm' => $n['m'], 'base' => $n['base'],
-            'estado' => $p ? $p['estado'] : 'nueva',
-            'id'     => $p ? (int)$p['id'] : null,
-            'ms'     => $p && $p['ms'] !== null ? (int)$p['ms'] : null,
-            'puntos' => $p ? (int)$p['puntos'] : 0,
-            'puesto' => $p && $p['estado'] === 'ganada' ? bm_puesto($pdo, $hoy, $nv, (int)$p['ms'], (int)$p['fin_ms']) : null,
-        ];
+    $p = bm_miaDia($pdo, $uid, $hoy);
+    $nv = $p ? (int)$p['nivel'] : bm_nivelDia($pdo, $hoy);
+    $n = BM_NIVELES[$nv];
+    $puesto = null;
+    if ($p) foreach (bm_clasificacion($pdo, $hoy, $nv) as $k => $f) {
+        if ($f['user_id'] === $uid) { $puesto = $k + 1; break; }
     }
-    /* El que ha elegido hoy (solo se puede uno) y cómo lo dejó, para la
-       vista previa del menú. */
-    $elegido = null; $partida = null;
-    foreach ($mias as $nv => $p) { $elegido = $nv; $partida = bm_vista($pdo, $p); break; }
-    return ['dia' => $hoy, 'tableros' => $out, 'premios' => BM_PREMIOS, 'elegido' => $elegido, 'partida' => $partida];
+    return [
+        'dia'     => $hoy,
+        'nivel'   => $nv, 'nombre' => $n['nombre'], 'w' => $n['w'], 'h' => $n['h'], 'm' => $n['m'], 'base' => $n['base'],
+        'estado'  => $p ? $p['estado'] : 'nueva',
+        'puesto'  => $puesto,
+        'premios' => BM_PREMIOS,
+        'partida' => $p ? bm_vista($pdo, $p) : null,   /* vista previa del menú */
+    ];
 }
 
-/* Puesto entre los que han despejado ese tablero (por tiempo; a igualdad,
-   quien acabó antes). */
-function bm_puesto(PDO $pdo, string $dia, int $nivel, int $ms, int $fin): int {
-    $st = $pdo->prepare("SELECT COUNT(*) FROM bm_partidas WHERE dia = ? AND nivel = ? AND modo = 'dia' AND estado = 'ganada'
-                           AND (ms < ? OR (ms = ? AND fin_ms < ?))");
-    $st->execute([$dia, $nivel, $ms, $ms, $fin]);
-    return (int)$st->fetchColumn() + 1;
+/* Clasificación de un tablero del día: primero quien más ha despejado y, a
+   igualdad, quien ha tardado menos (luego, quien acabó antes). Entran los
+   que lo tienen a medias (su tiempo sigue corriendo) y los que pisaron
+   una mina; no, los que no han destapado nada. Como el tablero es el
+   mismo, ordenar por casillas abiertas es ordenar por %. */
+function bm_clasificacion(PDO $pdo, string $dia, int $nivel): array {
+    $st = $pdo->prepare("SELECT tablero_id FROM bm_dias WHERE dia = ? AND nivel = ?");
+    $st->execute([$dia, $nivel]);
+    $tid = (int)$st->fetchColumn();
+    if (!$tid) return [];
+    [$ini, $total] = bm_porDestapar(bm_tablero($pdo, $tid));
+    $st = $pdo->prepare("SELECT id, user_id, estado, COALESCE(ms, ? - inicio_ms) AS t,
+                                CHAR_LENGTH(REPLACE(abiertas, '0', '')) AS ab
+                           FROM bm_partidas WHERE dia = ? AND nivel = ? AND modo = 'dia'
+                         HAVING ab > ? OR estado = 'ganada'
+                          ORDER BY ab DESC, t ASC, fin_ms ASC");
+    $st->execute([bm_ms(), $dia, $nivel, $ini]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
+        $out[] = ['id' => (int)$f['id'], 'user_id' => (int)$f['user_id'], 'estado' => $f['estado'],
+                  'ms' => (int)$f['t'], 'pct' => bm_pct((int)$f['ab'], $ini, $total)];
+    }
+    return $out;
 }
 
-/* Abre (o retoma) el tablero del día de ese nivel. */
-function bm_abrirDia(PDO $pdo, int $uid, int $nivel): array {
-    if (!isset(BM_NIVELES[$nivel])) throw new InvalidArgumentException('Nivel no válido');
+/* Abre (o retoma) el tablero del día. */
+function bm_abrirDia(PDO $pdo, int $uid): array {
     $hoy = bm_hoy();
-    $tid = bm_tableroDia($pdo, $hoy, $nivel);
-    $st = $pdo->prepare("SELECT id FROM bm_partidas WHERE user_id = ? AND dia = ? AND nivel = ? AND modo = 'dia'");
-    $st->execute([$uid, $hoy, $nivel]);
-    $id = (int)$st->fetchColumn();
-    if (!$id) {
-        /* Uno al día: si ya eligió otra dificultad, no puede abrir esta. */
-        $ot = $pdo->prepare("SELECT nivel FROM bm_partidas WHERE user_id = ? AND dia = ? AND modo = 'dia' LIMIT 1");
-        $ot->execute([$uid, $hoy]);
-        $otro = $ot->fetchColumn();
-        if ($otro !== false) throw new InvalidArgumentException('Hoy ya has elegido el ' . BM_NIVELES[(int)$otro]['nombre']);
-        try { $id = bm_crearPartida($pdo, $uid, 'dia', $tid, $hoy, $nivel, null); }
+    $p = bm_miaDia($pdo, $uid, $hoy);
+    if (!$p) {
+        $nivel = bm_nivelDia($pdo, $hoy);
+        $tid = bm_tableroDia($pdo, $hoy, $nivel);
+        try { $p = bm_partida($pdo, bm_crearPartida($pdo, $uid, 'dia', $tid, $hoy, $nivel, null)); }
         catch (PDOException $e) {   /* doble clic: ya la creó la otra petición */
-            $st->execute([$uid, $hoy, $nivel]);
-            $id = (int)$st->fetchColumn();
-            if (!$id) throw $e;
+            $p = bm_miaDia($pdo, $uid, $hoy);
+            if (!$p) throw $e;
         }
     }
-    return bm_vista($pdo, bm_partida($pdo, $id));
+    return bm_vista($pdo, $p);
 }
 
 /* Premios por puesto de los días que ya acabaron y no se han repartido. */
@@ -298,12 +348,17 @@ function bm_premiar(PDO $pdo): void {
             $l = $pdo->prepare("SELECT premiado FROM bm_dias WHERE dia = ? AND nivel = ? FOR UPDATE");
             $l->execute([$d['dia'], $d['nivel']]);
             if ((int)$l->fetchColumn() === 1) { $pdo->commit(); continue; }
-            $g = $pdo->prepare("SELECT id, user_id FROM bm_partidas WHERE dia = ? AND nivel = ? AND modo = 'dia' AND estado = 'ganada'
-                                 ORDER BY ms ASC, fin_ms ASC LIMIT " . count(BM_PREMIOS));
-            $g->execute([$d['dia'], $d['nivel']]);
-            foreach ($g->fetchAll(PDO::FETCH_ASSOC) as $k => $p) {
-                $pdo->prepare("UPDATE bm_partidas SET bonus = ? WHERE id = ?")->execute([BM_PREMIOS[$k], $p['id']]);
-                bm_sumarPuntos($pdo, (int)$p['user_id'], BM_PREMIOS[$k]);
+            /* Sin sorteo = día de cuando había tres tableros: con las
+               reglas de entonces (solo los que lo despejaron). */
+            $s = $pdo->prepare("SELECT COUNT(*) FROM bm_sorteo WHERE dia = ?");
+            $s->execute([$d['dia']]);
+            $nuevo = (int)$s->fetchColumn() > 0;
+            $premios = $nuevo ? BM_PREMIOS : BM_PREMIOS_ANTES;
+            $tabla = bm_clasificacion($pdo, $d['dia'], (int)$d['nivel']);
+            if (!$nuevo) $tabla = array_values(array_filter($tabla, fn($f) => $f['estado'] === 'ganada'));
+            foreach (array_slice($tabla, 0, count($premios)) as $k => $p) {
+                $pdo->prepare("UPDATE bm_partidas SET bonus = ? WHERE id = ?")->execute([$premios[$k], $p['id']]);
+                bm_sumarPuntos($pdo, $p['user_id'], $premios[$k]);
             }
             $pdo->prepare("UPDATE bm_dias SET premiado = 1 WHERE dia = ? AND nivel = ?")->execute([$d['dia'], $d['nivel']]);
             $pdo->commit();
@@ -367,11 +422,10 @@ function bm_jugar(PDO $pdo, int $uid, int $id, string $tipo, int $celda): array 
         $fin = bm_ms();
         if ($boom !== null) {
             if ($p['modo'] === 'dia') {
-                /* Parte proporcional a las minas bien marcadas. */
-                $bien = 0;
-                for ($i = 0; $i < $n; $i++) if ($fl[$i] === '1' && $t['minas'][$i] === '1') $bien++;
+                /* Parte proporcional a lo despejado. */
+                [$ini, $total] = bm_porDestapar($t);
                 $base = BM_NIVELES[(int)$p['nivel']]['base'];
-                $ganados = (int)floor($base * $bien / max(1, $t['m']));
+                $ganados = intdiv($base * max(0, substr_count($ab, '1') - $ini), max(1, $total));
                 $pdo->prepare("UPDATE bm_partidas SET estado = 'perdida', explotada = ?, fin_ms = ?, ms = ?, puntos = ? WHERE id = ?")
                     ->execute([$boom, $fin, $fin - (int)$p['inicio_ms'], $ganados, $id]);
                 bm_sumarPuntos($pdo, $uid, $ganados);
@@ -386,8 +440,8 @@ function bm_jugar(PDO $pdo, int $uid, int $id, string $tipo, int $celda): array 
                     ->execute([$fin, $ms, $ganados, $id]);
                 bm_sumarPuntos($pdo, $uid, $ganados);
             } else {
-                /* Ronda superada: suma a lo acumulado (no al saldo) y espera
-                   a que decida si sigue o se retira. */
+                /* Ronda superada: lo suyo, al saldo ya. Queda 'superada'
+                   hasta que el navegador pide la siguiente (sigue solo). */
                 $r = bm_ronda((int)$p['ronda']);
                 $pdo->prepare("UPDATE bm_partidas SET estado = 'ganada', fin_ms = ?, ms = ?, puntos = ? WHERE id = ?")
                     ->execute([$fin, $ms, $r['puntos'], $id]);
@@ -395,6 +449,7 @@ function bm_jugar(PDO $pdo, int $uid, int $id, string $tipo, int $celda): array 
                                       mejor = GREATEST(mejor, ?), mejor_en = IF(? > mejor, NOW(), mejor_en)
                                 WHERE user_id = ?")
                     ->execute([$r['puntos'], BM_INF_MAX, (int)$p['ronda'], (int)$p['ronda'], $uid]);
+                $ganados = bm_infCobrar($pdo, $uid);
             }
         }
         $pdo->commit();
@@ -413,12 +468,28 @@ function bm_infCaducada(array $p): bool {
     return bm_ms() > (int)$p['inicio_ms'] + bm_ronda((int)$p['ronda'])['seg'] * 1000;
 }
 
-/* Se acabó: mina ($boom) o tiempo (null). Se pierde lo acumulado. */
+/* Pasa al saldo lo ganado en la partida que aún no esté cobrado y lo
+   devuelve. Lo normal es que solo sea la ronda recién superada; las
+   partidas de cuando se cobraba al retirarse se ponen al día aquí. El
+   WHERE evita cobrarlo dos veces si llegan dos peticiones a la vez. */
+function bm_infCobrar(PDO $pdo, int $uid): int {
+    $f = bm_infFila($pdo, $uid);
+    $p = (int)$f['pendientes'] - (int)$f['cobrado'];
+    if ($p <= 0) return 0;
+    $st = $pdo->prepare("UPDATE bm_infinito SET cobrado = pendientes WHERE user_id = ? AND pendientes = ? AND cobrado = ?");
+    $st->execute([$uid, $f['pendientes'], $f['cobrado']]);
+    if (!$st->rowCount()) return 0;
+    bm_sumarPuntos($pdo, $uid, $p);
+    return $p;
+}
+
+/* Se acabó: mina ($boom) o tiempo (null). Lo ganado no se pierde. */
 function bm_infPerder(PDO $pdo, int $uid, array $p, ?int $boom): void {
     $fin = bm_ms();
     $pdo->prepare("UPDATE bm_partidas SET estado = 'perdida', explotada = ?, fin_ms = ?, ms = ? WHERE id = ?")
         ->execute([$boom, $fin, $fin - (int)$p['inicio_ms'], (int)$p['id']]);
-    $pdo->prepare("UPDATE bm_infinito SET estado = 'perdida', pendientes = 0 WHERE user_id = ?")->execute([$uid]);
+    $pdo->prepare("UPDATE bm_infinito SET estado = 'perdida' WHERE user_id = ?")->execute([$uid]);
+    bm_infCobrar($pdo, $uid);
 }
 
 function bm_infFila(PDO $pdo, int $uid, bool $bloquear = false): array {
@@ -428,8 +499,10 @@ function bm_infFila(PDO $pdo, int $uid, bool $bloquear = false): array {
     return $st->fetch(PDO::FETCH_ASSOC);
 }
 
-/* Estado del infinito: ninguna (sin partida), jugando, superada (espera
-   decisión), perdida (la última se perdió; se puede empezar otra). */
+/* Estado del infinito: ninguna (sin partida), jugando, superada (entre
+   una ronda y la siguiente), perdida (se puede empezar otra; 'retirada',
+   de cuando se podía, es lo mismo). 'pendientes' = lo ganado en la
+   partida (ya cobrado). */
 function bm_infEstado(PDO $pdo, int $uid): array {
     $f = bm_infFila($pdo, $uid);
     /* Si se le acabó el tiempo con la ventana cerrada, se cierra aquí. */
@@ -461,40 +534,23 @@ function bm_infAvanzar(PDO $pdo, int $uid, bool $continuar): array {
         if ($continuar) {
             if ($f['estado'] !== 'superada') throw new InvalidArgumentException('No hay ninguna ronda superada');
             $ronda = (int)$f['ronda'] + 1;
-            $pend = (int)$f['pendientes'];
+            bm_infCobrar($pdo, $uid);
         } else {
             if (in_array($f['estado'], ['jugando', 'superada'], true)) throw new InvalidArgumentException('Ya tienes una partida en marcha');
             $ronda = 1;
-            $pend = 0;
+            $pdo->prepare("UPDATE bm_infinito SET pendientes = 0, cobrado = 0 WHERE user_id = ?")->execute([$uid]);
         }
         $r = bm_ronda($ronda);
         $tid = bm_nuevoTablero($pdo, $r['w'], $r['h'], $r['m']);
         $pid = bm_crearPartida($pdo, $uid, 'inf', $tid, null, null, $ronda);
-        $pdo->prepare("UPDATE bm_infinito SET estado = 'jugando', ronda = ?, partida_id = ?, pendientes = ? WHERE user_id = ?")
-            ->execute([$ronda, $pid, $pend, $uid]);
+        $pdo->prepare("UPDATE bm_infinito SET estado = 'jugando', ronda = ?, partida_id = ? WHERE user_id = ?")
+            ->execute([$ronda, $pid, $uid]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     return bm_infEstado($pdo, $uid);
-}
-
-/* Retirarse tras superar una ronda: lo acumulado pasa al saldo. */
-function bm_infRetirarse(PDO $pdo, int $uid): array {
-    $pdo->beginTransaction();
-    try {
-        $f = bm_infFila($pdo, $uid, true);
-        if ($f['estado'] !== 'superada') throw new InvalidArgumentException('Solo puedes retirarte al pasar una ronda');
-        $ganados = (int)$f['pendientes'];
-        bm_sumarPuntos($pdo, $uid, $ganados);
-        $pdo->prepare("UPDATE bm_infinito SET estado = 'retirada', pendientes = 0 WHERE user_id = ?")->execute([$uid]);
-        $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $e;
-    }
-    return ['infinito' => bm_infEstado($pdo, $uid), 'ganados' => $ganados];
 }
 
 /* ── Rankings (menú y panel de la derecha al jugar) ───────────────── */
@@ -530,17 +586,16 @@ function bm_rankingInf(PDO $pdo, int $uid): array {
     return ['lista' => $lista, 'yo' => $us[$uid] ?? null];
 }
 
-/* Los 3 mejores tiempos de hoy en un tablero del día. */
-function bm_rankingDia(PDO $pdo, int $uid, int $nivel): array {
-    $st = $pdo->prepare("SELECT user_id, ms FROM bm_partidas WHERE dia = ? AND nivel = ? AND modo = 'dia' AND estado = 'ganada'
-                          ORDER BY ms ASC, fin_ms ASC LIMIT 3");
-    $st->execute([bm_hoy(), $nivel]);
-    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    $us = bm_usuarios($pdo, array_column($rows, 'user_id'));
+/* Clasificación entera del tablero de hoy. */
+function bm_rankingDia(PDO $pdo, int $uid): array {
+    $hoy = bm_hoy();
+    $p = bm_miaDia($pdo, $uid, $hoy);
+    $filas = bm_clasificacion($pdo, $hoy, $p ? (int)$p['nivel'] : bm_nivelDia($pdo, $hoy));
+    $us = bm_usuarios($pdo, array_column($filas, 'user_id'));
     $lista = [];
-    foreach ($rows as $r) {
-        if (!isset($us[(int)$r['user_id']])) continue;
-        $lista[] = $us[(int)$r['user_id']] + ['valor' => (int)$r['ms'], 'yo' => (int)$r['user_id'] === $uid];
+    foreach ($filas as $f) {
+        if (!isset($us[$f['user_id']])) continue;
+        $lista[] = $us[$f['user_id']] + ['pct' => $f['pct'], 'ms' => $f['ms'], 'estado' => $f['estado'], 'yo' => $f['user_id'] === $uid];
     }
     return ['lista' => $lista];
 }

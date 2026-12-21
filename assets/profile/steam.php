@@ -283,6 +283,24 @@ function steam_hours(array $g): ?float {
     return $g['minutes'] === null ? null : round($g['minutes'] / 60, 1);
 }
 
+/* Deja en caché, en paralelo, lo que steam_achievements va a pedir de
+   esos juegos (esquema, % global y los del jugador). Al abrir un perfil
+   con los expositores de Steam, con la caché caducada, se pedían uno
+   detrás de otro: 3 llamadas por juego y hasta 15 juegos en "los más
+   raros", segundos de espera. Lo que ya está en caché no se vuelve a
+   pedir (steam_getMany). */
+function steam_precalentar(string $sid, array $appids): void {
+    if (steam_key() === '') return;
+    $reqs = [];
+    foreach (array_unique(array_map('intval', $appids)) as $app) {
+        if ($app <= 0) continue;
+        $reqs["s$app"] = [steam_apiUrl('/ISteamUserStats/GetSchemaForGame/v2/', ['appid' => $app, 'l' => 'spanish']), 'steam_schema_' . $app, 7 * 86400];
+        $reqs["g$app"] = [steam_apiUrl('/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/', ['gameid' => $app]), 'steam_global_' . $app, 7 * 86400];
+        $reqs["m$app"] = [steam_apiUrl('/ISteamUserStats/GetPlayerAchievements/v1/', ['steamid' => $sid, 'appid' => $app]), 'steam_ach_' . $sid . '_' . $app, 12 * 3600];
+    }
+    if ($reqs) steam_getMany($reqs);
+}
+
 /* Logros de un juego: nombre, descripción, icono, % global y, si se pasa
    el jugador, si lo tiene y cuándo. [] si el juego no tiene logros. */
 function steam_achievements(string $sid, int $appid): array {

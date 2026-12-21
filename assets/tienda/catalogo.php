@@ -41,6 +41,17 @@ function tiendaCatalogo(): ?array {
 
     $slugOk = function($s) { return is_string($s) && preg_match('/^[a-z0-9_-]{1,60}$/', $s); };
 
+    /* Temporadas (objetos de evento): mes-día de inicio y de fin. */
+    $temporadas = [];
+    foreach ((array)($data['temporadas'] ?? []) as $id => $t) {
+        $md = '/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/';
+        if (!$slugOk($id) || !preg_match($md, (string)($t['desde'] ?? '')) || !preg_match($md, (string)($t['hasta'] ?? ''))) {
+            error_log('tienda: temporada no válida en catalogo.json: ' . json_encode([$id => $t]));
+            continue;
+        }
+        $temporadas[$id] = ['desde' => $t['desde'], 'hasta' => $t['hasta']];
+    }
+
     $pestanas = [];
     foreach ($data['pestanas'] as $p) {
         if (!is_array($p) || !$slugOk($p['id'] ?? null)) continue;
@@ -87,10 +98,12 @@ function tiendaCatalogo(): ?array {
             'fuente_local'    => !empty($o['local']),
             'fuente_pesos'    => (is_string($o['pesos'] ?? null) && preg_match('/^\d{3}(;\d{3})*$/', $o['pesos'])) ? $o['pesos'] : '',
             'incluida'        => $slugOk($o['incluida'] ?? null) ? $o['incluida'] : null,
+            /* Objeto de evento: id de "temporadas" (tiendaTemporada). */
+            'temporada'       => isset($o['temporada']) ? (string)$o['temporada'] : null,
         ];
     }
 
-    $cache = ['pestanas' => $pestanas, 'objetos' => $objetos, 'hash' => sha1($raw)];
+    $cache = ['pestanas' => $pestanas, 'objetos' => $objetos, 'temporadas' => $temporadas, 'hash' => sha1($raw)];
     return $cache;
 }
 
@@ -100,6 +113,37 @@ function tiendaMarcoValido($m): ?string {
     if ($m === 'css') return 'css';
     if (is_string($m) && preg_match('#^assets/img/marcos/[A-Za-z0-9_-]+\.(png|gif|webp)$#', $m)) return $m;
     return null;
+}
+
+/* Objetos de evento ("temporada" en catalogo.json): null = se vende
+   siempre; si no, ['abierta' => bool, 'hasta' => '6 de enero'] con la
+   fecha de Madrid. Fuera de sus fechas la tienda (tienda/api.php) no lo
+   enseña ni deja comprarlo o regalarlo; quien lo tiene lo conserva. No va
+   en tienda_items: así no hay que sincronizar nada al cambiar de día.
+   Con una temporada que no existe, cerrado (un error al escribirla no
+   deja a la venta algo que no toca). */
+function tiendaTemporada(string $categoria, string $slug): ?array {
+    static $mapa = null;
+    $c = tiendaCatalogo();
+    if ($mapa === null) {
+        $mapa = [];
+        foreach ($c['objetos'] ?? [] as $o) if ($o['temporada'] !== null) $mapa[$o['categoria'] . '/' . $o['slug']] = $o['temporada'];
+    }
+    $id = $mapa["$categoria/$slug"] ?? null;
+    if ($id === null) return null;
+    $t = $c['temporadas'][$id] ?? null;
+    if (!$t) return ['abierta' => false, 'hasta' => ''];
+    $hoy = (new DateTime('now', new DateTimeZone('Europe/Madrid')))->format('m-d');
+    /* Si cruza el año (12-24 → 01-06), vale cualquiera de los dos lados. */
+    $abierta = $t['desde'] <= $t['hasta'] ? ($hoy >= $t['desde'] && $hoy <= $t['hasta'])
+                                          : ($hoy >= $t['desde'] || $hoy <= $t['hasta']);
+    $meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    [$m, $d] = array_map('intval', explode('-', $t['hasta']));
+    return ['abierta' => $abierta, 'hasta' => $d . ' de ' . $meses[$m - 1]];
+}
+function tiendaEnVenta(string $categoria, string $slug): bool {
+    $t = tiendaTemporada($categoria, $slug);
+    return $t === null || $t['abierta'];
 }
 
 /* Pestañas de la tienda (para pintarlas en tienda.php / tienda-mobile.php). */
@@ -203,19 +247,6 @@ function tiendaBuscarFila(array $filas, array $o, array $usados): ?int {
        la anterior del mismo expositor.
    La usan tienda api `buy` y, con la misma regla, tienda.php y
    tienda-mobile.php (tiendaPrevSlug en JS). */
-/* Objetos que de momento solo se venden con funciones de dev
-   (melon_funcionesDev): las mejoras de Obras de la Galería, mientras la
-   Galería con comunidad no está en main. La tienda (PC y móvil) los
-   esconde con TIENDA_DEV y la API no deja comprarlos ni regalarlos. */
-function tiendaSoloDev(string $slug): bool {
-    return (bool)preg_match('/^gal-obras-\d$/', $slug);
-}
-function tiendaItemVisible(PDO $pdo, string $userKey, string $slug): bool {
-    if (!tiendaSoloDev($slug)) return true;
-    require_once dirname(__DIR__) . '/php/modo-dev.php';
-    return melon_funcionesDev($pdo, $userKey);
-}
-
 function tiendaPrevSlug(string $slug): ?string {
     if (preg_match('/^expositor-hueco-(\d)$/', $slug, $m) && (int)$m[1] > 3) return 'expositor-hueco-' . ((int)$m[1] - 1);
     if (preg_match('/^(media-[a-z]+)-(\d)$/', $slug, $m) && (int)$m[2] > 4) return $m[1] . '-' . ((int)$m[2] - 1);

@@ -5,6 +5,7 @@
    Acciones (vía ?action= o $_POST['action']):
 
    GET   ?action=get-profile
+   POST  ?action=novedad-vista     (aviso de versión nueva visto, assets/php/novedades.php)
    GET   ?action=get-lists
    GET   ?action=get-profile-notifs
    GET   ?action=get-followers
@@ -34,6 +35,7 @@
    GET   ?action=my-frames
    POST  ?action=set-frame             { slug }            ('' = sin marco)
    POST  ?action=streak-claim          {}                  (racha: racha.php)
+   GET   ?action=aniversario                               (22 de diciembre: puntos y aviso, una vez)
    GET   ?action=racha-aviso                               (racha encendida sola: el aviso, una vez)
    GET   ?action=invites                                   (invitaciones: racha.php)
    GET   ?action=steam-search-games&q=…   (juegos de la tienda que no tiene pero con logros suyos)
@@ -648,11 +650,26 @@ switch ($action) {
 
 /* ─── Perfil básico ─────────────────────────────────────── */
 
+/* El aviso de versión nueva (haro / aviso del móvil): pulsado "Ver
+   changelog" o "Cerrar", no vuelve a salir hasta la siguiente versión. */
+case 'novedad-vista': {
+    require_once dirname(__DIR__) . '/php/novedades.php';
+    nov_marcar($pdo, $userKey);
+    jsonResponse(['ok' => true]);
+}
+
 case 'get-profile': {
     $uid = pf_uid($pdo, $userKey);
     if (!$uid) jsonResponse(pf_emptyProfile());
     require_once __DIR__ . '/perfil2.php';
-    jsonResponse(pf_buildFullProfile($pdo, $uid) + ['v2' => pf2_profile($pdo, $uid, $uid)]);
+    /* followers (los que me siguen) va aquí también: el escritorio lo
+       pedía después con get-followers, una petición más en fila al abrir
+       el perfil. get-followers sigue para refrescarlo suelto. */
+    $st = $pdo->prepare("SELECT u.user_key FROM follows f JOIN usuarios u ON f.follower_id = u.id
+                          WHERE f.followee_id = ? ORDER BY f.created_at ASC");
+    $st->execute([$uid]);
+    jsonResponse(pf_buildFullProfile($pdo, $uid) + ['followers' => $st->fetchAll(PDO::FETCH_COLUMN),
+                                                    'v2' => pf2_profile($pdo, $uid, $uid)]);
 }
 
 case 'add-post': {
@@ -2455,6 +2472,15 @@ case 'racha-aviso': {
     ]]);
 }
 
+/* Aniversario de Melon (assets/php/aniversario.php): da los puntos del
+   día si faltaban y devuelve el aviso, una vez. */
+case 'aniversario': {
+    require_once dirname(__DIR__) . '/php/aniversario.php';
+    $uid = pf_uid($pdo, $userKey);
+    if (!$uid) jsonError('Usuario no encontrado', 500);
+    jsonResponse(['ok' => true, 'aviso' => aniv_aviso($pdo, (int)$uid)]);
+}
+
 /* Invitaciones (racha.php): las mías, para la ventana "Invitar". */
 case 'invites': {
     require_once __DIR__ . '/racha.php';
@@ -2962,18 +2988,12 @@ case 'melon-reviews': {
 
     /* Premios de todas las reseñas de la lista, en dos consultas
        (assets/galeria/premios.php). */
-    /* SOLO DEV hasta lanzar la Galería con comunidad: fuera, sin premios
-       (y sin crear sus tablas en main). */
-    require_once dirname(__DIR__) . '/php/modo-dev.php';
-    $premiosRes = $misPremios = [];
-    if (melon_funcionesDev($pdo, $userKey)) {
-        require_once dirname(__DIR__) . '/galeria/premios.php';
-        premios_esquema($pdo);
-        $claves = [];
-        foreach ($groups as $g) foreach ($g['reviews'] as $rv) $claves[] = $rv['_clave'];
-        $premiosRes = premios_resumen($pdo, 'resena', $claves);
-        $misPremios = premios_mios($pdo, (int)pf_uid($pdo, $userKey), 'resena', $claves);
-    }
+    require_once dirname(__DIR__) . '/galeria/premios.php';
+    premios_esquema($pdo);
+    $claves = [];
+    foreach ($groups as $g) foreach ($g['reviews'] as $rv) $claves[] = $rv['_clave'];
+    $premiosRes = premios_resumen($pdo, 'resena', $claves);
+    $misPremios = premios_mios($pdo, (int)pf_uid($pdo, $userKey), 'resena', $claves);
     foreach ($groups as &$g) {
         foreach ($g['reviews'] as &$rv) {
             $rv['premios']    = (object)($premiosRes[$rv['_clave']] ?? []);

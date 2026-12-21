@@ -38,7 +38,6 @@
 require_once dirname(__DIR__) . '/cache-helpers.php';   /* portadas de álbum en caché (find-album) */
 require_once __DIR__ . '/steam.php';                     /* fase 2: horas y logros de Steam */
 require_once __DIR__ . '/racha.php';                     /* racha diaria (fueguito) e invitaciones */
-require_once dirname(__DIR__) . '/php/modo-dev.php';     /* expositores de la Galería: solo dev de momento */
 
 const PF2_BASE_SLOTS   = 2;
 const PF2_SLOT_SLUGS   = ['expositor-hueco-3', 'expositor-hueco-4', 'expositor-hueco-5'];
@@ -58,11 +57,6 @@ const PF2_PLAYLIST_TRACKS = 5;
 const PF2_MAX_SHOTS    = 3;
 const PF2_GAL_BASE     = 3;                                        /* Obras de la Galería: + gal-obras-4 y -5 */
 const PF2_GAL_MAX      = 5;
-/* SOLO DEV hasta lanzar la Galería con comunidad en main: sin funciones
-   de dev (melon_funcionesDev de quien mira) los gal_* no se mandan, y al
-   guardar desde fuera de dev se conservan los que ya hubiera. */
-function pf2_galDev(PDO $pdo): bool { return melon_funcionesDev($pdo); }
-function pf2_esGal(string $type): bool { return strpos($type, 'gal_') === 0; }
 
 /* Medallas: [clave, nombre, emoji, unidad, umbrales bronce/plata/oro].
    De dónde sale cada número: pf2_stats. "Veterano" va por años (365,
@@ -417,32 +411,69 @@ function pf2_fechaUmbral(PDO $pdo, int $uid, string $key, int $th): ?string {
     return null;
 }
 
-function pf2_stats(PDO $pdo, int $uid): array {
-    $secs = (int)pf2_one($pdo, "SELECT COALESCE(SUM(IF(duration_s > 0, duration_s, 180)), 0) FROM music_plays WHERE user_id = ?", [$uid]);
-    /* Cada parte va por separado (pf2_one da 0 si falla): si un juego o
-       una tabla no está, el resto se sigue contando. */
-    $n = fn(string $sql, array $a) => (int)pf2_one($pdo, $sql, $a);
-    $vals = [
+/* Los valores de las medallas (horas escuchadas, reseñas, arte, días,
+   partidas ganadas y puntos gastados) de VARIOS usuarios a la vez: cada
+   parte es una consulta agrupada por usuario, así que cuesta lo mismo
+   con 1 que con 30. Antes la lista de amigos llamaba a pf2_stats por
+   cada amigo (unas 15 consultas por cabeza, la suma de todo lo que ha
+   escuchado incluida) solo para sacar su nivel, y era lo que más tardaba
+   al abrir un perfil. Cada parte va por separado: si un juego o una
+   tabla no está, el resto se sigue contando. */
+function pf2_valores(PDO $pdo, array $uids): array {
+    $uids = array_values(array_unique(array_map('intval', $uids)));
+    $vals = [];
+    foreach ($uids as $u) $vals[$u] = ['listen' => 0, 'reviews' => 0, 'art' => 0, 'days' => 0, 'games' => 0, 'spent' => 0];
+    if (!$uids) return $vals;
+    $ph = implode(',', array_fill(0, count($uids), '?'));
+    /* [clave, SQL que devuelve (usuario, cantidad), repeticiones de la lista de ids] */
+    $partes = [
         /* Lo escuchado de verdad (el reproductor manda los segundos). */
-        'listen'  => intdiv($secs, 3600),
+        ['listen',  "SELECT user_id, SUM(IF(duration_s > 0, duration_s, 180)) FROM music_plays WHERE user_id IN ($ph) GROUP BY user_id", 1],
         /* Reseñas con estrellas que siguen en una lista (no las de cosas borradas). */
-        'reviews' => $n("SELECT COUNT(*) FROM list_item_reviews r JOIN list_items i ON i.id = r.item_id WHERE r.user_id = ?", [$uid]),
-        'art'     => $n("SELECT COUNT(*) FROM webhook_posts WHERE user_id = ? AND kind = 'discord'", [$uid]),
-        'days'    => $n("SELECT GREATEST(0, DATEDIFF(NOW(), created_at)) FROM usuarios WHERE id = ?", [$uid]),
+        ['reviews', "SELECT r.user_id, COUNT(*) FROM list_item_reviews r JOIN list_items i ON i.id = r.item_id WHERE r.user_id IN ($ph) GROUP BY r.user_id", 1],
+        ['art',     "SELECT user_id, COUNT(*) FROM webhook_posts WHERE user_id IN ($ph) AND kind = 'discord' GROUP BY user_id", 1],
+        ['days',    "SELECT id, GREATEST(0, DATEDIFF(NOW(), created_at)) FROM usuarios WHERE id IN ($ph)", 1],
         /* Ganadas: Wordelon acertado, Buscaminas ganada (diaria o ronda
            del infinito) y Ajedrez ganado (retos y torneos). */
-        'games'   => $n("SELECT COUNT(*) FROM wordelon_partidas WHERE user_id = ? AND acertado = 1", [$uid])
-                   + $n("SELECT COUNT(*) FROM bm_partidas WHERE user_id = ? AND estado = 'ganada'", [$uid])
-                   + $n("SELECT COUNT(*) FROM ajz_partidas WHERE estado = 'terminada'
-                           AND ((blanco_id = ? AND resultado = '1-0') OR (negro_id = ? AND resultado = '0-1'))", [$uid, $uid]),
+        ['games',   "SELECT user_id, COUNT(*) FROM wordelon_partidas WHERE user_id IN ($ph) AND acertado = 1 GROUP BY user_id", 1],
+        ['games',   "SELECT user_id, COUNT(*) FROM bm_partidas WHERE user_id IN ($ph) AND estado = 'ganada' GROUP BY user_id", 1],
+        ['games',   "SELECT IF(resultado = '1-0', blanco_id, negro_id) g, COUNT(*) FROM ajz_partidas WHERE estado = 'terminada'
+                       AND ((blanco_id IN ($ph) AND resultado = '1-0') OR (negro_id IN ($ph) AND resultado = '0-1')) GROUP BY g", 2],
         /* Gastados: compras de la tienda (tienda_gastos, una fila por
            compra), regalos enviados que no se devolvieron y apuestas de
            ajedrez perdidas. */
-        'spent'   => $n("SELECT COALESCE(SUM(precio), 0) FROM tienda_gastos WHERE user_id = ?", [$uid])
-                   + $n("SELECT COALESCE(SUM(precio), 0) FROM tienda_regalos WHERE from_user_id = ? AND estado NOT IN ('rechazado', 'devuelto')", [$uid])
-                   + $n("SELECT COALESCE(SUM(apuesta), 0) FROM ajz_partidas WHERE estado = 'terminada' AND apuesta > 0
-                           AND ((blanco_id = ? AND resultado = '0-1') OR (negro_id = ? AND resultado = '1-0'))", [$uid, $uid]),
+        ['spent',   "SELECT user_id, SUM(precio) FROM tienda_gastos WHERE user_id IN ($ph) GROUP BY user_id", 1],
+        ['spent',   "SELECT from_user_id, SUM(precio) FROM tienda_regalos WHERE from_user_id IN ($ph) AND estado NOT IN ('rechazado', 'devuelto') GROUP BY from_user_id", 1],
+        ['spent',   "SELECT IF(resultado = '0-1', blanco_id, negro_id) p, SUM(apuesta) FROM ajz_partidas WHERE estado = 'terminada' AND apuesta > 0
+                       AND ((blanco_id IN ($ph) AND resultado = '0-1') OR (negro_id IN ($ph) AND resultado = '1-0')) GROUP BY p", 2],
     ];
+    foreach ($partes as [$k, $sql, $veces]) {
+        try {
+            $st = $pdo->prepare($sql);
+            $st->execute($veces === 2 ? array_merge($uids, $uids) : $uids);
+            foreach ($st->fetchAll(PDO::FETCH_NUM) as [$u, $n]) {
+                if (isset($vals[(int)$u])) $vals[(int)$u][$k] += (int)$n;
+            }
+        } catch (Throwable $e) { /* esa tabla no está en este entorno */ }
+    }
+    foreach ($vals as &$v) $v['listen'] = intdiv($v['listen'], 3600);
+    unset($v);
+    return $vals;
+}
+
+/* XP de las medallas con esos valores (la de Tester no da XP). */
+function pf2_xp(array $vals): int {
+    $xp = 0;
+    foreach (PF2_MEDALS as [$key, , , , $th]) {
+        $tier = 0;
+        foreach ($th as $i => $t) if ($vals[$key] >= $t) $tier = $i + 1;
+        $xp += PF2_TIER_XP[$tier];
+    }
+    return $xp;
+}
+
+function pf2_stats(PDO $pdo, int $uid): array {
+    $vals = pf2_valores($pdo, [$uid])[$uid];
     $medals = [];
     $xp = 0;
     foreach (PF2_MEDALS as [$key, $name, $emoji, $unit, $th]) {
@@ -493,10 +524,9 @@ function pf2_stats(PDO $pdo, int $uid): array {
     }
     /* Premios recibidos (Galería y reseñas, assets/galeria/premios.php):
        como las medallas, solo los que tiene, en el orden de los tipos. Si
-       la tabla aún no existe (nadie ha abierto la Galería), ninguno.
-       Solo dev de momento (pf2_galDev). */
+       la tabla aún no existe (nadie ha abierto la Galería), ninguno. */
     $premios = [];
-    if (pf2_galDev($pdo)) try {
+    try {
         require_once dirname(__DIR__) . '/galeria/premios.php';
         $porTipo = [];
         $st = $pdo->prepare('SELECT tipo, COUNT(*) n FROM melon_premios WHERE para_id = ? GROUP BY tipo');
@@ -538,10 +568,13 @@ function pf2_friends(PDO $pdo, int $uid): array {
         $sp->execute($ids);
         $vistos = $sp->fetchAll(PDO::FETCH_KEY_PAIR);
     } catch (Throwable $e) { /* sin tabla de presencia */ }
+    /* El nivel de todos de una vez (pf2_valores), no un pf2_stats entero
+       por amigo. */
+    $vals = pf2_valores($pdo, $ids);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $out[] = ['key' => $r['user_key'], 'label' => pf2_label($r), 'image' => pf2_avatar($r),
-                  'level' => (int)pf2_stats($pdo, (int)$r['id'])['level'],
+                  'level' => pf2_nivel(pf2_xp($vals[(int)$r['id']]))[0],
                   'lastSeen' => (int)($vistos[$r['id']] ?? 0)];
     }
     /* Como en Steam: de mayor a menor nivel (a igualdad, por nombre). */
@@ -682,14 +715,9 @@ function pf2_saveShowcases(PDO $pdo, int $uid, array $list): array {
         if ($n) $clean[] = $n;
     }
     $clean = pf2_dedupeMedia($clean);
-    $galDev = pf2_galDev($pdo);
-    if (!$galDev) $clean = array_values(array_filter($clean, fn($s) => !pf2_esGal($s['type'])));
     if (count($clean) > $slots) {
         return ['ok' => false, 'error' => 'Solo tienes ' . $slots . ' huecos de expositor.'];
     }
-    /* Fuera de dev no se ven: se guardan detrás (sin contar hueco, que
-       quien guarda no los ve) para no perderlos. */
-    if (!$galDev) foreach (pf2_rawShowcases($pdo, $uid) as $s) if (pf2_esGal($s['type'])) $clean[] = $s;
     $pdo->beginTransaction();
     try {
         $pdo->prepare("DELETE FROM profile_showcases WHERE user_id = ?")->execute([$uid]);
@@ -716,7 +744,28 @@ function pf2_showcases(PDO $pdo, int $uid, int $viewerUid = 0): array {
         if ($s['type'] === 'media' && $s['config']['cat'] === 'games') $favTitles = array_slice($s['config']['titles'], 0, $perks['media']['games']);
     }
     $viewerUid = $viewerUid ?: $uid;
-    if (!pf2_galDev($pdo)) $raw = array_values(array_filter($raw, fn($s) => !pf2_esGal($s['type'])));
+    /* Los logros de todos los juegos que van a salir, pedidos a Steam a
+       la vez (steam_precalentar) antes de pintar uno a uno. Solo los de
+       su biblioteca: los de fuera los busca steam_resolve, que ya va en
+       paralelo. */
+    if ($owned) {
+        $apps = [];
+        $titulo = function (string $t) use ($owned, &$apps) { if ($g = steam_match($owned, $t)) $apps[] = $g['appid']; };
+        foreach ($raw as $s) {
+            $c = $s['config'];
+            if (isset(PF2_PAID[$s['type']]) && !$perks['unlocked'][$s['type']]) continue;
+            if ($s['type'] === 'media' && $c['cat'] === 'games') foreach (array_slice($c['titles'], 0, $perks['media']['games']) as $t) $titulo($t);
+            elseif ($s['type'] === 'game_feat' && $c['title'] !== '') $titulo($c['title']);
+            elseif ($s['type'] === 'steam_ach') foreach ($c['items'] as $it) $apps[] = (int)$it['appid'];
+            elseif ($s['type'] === 'steam_rare') {
+                foreach ($favTitles as $t) $titulo($t);
+                $top = $owned;
+                usort($top, fn($a, $b) => $b['minutes'] <=> $a['minutes']);
+                foreach (array_slice($top, 0, 10) as $g) if ($g['minutes'] > 0) $apps[] = $g['appid'];
+            }
+        }
+        steam_precalentar($sid, $apps);
+    }
     foreach ($raw as $s) {
         $cfg = $s['config'];
         $data = [];
@@ -1107,6 +1156,5 @@ function pf2_profile(PDO $pdo, int $uid, int $viewerUid): array {
         'friends'   => pf2_friends($pdo, $uid),
         'steam'     => steam_state($pdo, $uid),
         'racha'     => racha_estado($pdo, $uid, $uid === $viewerUid),
-        'dev'       => pf2_galDev($pdo),   /* perfil-v2.js: tipos gal_* en "Añadir expositor" */
     ];
 }

@@ -63,6 +63,8 @@ case 'state': {
     ');
     $items->execute();
     $itemsRows = $items->fetchAll(PDO::FETCH_ASSOC);
+    /* Los de evento, solo en sus fechas (tiendaTemporada, catalogo.php). */
+    $itemsRows = array_values(array_filter($itemsRows, fn($it) => tiendaEnVenta((string)$it['categoria'], (string)$it['slug'])));
 
     /* IDs de items ya comprados por el usuario — el frontend los usa para
        deshabilitar el botón "Comprar" y mostrar "Ya lo tienes". */
@@ -82,6 +84,8 @@ case 'state': {
     $marcos = marcos_defs();
     foreach ($itemsRows as &$it) {
         $it['marco'] = ($it['categoria'] === 'perfil' && isset($marcos[$it['slug']])) ? $marcos[$it['slug']] : null;
+        $temp = tiendaTemporada((string)$it['categoria'], (string)$it['slug']);
+        $it['evento'] = $temp ? ['hasta' => $temp['hasta']] : null;
         /* Fuentes: familia y su CSS de Google Fonts, para la muestra. */
         $f = ($it['categoria'] === 'interfaces') ? ($fuentes[$it['slug']] ?? null) : null;
         $it['fuente'] = $f ? ['familia' => $f['familia'], 'url' => melonFuenteUrl($f), 'incluida' => $f['incluida']] : null;
@@ -156,11 +160,10 @@ case 'buy': {
     $discord = ['attempted' => false];
     $pdo->beginTransaction();
     try {
-        $itStmt = $pdo->prepare('SELECT id, nombre, slug, precio, discord_role_id FROM tienda_items WHERE id = ? AND activo = 1 FOR UPDATE');
+        $itStmt = $pdo->prepare('SELECT id, nombre, slug, categoria, precio, discord_role_id FROM tienda_items WHERE id = ? AND activo = 1 FOR UPDATE');
         $itStmt->execute([$itemId]);
         $item = $itStmt->fetch(PDO::FETCH_ASSOC);
-        if (!$item) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
-        if (!tiendaItemVisible($pdo, $userKey, (string)($item['slug'] ?? ''))) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
+        if (!$item || !tiendaEnVenta((string)$item['categoria'], (string)$item['slug'])) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
 
         /* Una recompensa solo se puede adquirir UNA vez por usuario. */
         $ownChk = $pdo->prepare('SELECT 1 FROM tienda_compras WHERE user_id = ? AND item_id = ? AND consumido_en IS NULL LIMIT 1');
@@ -341,11 +344,10 @@ case 'gift-answer': {
         $toId = (int)$t['id'];
         $pdo->beginTransaction();
         try {
-            $itStmt = $pdo->prepare('SELECT id, nombre, slug, precio, discord_role_id FROM tienda_items WHERE id = ? AND activo = 1 AND precio > 0 FOR UPDATE');
+            $itStmt = $pdo->prepare('SELECT id, nombre, slug, categoria, precio, discord_role_id FROM tienda_items WHERE id = ? AND activo = 1 AND precio > 0 FOR UPDATE');
             $itStmt->execute([$itemId]);
             $item = $itStmt->fetch(PDO::FETCH_ASSOC);
-            if (!$item) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
-            if (!tiendaItemVisible($pdo, $userKey, (string)($item['slug'] ?? ''))) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
+            if (!$item || !tiendaEnVenta((string)$item['categoria'], (string)$item['slug'])) { $pdo->rollBack(); jsonError('Item no disponible', 404); }
             $chk = $pdo->prepare('SELECT 1 FROM tienda_compras WHERE user_id = ? AND item_id = ? AND consumido_en IS NULL LIMIT 1');
             $chk->execute([$toId, $itemId]);
             if ($chk->fetchColumn()) { $pdo->rollBack(); jsonError('Ya lo tiene.', 409); }

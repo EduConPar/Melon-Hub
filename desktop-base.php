@@ -71,6 +71,10 @@ require_once __DIR__ . '/assets/php/timbre.php';
     return [$url, is_array($datos) ? $datos : []];
 })();
 
+/* Versión nueva sin anunciar (assets/php/novedades.php): la dice el haro. */
+require_once __DIR__ . '/assets/php/novedades.php';
+$novedad = nov_pendiente($pdo, (string)$desktopUserKey);
+
 /* Enlace compartido que espera desde index.php?abrir=… (assets/links.php):
    lo abre melonOpenLink al cargar. */
 require_once __DIR__ . '/assets/links.php';
@@ -108,11 +112,20 @@ $casillaModoDev = $esDevUsuario && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUI
 require_once __DIR__ . '/assets/php/beta.php';
 $esBeta = melon_esBeta($pdo, $desktopUserKey);
 $betaSuscrito = melon_betaSuscrito($pdo, $desktopUserKey);   /* la casilla; en dev $esBeta es siempre true */
-/* Melon Wrapped: en diciembre sale en el menú Inicio y lo anuncia el haro.
+/* Melon Wrapped: en sus fechas (wrapped-fechas.php, del 2 al 20 de
+   diciembre) sale en el menú Inicio y lo anuncia el haro.
    Hasta lanzarlo (melon_wrappedParaTodos), solo con las funciones de dev. */
 require_once __DIR__ . '/assets/music/wrapped-fechas.php';
 $wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
 $wrappedAnio = melon_wrappedAnio();
+/* Visto = en la cuenta (wrapped_vistos), no en este navegador: visto en el
+   móvil, aquí ya no se anuncia. Solo se consulta en sus fechas. */
+$wrappedAvisar = $wrappedDisponible && !melon_wrappedVisto($pdo, (int)userIdByKey((string)$desktopUserKey), $wrappedAnio);
+/* Aniversario de Melon (22 de diciembre): puntos por entrar ese día.
+   $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
+require_once __DIR__ . '/assets/php/aniversario.php';
+$anivEspera = aniv_espera();
+aniv_dar($pdo, (int)userIdByKey((string)$desktopUserKey));
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -890,31 +903,21 @@ window.DesktopState.whenReady = function(cb){
             style="flex:1; width:100%; border:none; display:block; background:#000;"></iframe>
 </div>
 
-<!-- VENTANA "Alimentar" — picker de comidas. Se monta con el catálogo
-     de assets/mascota/foods.php (no se duplica). Al click → POST feed
-     con el slug → cierra ventana → muestra reacción. -->
-<?php require_once __DIR__ . '/assets/mascota/foods.php'; ?>
+<!-- BANDEJA RÁPIDA de la mascota: la comida que hay en su despensa
+     (api.php?action=get-foods). Se arrastra hasta la mascota para
+     dársela (o clic). Se queda abierta para dar varias cosas. -->
 <div class="window" id="alimentar-window"
-     style="display:none; position:fixed; left:30vw; top:18vh; width:320px; z-index:560; flex-direction:column;">
+     style="display:none; position:fixed; left:30vw; top:18vh; width:276px; z-index:560; flex-direction:column;">
     <div class="title-bar" id="alimentar-titlebar">
-        <div class="title-bar-text">🍴 Alimentar</div>
+        <div class="title-bar-text">Bandeja rápida</div>
         <div class="title-bar-controls">
             <button aria-label="Close" id="alimentar-close"></button>
         </div>
     </div>
-    <div class="window-body" style="padding:8px;">
-        <p style="margin:0 0 8px;font-size:11px;">¿Qué le das?</p>
-        <div id="alimentar-grid"
-             style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
-            <?php foreach (MASCOTA_FOODS as $slug => $meta): ?>
-            <button type="button" class="alimentar-btn" data-slug="<?= htmlspecialchars($slug) ?>"
-                    title="<?= htmlspecialchars($meta['nombre']) ?>"
-                    style="min-width:0;min-height:60px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;">
-                <span style="font-size:24px;line-height:1;"><?= $meta['emoji'] ?></span>
-                <span style="font-size:9px;line-height:1.1;text-align:center;color:transparent;text-shadow:0 0 var(--text,#000);"><?= htmlspecialchars($meta['nombre']) ?></span>
-            </button>
-            <?php endforeach; ?>
-        </div>
+    <div class="window-body" style="padding:6px 8px 8px;">
+        <p style="margin:0 0 6px;font-size:11px;color:var(--text-muted,#555);">Arrastra la comida hasta él</p>
+        <div id="alimentar-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-height:260px;overflow-y:auto;"></div>
+        <p id="alimentar-vacio" style="display:none;margin:4px 0 0;font-size:11px;">No queda comida en la despensa. Mañana llega la ración del día, o compra algo en el mercado de su ficha.</p>
     </div>
 </div>
 
@@ -1044,7 +1047,7 @@ window.DesktopState.whenReady = function(cb){
         <div id="start-sidebar">MelonOS 98</div>
         <div id="start-menu-items">
             <?php if ($wrappedDisponible): ?>
-            <!-- Melon Wrapped (diciembre, assets/music/wrapped-fechas.php): volver a abrirlo cuando se quiera. -->
+            <!-- Melon Wrapped (del 2 al 20 de diciembre, assets/music/wrapped-fechas.php): volver a abrirlo cuando se quiera. -->
             <a class="menu-item" href="#" id="menu-wrapped">Melon Wrapped <?= $wrappedAnio ?>...</a>
             <?php endif; ?>
             <?php if ($funcionesDev): ?>
@@ -1743,6 +1746,36 @@ var _betaSuscrito = <?php echo $betaSuscrito ? 'true' : 'false'; ?>;
     function close(){ modal.style.display = 'none'; }
     link.addEventListener('click', open);
     document.getElementById('changelog-x').addEventListener('click', close);
+    /* Para el aviso de versión nueva: abierto por arriba, que es donde
+       está la última versión. */
+    window.melonAbrirChangelog = function(){ open(); bodyEl.scrollTop = 0; };
+})();
+
+/* Versión nueva (assets/php/novedades.php): el haro avisa de que ha habido
+   una update con dos botones, "Ver changelog" (lo abre por la última
+   versión) y "Cerrar". Los dos la dan por vista; sin pulsar ninguno,
+   vuelve a salir la próxima vez que se abra Melon Hub. */
+(function avisoNovedad(){
+    var version = <?= json_encode($novedad) ?>;
+    if (!version) return;
+    function vista(){
+        fetch('assets/profile/api.php?action=novedad-vista', { method: 'POST', credentials: 'same-origin' }).catch(function(){});
+    }
+    setTimeout(function(){
+        if (!window.notifSystem) return;
+        window.notifSystem.show({
+            id:            'novedad-' + version,
+            type:          'action',
+            title:         'Nueva actualización',
+            message:       'Melon Hub se ha actualizado a la ' + version + '. ¿Quieres ver qué hay de nuevo?',
+            sentAt:        Math.floor(Date.now() / 1000),
+            rejectLabel:   'Cerrar',
+            acceptLabel:   'Ver changelog',
+            acceptPrimary: true,
+            onReject:      vista,
+            onAccept:      function(){ vista(); if (window.melonAbrirChangelog) window.melonAbrirChangelog(); }
+        });
+    }, 3000);
 })();
 
 /* Estilos básicos para el body del changelog en desktop. */
@@ -3104,12 +3137,8 @@ window.notifSystem = (function() {
             })
             .catch(function() {});
     }
-    /* SOLO DEV hasta lanzar la Galería con comunidad (la API de la
-       Galería contesta 403 fuera de dev). */
-    if (<?= $funcionesDev ? 'true' : 'false' ?>) {
-        setTimeout(pollPremios, 6500);
-        window.melonTimbre.on('premio', pollPremios, 120000);
-    }
+    setTimeout(pollPremios, 6500);
+    window.melonTimbre.on('premio', pollPremios, 120000);
 
     /* Racha encendida sola (assets/profile/racha.php, racha_auto): al
        escuchar, reseñar, jugar o escribir, el servidor la enciende y toca
@@ -3130,6 +3159,22 @@ window.notifSystem = (function() {
     }
     setTimeout(pollRacha, 7000);
     window.melonTimbre.on('racha', pollRacha, 120000);
+
+<?php if ($anivEspera !== null): ?>
+    /* Aniversario de Melon (assets/php/aniversario.php): hoy, al entrar;
+       la víspera, pasada la medianoche si esto sigue abierto (repartido
+       en un minuto para no ir todos a la vez). */
+    setTimeout(function() {
+        if (!window.notifSystem) return;
+        fetch('assets/profile/api.php?action=aniversario', { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                var a = d && d.aviso;
+                if (a) window.notifSystem.show({ id: a.id, type: 'info', sentAt: Math.floor(Date.now() / 1000), title: a.titulo, message: a.mensaje });
+            })
+            .catch(function() {});
+    }, <?= $anivEspera ? ($anivEspera + random_int(2, 60)) * 1000 : 4000 ?>);
+<?php endif; ?>
 
     /* Encuesta de satisfacción (assets/encuestas/encuestas.php): se
        pregunta una vez al abrir el escritorio si toca; si sí, avisa el
@@ -4765,9 +4810,105 @@ window.notifSystem = (function() {
         if (taskbarManager.isRegistered('alimentar-window')) {
             taskbarManager.restore('alimentar-window');
         } else {
-            taskbarManager.register('alimentar-window', 'Alimentar', '🍴', 'flex');
+            taskbarManager.register('alimentar-window', 'Bandeja rápida', '🍴', 'flex');
         }
+        cargarBandeja();
     }
+    /* La ficha de la mascota (iframe) abre la bandeja desde «Alimentar». */
+    window.openAlimentarWindow = openAlimentarWindow;
+
+    /* Rellena la bandeja con lo que hay en la despensa. */
+    function cargarBandeja() {
+        fetch('assets/mascota/api.php?action=get-foods')
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.ok) return;
+                var grid = document.getElementById('alimentar-grid');
+                var hay = d.foods.filter(function (f) { return f.qty > 0; });
+                grid.innerHTML = '';
+                hay.forEach(function (f) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'alimentar-btn';
+                    b.dataset.slug = f.slug;
+                    b.title = f.nombre + (f.gusto ? ' · ' + f.gusto : '');
+                    b.style.cssText = 'position:relative;min-width:0;min-height:52px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:grab;touch-action:none;';
+                    b.innerHTML = '<span style="font-size:22px;line-height:1;pointer-events:none;">' + f.emoji + '</span>' +
+                        '<span style="font-size:9px;line-height:1.1;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;color:transparent;text-shadow:0 0 var(--btn-text,var(--text,#000));"></span>' +
+                        '<span style="position:absolute;top:1px;right:3px;font-size:9px;pointer-events:none;color:transparent;text-shadow:0 0 var(--btn-text,var(--text,#000));">x' + f.qty + '</span>';
+                    b.children[1].textContent = f.nombre;
+                    grid.appendChild(b);
+                });
+                document.getElementById('alimentar-vacio').style.display = hay.length ? 'none' : '';
+            })
+            .catch(function () {});
+    }
+
+    function darComida(slug) {
+        fetch('assets/mascota/api.php?action=feed', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({ alimento: slug }),
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var me = window.MascotaEngine;
+                if (!d || !d.ok) {
+                    var msg = (d && d.error) || 'No se pudo dar de comer.';
+                    if (me && me.isSpawned && me.isSpawned()) me.showBubble(msg, 2500);
+                    else if (window.notifSystem) window.notifSystem.show({ id: 'feed-err-' + Date.now(), type: 'error', title: 'Mascota', message: msg, autoDismissAfter: 3500 });
+                    return;
+                }
+                if (me && me.aplicar) me.aplicar('feed', d);
+                cargarBandeja();
+            })
+            .catch(function (e) { console.error('feed:', e); });
+    }
+
+    /* Arrastrar desde la bandeja hasta la mascota (o clic). */
+    (function bandejaArrastre() {
+        var grid = document.getElementById('alimentar-grid');
+        var origen = null, fantasma = null, x0 = 0, y0 = 0;
+        function sobreMascota(x, y) {
+            var st = window.MascotaEngine && window.MascotaEngine.getState && window.MascotaEngine.getState();
+            if (!st || !st.el) return false;
+            var r = st.el.getBoundingClientRect();
+            return x >= r.left + r.width * 0.15 && x <= r.right - r.width * 0.05 && y >= r.top && y <= r.bottom;
+        }
+        grid.addEventListener('pointerdown', function (e) {
+            var b = e.target.closest('.alimentar-btn');
+            if (!b || e.button > 0) return;
+            origen = b; x0 = e.clientX; y0 = e.clientY;
+            e.preventDefault();
+        });
+        document.addEventListener('pointermove', function (e) {
+            if (!origen) return;
+            if (!fantasma && Math.hypot(e.clientX - x0, e.clientY - y0) < 5) return;
+            if (!fantasma) {
+                fantasma = document.createElement('div');
+                fantasma.textContent = origen.children[0].textContent;
+                fantasma.style.cssText = 'position:fixed;z-index:99999;font-size:30px;line-height:1;pointer-events:none;transform:translate(-50%,-50%);';
+                document.body.appendChild(fantasma);
+            }
+            fantasma.style.left = e.clientX + 'px';
+            fantasma.style.top = e.clientY + 'px';
+            fantasma.style.filter = sobreMascota(e.clientX, e.clientY) ? 'drop-shadow(0 0 4px #ffe14d)' : '';
+        });
+        function soltar(e) {
+            if (!origen) return;
+            var slug = origen.dataset.slug;
+            if (fantasma) {
+                var x = e.clientX, y = e.clientY;
+                fantasma.remove(); fantasma = null;
+                if (sobreMascota(x, y)) darComida(slug);
+            } else if (e.type === 'pointerup') {
+                darComida(slug);
+            }
+            origen = null;
+        }
+        document.addEventListener('pointerup', soltar);
+        document.addEventListener('pointercancel', soltar);
+    })();
     document.getElementById('alimentar-close').addEventListener('click', function () {
         taskbarManager.unregister('alimentar-window');
     });
@@ -4806,20 +4947,18 @@ window.notifSystem = (function() {
         }
     });
 
-    /* Melon Wrapped disponible (diciembre, assets/music/wrapped-fechas.php):
+    /* Melon Wrapped disponible (assets/music/wrapped-fechas.php):
        aviso ESPECIAL del haro (pedido así: más llamativo y con botones
        para que se sepa que hay que responder): "Abrir" lo abre y ya no
        vuelve a salir ese año; "Más tarde" lo cierra y sale otra vez la
        próxima vez que se abra Melon Hub. Abrirlo desde el menú Inicio
-       ("Melon Wrapped AAAA...") también cuenta como visto. */
-    var wrappedAvisoKey = 'wrapped-avisado-<?= (int)$wrappedAnio ?>-' + <?= json_encode((string)$desktopUserKey) ?>;
-    function wrappedVisto() { try { localStorage.setItem(wrappedAvisoKey, '1'); } catch (_) {} }
+       ("Melon Wrapped AAAA...") o en el móvil también cuenta como visto:
+       lo apunta apps/wrapped.php en la cuenta al abrirse ($wrappedAvisar). */
     var menuWrapped = document.getElementById('menu-wrapped');
     if (menuWrapped) menuWrapped.addEventListener('click', function (e) {
         e.preventDefault();
         document.getElementById('start-menu').style.display = 'none';
         document.getElementById('start-btn').classList.remove('active');
-        wrappedVisto();
         openWrappedWindow(false);
     });
     /* El aviso en sí. `id` aparte porque notifSystem no repite un id ya
@@ -4840,76 +4979,21 @@ window.notifSystem = (function() {
             rejectLabel:   'Más tarde',
             acceptLabel:   'Abrir',
             acceptPrimary: true,
-            onAccept:      function () { wrappedVisto(); openWrappedWindow(false); },
+            onAccept:      function () { openWrappedWindow(false); },
         });
     }
     (function avisoWrapped() {
-        if (!<?= $wrappedDisponible ? 'true' : 'false' ?>) return;
-        try { if (localStorage.getItem(wrappedAvisoKey)) return; } catch (_) {}
+        if (!<?= $wrappedAvisar ? 'true' : 'false' ?>) return;
         setTimeout(function () { mostrarAvisoWrapped('wrapped-<?= (int)$wrappedAnio ?>'); }, 4000);
     })();
     /* Solo dev: "Reenviar aviso del Wrapped" del menú Inicio lo saca ya,
-       aunque se haya visto o no sea diciembre (para probarlo). */
+       aunque se haya visto o no sean sus fechas (para probarlo). */
     var menuWrappedAviso = document.getElementById('menu-wrapped-aviso');
     if (menuWrappedAviso) menuWrappedAviso.addEventListener('click', function (e) {
         e.preventDefault();
         document.getElementById('start-menu').style.display = 'none';
         document.getElementById('start-btn').classList.remove('active');
         mostrarAvisoWrapped('wrapped-dev-' + Date.now());
-    });
-
-    /* Click sobre cualquier botón de alimento → POST feed con su slug. */
-    document.querySelectorAll('.alimentar-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var slug = btn.dataset.slug;
-            fetch('assets/mascota/api.php?action=feed', {
-                method:  'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify({ alimento: slug }),
-            })
-                .then(function (r) { return r.json(); })
-                .then(function (d) {
-                    if (!d || !d.ok) {
-                        if (window.notifSystem) {
-                            window.notifSystem.show({
-                                id: 'feed-err-' + Date.now(),
-                                type: 'error',
-                                title: 'Error',
-                                message: (d && d.error) || 'No se pudo alimentar.',
-                                autoDismissAfter: 3500,
-                            });
-                        }
-                        return;
-                    }
-                    /* Sync stats locales del engine + animación de comer. */
-                    if (window.MascotaEngine && window.MascotaEngine.getState) {
-                        var st = window.MascotaEngine.getState();
-                        if (st && st.mascota) {
-                            st.mascota.hambre    = d.hambre;
-                            st.mascota.felicidad = d.felicidad;
-                        }
-                        if (window.MascotaEngine.feed) window.MascotaEngine.feed();
-                    }
-                    /* Burbuja de reacción según gusto. */
-                    var msgs = {
-                        love:    [d.emoji + ' ¡Adoro ' + d.nombre + '! 😍', '¡Mi favorito! ❤'],
-                        like:    ['¡Mmm, gracias! 😋',     '¡' + d.nombre + ' está rica!'],
-                        neutral: ['Gracias.',              '...mh, vale.'],
-                        dislike: ['Esto no me gusta 🙁',   '¿Otra vez ' + d.nombre + '?'],
-                        hate:    ['¡Puaj! 🤢 odio ' + d.nombre, '¡Eso es asqueroso!'],
-                    };
-                    var arr = msgs[d.reaccion] || msgs.neutral;
-                    var msg = arr[Math.floor(Math.random() * arr.length)];
-                    if (window.MascotaEngine && window.MascotaEngine.showBubble) {
-                        window.MascotaEngine.showBubble(msg, 3000);
-                    }
-                    /* Cerrar picker tras alimentar. */
-                    taskbarManager.unregister('alimentar-window');
-                    /* Refrescar ventana de gestión si está abierta. */
-                    if (window.refreshMascotaWindow) window.refreshMascotaWindow();
-                })
-                .catch(function (e) { console.error('feed:', e); });
-        });
     });
 
     /* Menú contextual del botón ⋯ */
@@ -4920,7 +5004,8 @@ window.notifSystem = (function() {
         var existing = document.getElementById('mascota-ctx-inline');
         if (existing) { existing.remove(); return; }
 
-        var menu = document.createElement('ul');
+        var isEgg = window.MascotaEngine && window.MascotaEngine.isEgg && window.MascotaEngine.isEgg();
+        var menu = document.createElement(isEgg ? 'ul' : 'div');
         menu.id        = 'mascota-ctx-inline';
         /* OJO: NO añadimos `desk-ctx` para que use SOLO los estilos de
            #mascota-ctx-inline (Win98 + tokens del tema). La clase
@@ -4930,7 +5015,6 @@ window.notifSystem = (function() {
            - HUEVO  → "Ver mascota" + "Dar calor" + eliminar
            - MASCOTA → "Ver mascota" + Alimentar/Jugar/Estado + eliminar
            Esto evita acciones inválidas (alimentar un huevo etc). */
-        var isEgg = window.MascotaEngine && window.MascotaEngine.isEgg && window.MascotaEngine.isEgg();
         var mascotaImg = '<img src="assets/img/appIcons/mascotaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:middle;">';
         var items;
         if (isEgg) {
@@ -4942,14 +5026,9 @@ window.notifSystem = (function() {
                 { icon: '<img src="assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">', label: 'Eliminar (testeo)', action: 'delete', danger: true },
             ];
         } else {
-            items = [
-                { icon: mascotaImg, label: 'Ver mascota',   action: 'open'   },
-                { icon: '🍕',        label: 'Alimentar',      action: 'feed'   },
-                { icon: '⚽',        label: 'Jugar',           action: 'play'   },
-                { icon: '💬',        label: '¿Cómo estás?',   action: 'status' },
-                { sep: true },
-                { icon: '<img src="assets/img/appIcons/trashIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">', label: 'Eliminar (testeo)', action: 'delete', danger: true },
-            ];
+            /* Mascota: rejilla de acciones (como en el diseño). */
+            menuMascota(menu);
+            items = [];
         }
 
         items.forEach(function (item) {
@@ -5000,6 +5079,67 @@ window.notifSystem = (function() {
         }, 0);
     });
 
+    /* Menú de la mascota nacida: «Nombre · Nivel N» y botones. «Jugar»
+       cambia la rejilla por los dos juegos. Los clics de dentro no lo
+       cierran salvo al elegir una acción. */
+    function menuMascota(menu) {
+        var st = window.MascotaEngine.getState();
+        var m = (st && st.mascota) || {};
+        menu.className = 'mm';
+        function pintar(jugar) {
+            var t = document.createElement('div');
+            t.className = 'mm-tit';
+            t.textContent = (m.nombre || 'Mascota') + (m.nivel ? ' · Nivel ' + m.nivel : '');
+            menu.innerHTML = '';
+            menu.appendChild(t);
+            var g = document.createElement('div');
+            g.className = 'mm-grid';
+            var botones = jugar
+                ? [['Tenis', 'tenis'], ['Escondite', 'escondite'], ['← Volver', 'volver', 'ancho']]
+                : [['Alimentar', 'feed'], ['Jugar', 'jugar'], ['Acariciar', 'acariciar'], ['Bañar', 'banar'],
+                   ['Dormir', 'dormir', 'ancho'], ['Abrir ficha', 'open', 'ancho prim']];
+            botones.forEach(function (b) {
+                var el = document.createElement('button');
+                el.type = 'button';
+                el.textContent = b[0];
+                el.dataset.acc = b[1];
+                if (b[2]) el.className = b[2];
+                g.appendChild(el);
+            });
+            menu.appendChild(g);
+            if (!jugar) {
+                var dev = document.createElement('div');
+                dev.className = 'mm-dev';
+                dev.innerHTML = '<button type="button" data-acc="pregunta">Pregunta (DEV)</button><button type="button" data-acc="delete">Eliminar (testeo)</button>';
+                menu.appendChild(dev);
+            }
+        }
+        pintar(false);
+        menu.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var b = e.target.closest('button[data-acc]');
+            if (!b) return;
+            var acc = b.dataset.acc;
+            if (acc === 'jugar')  { pintar(true);  return; }
+            if (acc === 'volver') { pintar(false); return; }
+            menu.remove();
+            handleMascotaMenuAction(acc);
+        });
+    }
+
+    /* Acariciar, bañar y dormir: la API y la reacción en el escritorio. */
+    function cuidado(accion) {
+        fetch('assets/mascota/api.php?action=' + accion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var me = window.MascotaEngine;
+                if (!me) return;
+                if (d && d.ok) me.aplicar(accion, d);
+                else me.showBubble((d && d.error) || 'Ahora no…', 2500);
+            })
+            .catch(function () {});
+    }
+
     function handleMascotaMenuAction(action) {
         switch (action) {
             case 'open':
@@ -5013,12 +5153,19 @@ window.notifSystem = (function() {
                 openAlimentarWindow();
                 break;
 
-            case 'play':
-                if (typeof window.MascotaEngine !== 'undefined') {
-                    window.MascotaEngine.play();
-                } else {
-                    openMascotaWindow();
-                }
+            case 'tenis':
+            case 'escondite':
+                if (window.MascotaEngine && window.MascotaEngine.jugar) window.MascotaEngine.jugar(action);
+                break;
+
+            case 'acariciar':
+            case 'banar':
+            case 'dormir':
+                cuidado(action);
+                break;
+
+            case 'pregunta':
+                if (window.MascotaEngine && window.MascotaEngine.preguntar) window.MascotaEngine.preguntar(true);
                 break;
 
             case 'warm':
@@ -5038,41 +5185,11 @@ window.notifSystem = (function() {
                 }
                 break;
 
-            case 'status':
-                if (typeof window.MascotaEngine !== 'undefined') {
-                    var s = window.MascotaEngine.getState();
-                    if (s && s.mascota) {
-                        var h = s.mascota.hambre;
-                        var f = s.mascota.felicidad;
-                        var msg;
-                        if (!s.mascota.viva)         msg = '💀 Ha muerto... ábrela para revivirla.';
-                        else if (h > 70 && f > 70)   msg = '😄 ¡Está genial!';
-                        else if (h < 25)              msg = '😢 Tiene mucha hambre...';
-                        else if (f < 30)              msg = '😔 Se siente sola.';
-                        else                          msg = '🙂 Bien (🍖' + h + ' ♥' + f + ')';
-                        window.notifSystem.show({
-                            id:    'mascota-status-' + Date.now(),
-                            type:  'info',
-                            title: '<img src="assets/img/appIcons/mascotaIcon.png" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;vertical-align:-2px;margin-right:4px;">Tu mascota',
-                            message: msg,
-                            autoDismissAfter: 4000,
-                        });
-                    } else {
-                        openMascotaWindow();
-                    }
-                } else {
-                    openMascotaWindow();
-                }
-                break;
-
             case 'delete':
                 /* TESTEO: borra mascota + memoria con confirmación.
                    Tras éxito, despawnea (limpia el DOM, oculta el
                    botón, para los loops). Próximo doble-click en el
                    icono creará un huevo nuevo. */
-                var ok = window.win98Confirm
-                    ? null  // wait for callback
-                    : window.confirm('¿Eliminar la mascota PARA SIEMPRE?\nSe borrarán todos sus datos. Solo para testeo.');
                 var doDelete = function () {
                     fetch('assets/mascota/api.php?action=delete', { method: 'POST' })
                         .then(function (r) { return r.json(); })
@@ -5097,11 +5214,12 @@ window.notifSystem = (function() {
                                         autoDismissAfter: 4000,
                                     });
                                 }
-                            } else {
-                                alert('Error al eliminar: ' + (d && d.error || 'desconocido'));
+                            } else if (window.notifSystem) {
+                                window.notifSystem.show({ id: 'mascota-del-err-' + Date.now(), type: 'error', title: 'Mascota',
+                                    message: 'Error al eliminar: ' + ((d && d.error) || 'desconocido'), autoDismissAfter: 4000 });
                             }
                         })
-                        .catch(function (e) { alert('Error de red: ' + e.message); });
+                        .catch(function () {});
                 };
                 if (window.win98Confirm) {
                     window.win98Confirm(
@@ -5109,7 +5227,7 @@ window.notifSystem = (function() {
                         'Eliminar mascota',
                         doDelete
                     );
-                } else if (ok) {
+                } else {
                     doDelete();
                 }
                 break;
@@ -5135,9 +5253,13 @@ window.notifSystem = (function() {
        etc.) sigan funcionando si algo más invoca MascotaEngine.spawn(). */
 
     var script  = document.createElement('script');
-    script.src  = 'assets/mascota/engine.js';
+    script.src  = 'assets/mascota/engine.js?v=<?= (int)@filemtime(__DIR__ . '/assets/mascota/engine.js') ?>';
     script.onload = function () {
         if (typeof window.MascotaEngine === 'undefined') return;
+        /* Juegos del escritorio, pregunta del foco y ventanas de premios. */
+        var esc = document.createElement('script');
+        esc.src = 'assets/mascota/escenas.js?v=<?= (int)@filemtime(__DIR__ . '/assets/mascota/escenas.js') ?>';
+        document.head.appendChild(esc);
         /* init() es ligero — solo guarda config. Lo llamamos ya, sin
            esperar a DesktopState. */
         window.MascotaEngine.init({

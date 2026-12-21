@@ -14,8 +14,9 @@
        la de ayer y aún no ha empezado la de hoy.
      · desde las 22:00 → racha: a quien tiene la racha viva y hoy aún no
        ha pulsado el fueguito (se apaga a medianoche).
-     · Melon Wrapped (diciembre, de 10:00 a 22:00, UNA vez por año): a
-       todos los que tienen avisos y escucharon algo este año; tocarlo
+     · Melon Wrapped (en sus fechas, wrapped-fechas.php; de 10:00 a 22:00,
+       UNA vez por año): a todos los que tienen avisos, escucharon algo
+       este año y no lo han abierto ya en otro dispositivo; tocarlo
        abre el Wrapped en el móvil (mobile.php #abrir=wrapped). Solo en
        la Melon Hub normal: en la build de dev no sale (pedido: que salga
        al subirlo a main; dev y main comparten BD y push_diarios, así que
@@ -126,22 +127,37 @@ if ($hora >= 22 && cron_toca($pdo, $hoy, 'racha')) {
     } catch (Throwable $e) { error_log('[cron push] racha: ' . $e->getMessage()); }
 }
 
-/* ── Melon Wrapped (diciembre, 10:00–22:00, una vez por año) ── */
+/* ── Melon Wrapped (en sus fechas, 10:00–22:00, una vez por año) ── */
 $wAnio = melon_wrappedAnio();
 /* melon_wrappedParaTodos(): hasta lanzarlo no sale (ni en main). */
 if (melon_wrappedDisponible() && melon_wrappedParaTodos() && $hora >= 10 && $hora < 22
     && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD)
     && cron_toca($pdo, $wAnio . '-12-01', 'wrapped')) {
     try {
+        melon_wrappedVistosEsquema($pdo);
         $st = $pdo->prepare("SELECT DISTINCT s.user_id FROM push_subscriptions s
                               WHERE EXISTS (SELECT 1 FROM music_plays p
-                                            WHERE p.user_id = s.user_id AND p.played_at >= ? AND p.played_at < ?)");
-        $st->execute([$wAnio . '-01-01', ($wAnio + 1) . '-01-01']);
+                                            WHERE p.user_id = s.user_id AND p.played_at >= ? AND p.played_at < ?)
+                                AND NOT EXISTS (SELECT 1 FROM wrapped_vistos v
+                                                WHERE v.user_id = s.user_id AND v.anio = ?)");
+        $st->execute([$wAnio . '-01-01', ($wAnio + 1) . '-01-01', $wAnio]);
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
             sendPushToUser($pdo, (int)$uid, melon_wrappedPushDatos($wAnio, $base));
             $enviados++;
         }
     } catch (Throwable $e) { error_log('[cron push] wrapped: ' . $e->getMessage()); }
+}
+
+/* ── Géneros de las canciones para el Wrapped (cada hora, todo el año) ──
+   Last.fm los da canción a canción: si se pidieran todos al abrir el
+   Wrapped no daría tiempo y saldría sin género. Aquí se van guardando
+   (lastfm_recopilarGeneros). No en la build de dev: comparte BD con main. */
+if ((int)$ahora->format('i') < 15 && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD)) {
+    try {
+        require_once dirname(__DIR__) . '/music/lastfm-helpers.php';
+        $generos = lastfm_recopilarGeneros($pdo, (int)$ahora->format('Y'));
+        if ($generos) echo date('c') . " $host: géneros de $generos canciones\n";
+    } catch (Throwable $e) { error_log('[cron push] géneros: ' . $e->getMessage()); }
 }
 
 echo date('c') . " $host: $enviados avisos\n";

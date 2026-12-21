@@ -10,6 +10,7 @@
 require_once dirname(__DIR__) . '/assets/config.php';
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/assets/themes/theme-helpers.php';
+require_once dirname(__DIR__) . '/assets/music/wrapped-fechas.php';
 
 session_start();
 $userKey = $_SESSION['user'] ?? '';
@@ -39,6 +40,15 @@ $isDev = !empty($_GET['dev']);
    ventana con su X: lleva una propia arriba a la derecha. */
 $esMovil = !empty($_GET['movil']);
 $year  = (int)($_GET['year'] ?? date('Y'));
+
+/* Fuera de sus fechas no se abre (wrapped-fechas.php): sale una ventana
+   que dice cuándo vuelve. En sus fechas, abrirlo lo deja visto en la
+   cuenta: el haro no lo vuelve a anunciar en ningún dispositivo. Las
+   aperturas de prueba de dev el resto del año no cuentan. */
+$abierto = melon_wrappedAbierto($pdo, $userKey);
+if ($abierto && melon_wrappedDisponible() && ($__uid = userIdByKey($userKey))) {
+    melon_wrappedMarcarVisto($pdo, (int)$__uid, melon_wrappedAnio());
+}
 ?><!DOCTYPE html>
 <html lang="es">
 <head>
@@ -1531,6 +1541,22 @@ $year  = (int)($_GET['year'] ?? date('Y'));
 </style>
 </head>
 <body class="<?= htmlspecialchars($themeClass) ?>">
+<?php if (!$abierto): ?>
+<div id="wrapped-cargando">
+    <div class="window">
+        <div class="title-bar"><div class="title-bar-text">wrapped.exe</div></div>
+        <div class="window-body">
+            <div class="wcg-tit">El Melon Wrapped no está disponible</div>
+            <div class="wcg-sub">Vuelve el <?= htmlspecialchars(melon_wrappedProximo()) ?></div>
+        </div>
+    </div>
+</div>
+<?php if ($esMovil): ?>
+<button type="button" id="wrapped-cerrar" aria-label="Cerrar" onclick="window.parent.postMessage({ type: 'wrapped-close' }, '*')"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1l-8 8"/></svg></button>
+<?php endif; ?>
+</body>
+</html>
+<?php exit; endif; ?>
 
 <div id="wrapped-progress"></div>
 

@@ -2,19 +2,22 @@
    Buscaminas de la app Juegos (apps/juegos.php; servidor en
    assets/juegos/buscaminas.php, reglas allí).
    Tres modos:
-     - dia: tableros del día. Cada clic va al servidor (bm-jugar), que es
+     - dia: tablero del día. Cada clic va al servidor (bm-jugar), que es
        el que sabe dónde están las minas y mide el tiempo.
      - inf: modo infinito, igual que el del día pero por rondas con
-       cuenta atrás; al pasar una ronda, Continuar o Retirarse.
+       cuenta atrás; al pasar una ronda se cobra y sale el recuadro con
+       Salir / Continuar y una cuenta atrás: si no se elige, la siguiente
+       empieza sola a los ESPERA_RONDA s (el tiempo de la ronda no corre).
      - libre: todo aquí, sin servidor ni puntos. El tablero se genera al
        primer clic, que nunca es mina (ni sus vecinas).
    El tablero se pinta siempre a partir de una "vista": una letra por
    casilla ('.' tapada, 'F' bandera, '0'…'8', 'M' mina, 'X' la que explotó,
    'W' bandera mal puesta), la misma que manda el servidor.
-   Tablero del día: cada uno elige UNA dificultad al día (desplegable con
-   la vista previa del tablero). Al jugar, a la derecha, un ranking: en el
-   del día los 3 mejores tiempos; en el infinito los 3 primeros y 5 a tu
-   alrededor (pintaRankInf). Fotos con el marco de perfil (avatar()).
+   Tablero del día: uno para todos, con la dificultad al azar (la dice el
+   servidor). Al jugar, a la derecha, un ranking: en el del día, la
+   clasificación entera (% despejado y, a igualdad, tiempo); en el
+   infinito los 3 primeros y 5 a tu alrededor (pintaRankInf). Fotos con el
+   marco de perfil (avatar()).
    Usa window.JG (api, show, fecha, PT) de apps/juegos.php.
    En el móvil (apps/mobile/juegos-mobile.php, JG.movil; decidido así,
    7/11): no hay clic derecho, así que botón de modo (⛏ destapar / 🚩
@@ -23,6 +26,9 @@
    (16 de ancho y 30 de alto: mismo tablero, cada casilla guarda su índice
    de verdad en data-i) y las casillas son más grandes (se desliza si no
    cabe); el ranking va debajo del tablero (CSS del móvil).
+   Zoom del tablero (21/12): botones − / + de la barra, Ctrl + rueda en el
+   PC y pellizcar en el móvil. Multiplica el tamaño automático de las
+   casillas y se recuerda en cada dispositivo (localStorage).
    ────────────────────────────────────────────────────────────────────── */
 (function () {
     'use strict';
@@ -31,16 +37,21 @@
     var $ = JG.$;
     var RAIZ = JG.RAIZ || '../';   /* de la página a la raíz de la web */
     var MOVIL = !!JG.movil;
-    var NIVELES = {
-        1: { nombre: 'Principiante', w: 9,  h: 9,  m: 10, base: 50 },
-        2: { nombre: 'Intermedio',   w: 16, h: 16, m: 40, base: 100 },
-        3: { nombre: 'Experto',      w: 30, h: 16, m: 99, base: 200 }
+    var NIVELES = {   /* modo libre */
+        1: { nombre: 'Principiante', w: 9,  h: 9,  m: 10 },
+        2: { nombre: 'Intermedio',   w: 16, h: 16, m: 40 },
+        3: { nombre: 'Experto',      w: 30, h: 16, m: 99 }
     };
+    /* Infinito: segundos entre rondas antes de seguir solo. Antes eran 2
+       sin poder elegir (no daba tiempo a leer ni a irse); ahora el
+       recuadro de "¡Ronda superada!" deja Salir o Continuar ya. */
+    var ESPERA_RONDA = 10;
+    var cuentaRonda = null;   /* setInterval de esa cuenta atrás */
+    function pararCuenta() { if (cuentaRonda) clearInterval(cuentaRonda); cuentaRonda = null; }
 
     var juego = null;      /* { modo, w, h, minas, vista, estado, … } */
     var cola = Promise.resolve();   /* clics al servidor, de uno en uno */
     var reloj = null;      /* setInterval del contador */
-    var infAntes = 0;      /* lo acumulado antes de la ronda (para decir qué se pierde) */
 
     /* ── Utilidades ── */
     function tiempo(ms, decimas) {
@@ -49,6 +60,7 @@
         var t = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
         return decimas ? t + '.' + Math.floor((ms % 1000) / 100) : t;
     }
+    function pct(v) { return String(v).replace('.', ',') + ' %'; }
     function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
     function vecinas(i, w, h) {
         var x = i % w, y = Math.floor(i / w), out = [];
@@ -69,11 +81,12 @@
             : esc(((u && u.nombre) || '?').charAt(0).toUpperCase());
         return '<span class="mh-marco-av bm-av"' + (u && u.key ? ' data-marco-user="' + esc(u.key) + '"' : '') + '>' + dentro + '</span>';
     }
-    /* Los 3 primeros llevan medalla (oro, plata, bronce). */
-    function filaRank(puesto, u, valor, yo) {
+    /* Los 3 primeros llevan medalla (oro, plata, bronce). 'sub': segunda
+       línea, pequeña, bajo el valor. */
+    function filaRank(puesto, u, valor, yo, sub) {
         var n = puesto <= 3 ? '<i class="bm-rk-n bm-med m' + puesto + '">' + puesto + '</i>' : '<span class="bm-rk-n">' + puesto + '.</span>';
         return '<div class="bm-rk' + (yo ? ' yo' : '') + '">' + n + avatar(u) +
-            '<span class="bm-rk-nom">' + esc(u.nombre) + '</span><span class="bm-rk-v">' + esc(valor) + '</span></div>';
+            '<span class="bm-rk-nom">' + esc(u.nombre) + '</span><span class="bm-rk-v">' + esc(valor) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></div>';
     }
 
     /* ── Menú ── */
@@ -82,6 +95,7 @@
     function abrirMenu() {
         JG.show('jg-bm');
         pararReloj();
+        pararCuenta();
         pararRankDia();
         $('bm-dia-info').textContent = 'Cargando…';
         $('bm-inf-box').innerHTML = '';
@@ -97,32 +111,26 @@
         });
     }
 
-    /* Tablero del día: uno al día. Sin elegir: desplegable libre y la
-       cuadrícula tapada del tamaño elegido. Ya elegido: el desplegable
-       fijo en ese y el tablero como lo dejó. */
+    /* Tablero del día: la cuadrícula tapada si no se ha jugado, o como se
+       dejó. */
     function pintaDia() {
-        var r = diaInfo, sel = $('bm-dia-nivel'), btn = $('bm-dia-jugar'), info = $('bm-dia-info'), est = $('bm-dia-estado');
-        var nv = r.elegido || +sel.value, n = NIVELES[nv];
-        if (r.elegido) {
-            var t = r.tableros[r.elegido - 1];
-            sel.value = String(r.elegido);
-            sel.disabled = true;
-            if (t.estado === 'jugando') { est.textContent = 'A medias'; info.textContent = 'Lo has dejado a medias.'; btn.textContent = 'Continuar'; }
-            else if (t.estado === 'ganada') { est.textContent = 'Hecho'; info.textContent = 'Despejado en ' + tiempo(t.ms, true) + ' · vas ' + t.puesto + '.º · +' + t.puntos + ' puntos'; btn.textContent = 'Ver'; }
-            else { est.textContent = 'Hecho'; info.textContent = '¡Mina! · +' + t.puntos + ' puntos'; btn.textContent = 'Ver'; }
-            pintaPrevia(r.partida.w, r.partida.h, r.partida.vista);
-        } else {
-            sel.disabled = false;
-            est.textContent = 'Sin jugar';
-            info.textContent = '';
-            btn.textContent = 'Jugar';
-            pintaPrevia(n.w, n.h, null);
+        var r = diaInfo, p = r.partida, btn = $('bm-dia-jugar'), info = $('bm-dia-info'), est = $('bm-dia-estado');
+        $('bm-dia-nombre').textContent = r.nombre;
+        btn.disabled = false;
+        if (!p) { est.textContent = 'Sin jugar'; info.textContent = ''; btn.textContent = 'Jugar'; }
+        else if (p.estado === 'jugando') { est.textContent = 'A medias'; info.textContent = 'Lo has dejado a medias (' + pct(p.pct) + ').'; btn.textContent = 'Continuar'; }
+        else {
+            est.textContent = 'Hecho';
+            info.textContent = (p.estado === 'ganada' ? 'Despejado en ' + tiempo(p.ms, true) : '¡Mina! · ' + pct(p.pct)) +
+                (r.puesto ? ' · vas ' + r.puesto + '.º' : '') + ' · +' + p.puntos + ' puntos';
+            btn.textContent = 'Ver';
         }
+        pintaPrevia(r.w, r.h, p ? p.vista : null);
         /* Casillas tipo barra de estado: tamaño, minas y puntos. */
         $('bm-dia-campos').innerHTML =
-            '<div class="bm-campo"><small>Tamaño</small><b>' + n.w + '×' + n.h + '</b></div>' +
-            '<div class="bm-campo"><small>Minas</small><b>' + n.m + '</b></div>' +
-            '<div class="bm-campo"><small>Puntos</small><b>' + n.base + '</b>' + JG.PT + '</div>';
+            '<div class="bm-campo"><small>Tamaño</small><b>' + r.w + '×' + r.h + '</b></div>' +
+            '<div class="bm-campo"><small>Minas</small><b>' + r.m + '</b></div>' +
+            '<div class="bm-campo"><small>Puntos</small><b>' + r.base + '</b>' + JG.PT + '</div>';
     }
 
     function pintaPrevia(w, h, vista) {
@@ -159,17 +167,15 @@
         var html = '<div class="bm-yo">' + avatar(yo || { nombre: '?' }) +
             '<div>Tu récord<br><span class="bm-contador">' + (inf.mejor ? '<b>' + inf.mejor + '</b>' + (inf.mejor === 1 ? 'ronda' : 'rondas') : '<b>0</b>rondas') + '</span></div></div>';
         html += '<div class="bm-inf-line">';
-        if (inf.estado === 'jugando') html += 'Tienes una partida en la ronda ' + inf.ronda + ' (llevas ' + inf.pendientes + ' puntos).';
-        else if (inf.estado === 'superada') html += 'Has superado la ronda ' + inf.ronda + ' y llevas <b>' + inf.pendientes + '</b> puntos.';
+        if (inf.estado === 'jugando') html += 'Tienes una partida en la ronda ' + inf.ronda + ' (has ganado ' + inf.pendientes + ' puntos).';
+        else if (inf.estado === 'superada') html += 'Has superado la ronda ' + inf.ronda + ' y has ganado <b>' + inf.pendientes + '</b> puntos.';
         html += '</div>';
         box.innerHTML = html;
         var btns = document.createElement('div');
         btns.className = 'bm-btns';
         if (inf.estado === 'jugando') btns.appendChild(boton('Seguir jugando', function () { jugarInf(inf); }));
-        else if (inf.estado === 'superada') {
-            btns.appendChild(boton('Ronda ' + s.ronda + ' (' + s.w + '×' + s.h + ', ' + s.seg + ' s)', function () { infContinuar(); }));
-            btns.appendChild(boton('Retirarse con ' + inf.pendientes, function () { infRetirarse(); }));
-        } else btns.appendChild(boton('Empezar', function () { infEmpezar(); }));
+        else if (inf.estado === 'superada') btns.appendChild(boton('Seguir: ronda ' + s.ronda + ' (' + s.w + '×' + s.h + ', ' + s.seg + ' s)', infContinuar));
+        else btns.appendChild(boton('Empezar', function () { infEmpezar(); }));
         box.appendChild(btns);
         /* Los 5 mejores récords. */
         var top = $('bm-inf-top');
@@ -188,8 +194,7 @@
     }
 
     function estadoPortada(r) {
-        var t = r.elegido ? r.tableros[r.elegido - 1] : null;
-        $('jg-bm-state').textContent = !t ? 'Sin jugar hoy' : t.estado === 'jugando' ? 'A medias' : 'Hoy: hecho';
+        $('jg-bm-state').textContent = !r.partida ? 'Sin jugar hoy' : r.partida.estado === 'jugando' ? 'A medias' : 'Hoy: hecho';
     }
 
     /* ── Ranking de la derecha al jugar ── */
@@ -198,15 +203,16 @@
 
     function pararRankDia() { if (rankDiaTimer) clearInterval(rankDiaTimer); rankDiaTimer = null; }
 
-    /* Del día: los 3 mejores tiempos de ese tablero (se refresca cada 15 s). */
-    function rankDia(nivel) {
-        $('bmj-rank-tit').textContent = 'Mejores tiempos de hoy';
+    /* Del día: todos, por % despejado y luego tiempo; los que siguen
+       jugando salen "A medias" (se refresca cada 15 s). */
+    function rankDia() {
+        $('bmj-rank-tit').textContent = 'Clasificación de hoy';
         var cargar = function () {
-            JG.api('bm-rank-dia&nivel=' + nivel).then(function (r) {
+            JG.api('bm-rank-dia').then(function (r) {
                 if (!r || !r.ok) return;
                 $('bmj-rank').innerHTML = r.lista.length
-                    ? r.lista.map(function (u, k) { return filaRank(k + 1, u, tiempo(u.valor, true), u.yo); }).join('')
-                    : '<div class="bm-rank-vacio">Nadie lo ha despejado todavía.</div>';
+                    ? r.lista.map(function (u, k) { return filaRank(k + 1, u, pct(u.pct), u.yo, u.estado === 'jugando' ? 'A medias' : tiempo(u.ms, true)); }).join('')
+                    : '<div class="bm-rank-vacio">Nadie ha destapado nada todavía.</div>';
             }).catch(function () {});
         };
         pararRankDia();
@@ -259,11 +265,12 @@
         var b = $('bmj-board');
         b.innerHTML = '';
         var cols = girado(juego.w, juego.h) ? juego.h : juego.w;
-        var cs = tamCasilla(cols, girado(juego.w, juego.h) ? juego.w : juego.h);
-        b.style.setProperty('--cs', cs + 'px');
-        b.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cs + 'px)';
-        /* Los contadores, del mismo ancho que el tablero (con su borde). */
-        document.querySelector('#bmj-main .bm-bar').style.width = (cols * cs + 6) + 'px';
+        /* El tamaño que cabe; el zoom lo multiplica (medir()). */
+        juego.cols = cols;
+        juego.base = tamCasilla(cols, girado(juego.w, juego.h) ? juego.w : juego.h);
+        medir();
+        b.parentNode.scrollLeft = 0;
+        b.parentNode.scrollTop = 0;
         /* juego.els[i] = la casilla de verdad i (girada, en otro sitio). */
         juego.els = [];
         orden(juego.w, juego.h).forEach(function (i) {
@@ -273,6 +280,55 @@
             juego.els[i] = c;
         });
         pintar();
+    }
+
+    /* ── Zoom ── */
+    var ZOOM_MIN = 0.5, ZOOM_MAX = 3, ZOOM_PASO = 0.25, ZOOM_CLAVE = 'melonBuscaminasZoom';
+    var zoom = 1;
+    try { var zGuardado = parseFloat(localStorage.getItem(ZOOM_CLAVE)); if (zGuardado >= ZOOM_MIN && zGuardado <= ZOOM_MAX) zoom = zGuardado; } catch (_) {}
+
+    function pintaZoom() {
+        Array.prototype.forEach.call(document.querySelectorAll('.bm-zoom-v'), function (el) { el.textContent = Math.round(zoom * 100) + '%'; });
+    }
+    /* Casillas = tamaño que cabe × zoom. Los contadores, del ancho del
+       tablero (con su borde) mientras quepa en su zona. */
+    function medir() {
+        var b = $('bmj-board');
+        var cs = Math.max(8, Math.round(juego.base * zoom));
+        b.style.setProperty('--cs', cs + 'px');
+        b.style.gridTemplateColumns = 'repeat(' + juego.cols + ', ' + cs + 'px)';
+        document.querySelector('#bmj-main .bm-bar').style.width = Math.min(juego.cols * cs + 6, $('bmj-main').clientWidth) + 'px';
+        pintaZoom();
+    }
+    /* Cambia el zoom dejando quieto el punto (px, py) de la pantalla (el
+       ratón o el centro de los dedos); sin punto, el centro de lo que se
+       ve del tablero. */
+    function ponerZoom(z, px, py) {
+        zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+        try { localStorage.setItem(ZOOM_CLAVE, String(Math.round(zoom * 1000) / 1000)); } catch (_) {}
+        if (!juego || !juego.base) { pintaZoom(); return; }
+        var b = $('bmj-board'), wrap = b.parentNode, r = b.getBoundingClientRect();
+        if (px == null) {
+            var wr = wrap.getBoundingClientRect();
+            px = (Math.max(wr.left, 0) + Math.min(wr.right, innerWidth)) / 2;
+            py = (Math.max(wr.top, 0) + Math.min(wr.bottom, innerHeight)) / 2;
+        }
+        var fx = Math.min(1, Math.max(0, (px - r.left) / r.width));
+        var fy = Math.min(1, Math.max(0, (py - r.top) / r.height));
+        medir();
+        r = b.getBoundingClientRect();
+        wrap.scrollLeft += r.left + fx * r.width - px;
+        wrap.scrollTop += r.top + fy * r.height - py;
+        /* En el móvil lo que se desliza en vertical es la vista entera. */
+        if (MOVIL) {
+            r = b.getBoundingClientRect();
+            $('jg-bm-juego').scrollTop += r.top + fy * r.height - py;
+        }
+    }
+    /* Botones: al siguiente múltiplo de 25 %. */
+    function pasoZoom(dir) {
+        var n = dir > 0 ? Math.floor(zoom / ZOOM_PASO + 1e-6) + 1 : Math.ceil(zoom / ZOOM_PASO - 1e-6) - 1;
+        ponerZoom(n * ZOOM_PASO);
     }
 
     function claseCelda(ch) {
@@ -382,6 +438,7 @@
 
     function abrirJuego(titulo, sub, nueva, conRanking) {
         pararRankDia();
+        pararCuenta();
         $('bmj-side').style.display = conRanking ? '' : 'none';
         $('bmj-rank').innerHTML = '';
         JG.show('jg-bm-juego');
@@ -398,28 +455,37 @@
         var e = $('bmj-end'), p = juego.datos, html = '';
         e.innerHTML = '';
         if (juego.modo === 'dia') {
-            if (juego.estado === 'ganada') {
-                html = '<b>¡Despejado en ' + tiempo(p.ms, true) + '!</b><br>+' + p.puntos + ' ' + JG.PT + ' puntos de Autismo' +
-                       '<br>Los 3 más rápidos de hoy se llevan +50, +30 y +15 al acabar el día.';
-            } else {
-                var bien = contar(juego.vista, 'F');
-                html = '<b>¡Mina!</b><br>Minas bien marcadas: ' + bien + ' de ' + juego.minas + ' → +' + p.puntos + ' ' + JG.PT + ' puntos de Autismo';
-            }
+            html = (juego.estado === 'ganada' ? '<b>¡Despejado en ' + tiempo(p.ms, true) + '!</b>' : '<b>¡Mina!</b> Has despejado el ' + pct(p.pct)) +
+                '<br>+' + p.puntos + ' ' + JG.PT + ' puntos de Autismo' +
+                '<br>Los 3 primeros de hoy se llevan +100, +50 y +25 al acabar el día.';
             e.innerHTML = html;
         } else if (juego.modo === 'inf') {
             var inf = juego.inf || r.infinito;
             if (juego.estado === 'ganada' && inf) {
                 var s = inf.siguiente;
-                e.innerHTML = '<b>¡Ronda ' + p.ronda + ' superada!</b> +' + p.puntosRonda +
-                    '<br>Llevas <b>' + inf.pendientes + '</b> ' + JG.PT + ' puntos. Si sigues y pierdes, los pierdes todos.';
-                var btns = document.createElement('div');
-                btns.className = 'bm-btns';
-                btns.appendChild(boton('Ronda ' + s.ronda + ' (' + s.w + '×' + s.h + ', ' + s.seg + ' s)', infContinuar));
-                btns.appendChild(boton('Retirarse con ' + inf.pendientes, infRetirarse));
-                e.appendChild(btns);
+                $('bmj-info').textContent = 'Ganado: ' + inf.pendientes;
+                e.innerHTML = '<b>¡Ronda ' + p.ronda + ' superada!</b> +' + p.puntosRonda + ' ' + JG.PT +
+                    '<br>Siguiente: ronda ' + s.ronda + ' (' + s.w + '×' + s.h + ', ' + s.seg + ' s)' +
+                    '<br>Continuarás automáticamente en <b class="bm-cuenta">' + ESPERA_RONDA + '</b> s';
+                /* Salir = al menú: la partida queda "superada" y desde allí
+                   se sigue con "Seguir: ronda N". Lo ganado ya está cobrado. */
+                var bs = document.createElement('div');
+                bs.className = 'bm-btns';
+                bs.appendChild(boton('Salir', function () { pararCuenta(); juego = null; abrirMenu(); }));
+                bs.appendChild(boton('Continuar', function () { pararCuenta(); infContinuar(); }));
+                e.appendChild(bs);
+                /* Sigue sola, si no se ha ido de la partida mientras. */
+                var id = juego.id, quedan = ESPERA_RONDA, num = e.querySelector('.bm-cuenta');
+                pararCuenta();
+                cuentaRonda = setInterval(function () {
+                    if (!juego || juego.id !== id || !num.isConnected) { pararCuenta(); return; }
+                    quedan--;
+                    num.textContent = quedan;
+                    if (quedan <= 0) { pararCuenta(); infContinuar(); }
+                }, 1000);
             } else if (juego.estado === 'perdida') {
                 var como = contar(juego.vista, 'X') ? '¡Mina!' : '¡Se acabó el tiempo!';
-                e.innerHTML = '<b>' + como + '</b><br>' + (infAntes ? 'Pierdes los ' + infAntes + ' puntos que llevabas.' : 'No llevabas puntos.') +
+                e.innerHTML = '<b>' + como + '</b><br>' + (inf && inf.pendientes ? 'Has ganado ' + inf.pendientes + ' ' + JG.PT + ' puntos en esta partida.' : 'No has pasado ninguna ronda.') +
                     (inf ? '<br>Récord: ronda ' + inf.mejor : '');
                 var b2 = document.createElement('div');
                 b2.className = 'bm-btns';
@@ -439,13 +505,13 @@
     }
 
     /* ── Del día ── */
-    function abrirDia(nivel) {
-        var n = NIVELES[nivel];
+    function abrirDia() {
+        var n = diaInfo;
         juego = null;
         abrirJuego(n.nombre + ' del día', n.w + '×' + n.h + ', ' + n.m + ' minas', false, true);
         $('bmj-board').innerHTML = '';
-        var cargarRank = rankDia(nivel);
-        JG.api('bm-dia-abrir', { nivel: nivel }).then(function (r) {
+        var cargarRank = rankDia();
+        JG.api('bm-dia-abrir', {}).then(function (r) {
             if (!r || !r.ok) { $('bmj-info').textContent = (r && r.error) || 'No se ha podido abrir'; return; }
             juego = { rankCargar: cargarRank };
             recibir(r);
@@ -456,11 +522,10 @@
     /* ── Infinito ── */
     function jugarInf(inf) {
         if (!inf.partida) return;
-        infAntes = inf.pendientes;
         juego = null;
         var p = inf.partida;
         abrirJuego('Infinito · Ronda ' + p.ronda, p.w + '×' + p.h + ', ' + p.minas + ' minas · ' + p.puntosRonda + (p.puntosRonda === 1 ? ' punto' : ' puntos'), false, true);
-        $('bmj-info').textContent = 'Llevas ' + inf.pendientes;
+        $('bmj-info').textContent = 'Ganado: ' + inf.pendientes;
         recibir({ partida: p, infinito: inf });
         montarTablero();
         /* Récords de los demás: se piden al empezar cada ronda. */
@@ -473,20 +538,7 @@
         JG.api(accion, {}).then(function (r) {
             if (!r || !r.ok) { $('bmj-end').textContent = (r && r.error) || 'No se ha podido'; $('bmj-end').classList.add('on'); return; }
             jugarInf(r.infinito);
-        });
-    }
-    function infRetirarse() {
-        JG.api('bm-inf-retirarse', {}).then(function (r) {
-            if (!r || !r.ok) { $('bmj-end').textContent = (r && r.error) || 'No se ha podido'; $('bmj-end').classList.add('on'); return; }
-            abrirMenu();
-            setTimeout(function () {
-                var box = $('bm-inf-box');
-                var d = document.createElement('div');
-                d.className = 'bm-inf-line';
-                d.innerHTML = '<b>Te has retirado con +' + r.ganados + ' ' + JG.PT + ' puntos de Autismo.</b>';
-                box.insertBefore(d, box.firstChild);
-            }, 400);
-        });
+        }).catch(function () { $('bmj-end').textContent = 'Sin conexión'; $('bmj-end').classList.add('on'); });
     }
 
     /* ── Libre (todo aquí) ── */
@@ -583,8 +635,10 @@
     /* ── Eventos ── */
     var board = $('bmj-board');
     var largoHecho = false;    /* el clic que llega al soltar tras mantener */
+    var finPellizco = 0;       /* móvil: el toque que suelta un pellizco no cuenta */
     board.addEventListener('click', function (e) {
         if (largoHecho) { largoHecho = false; e.preventDefault(); return; }
+        if (Date.now() - finPellizco < 400) { e.preventDefault(); return; }
         enClic(e, false);
     });
     board.addEventListener('contextmenu', function (e) {
@@ -615,6 +669,29 @@
         });
         board.addEventListener('pointerup', cancelar);
         board.addEventListener('pointercancel', cancelar);
+        /* Pellizcar con dos dedos = zoom (el del navegador está quitado con
+           touch-action en el CSS del móvil). Ni bandera ni destapar. */
+        var pinza = null;
+        var distancia = function (t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; };
+        var wrapTablero = board.parentNode;
+        wrapTablero.addEventListener('touchstart', function (e) {
+            if (e.touches.length !== 2) return;
+            cancelar();
+            pinza = { d: distancia(e.touches), z: zoom };
+        }, { passive: true });
+        wrapTablero.addEventListener('touchmove', function (e) {
+            if (!pinza || e.touches.length !== 2) return;
+            e.preventDefault();
+            var t = e.touches;
+            ponerZoom(pinza.z * distancia(t) / pinza.d, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+        }, { passive: false });
+        var soltar = function (e) {
+            if (!pinza || e.touches.length >= 2) return;
+            pinza = null;
+            finPellizco = Date.now();
+        };
+        wrapTablero.addEventListener('touchend', soltar);
+        wrapTablero.addEventListener('touchcancel', soltar);
         /* Botón de modo: ⛏ destapar / 🚩 bandera. */
         Array.prototype.forEach.call(document.querySelectorAll('.bm-modo [data-m]'), function (b) {
             b.addEventListener('click', function () {
@@ -626,22 +703,30 @@
             });
         });
     }
+    /* Zoom: botones − / + y, en el PC, Ctrl + rueda sobre el tablero
+       (también el pellizco del panel táctil, que llega así). */
+    Array.prototype.forEach.call(document.querySelectorAll('.bm-zoom [data-z]'), function (b) {
+        b.addEventListener('click', function () { pasoZoom(+b.dataset.z); });
+    });
+    pintaZoom();
+    board.parentNode.addEventListener('wheel', function (e) {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        ponerZoom(zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    }, { passive: false });
     $('jg-open-bm').addEventListener('click', abrirMenu);
     $('jg-open-bm').addEventListener('keydown', function (e) { if (e.key === 'Enter') abrirMenu(); });
     $('bm-back').addEventListener('click', function () { JG.show('jg-home'); });
     $('bmj-back').addEventListener('click', function () {
         juego = null; abrirMenu();
     });
-    $('bm-dia-nivel').addEventListener('change', function () { if (diaInfo) pintaDia(); });
-    $('bm-dia-jugar').addEventListener('click', function () {
-        abrirDia(diaInfo && diaInfo.elegido ? diaInfo.elegido : +$('bm-dia-nivel').value);
-    });
+    $('bm-dia-jugar').addEventListener('click', function () { if (diaInfo) abrirDia(); });
     $('bmj-nueva').addEventListener('click', function () { if (juego && juego.modo === 'libre') jugarLibre(juego.nivel); });
     $('bm-libre-jugar').addEventListener('click', function () { jugarLibre(+$('bm-libre-nivel').value); });
     $('bm-help').addEventListener('click', function () { $('bm-modal').classList.add('on'); });
     $('bm-modal-x').addEventListener('click', function () { $('bm-modal').classList.remove('on'); });
     $('bm-modal-ok').addEventListener('click', function () { $('bm-modal').classList.remove('on'); });
 
-    /* Rótulo de la portada (Hoy: N/3). */
+    /* Rótulo de la portada (sin jugar / a medias / hecho). */
     JG.api('bm-dia').then(function (r) { if (r && r.ok) estadoPortada(r); }).catch(function () {});
 })();

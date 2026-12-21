@@ -237,7 +237,10 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .bmj-main { justify-content: flex-start; flex: none; }
         #jg-bm-juego .bm-side { width: auto; max-width: none; }
         .bm-wrap { max-width: 100%; overflow: auto; }
-        .bm-board { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        /* pan-x pan-y: sin el zoom del navegador al pellizcar; el pellizco
+           lo lleva buscaminas.js (zoom del tablero). */
+        .bm-wrap, .bm-board { touch-action: pan-x pan-y; }
+        .bm-board { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         #jg-bm-juego .bm-info { margin: 0 0 6px; min-height: 0; }
         #jg-bm-juego .bm-info:empty { display: none; }
         .bm-modo { display: flex; justify-self: center; }
@@ -245,6 +248,11 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         .bm-modo button.on { box-shadow: inset 1px 1px var(--bezel-dark-1, #0a0a0a), inset -1px -1px var(--bezel-light-1, #fff),
             inset 2px 2px var(--bezel-dark-2, grey), inset -2px -2px var(--bezel-light-2, #dfdfdf); background: var(--input-bg, #fff); }
         body.jg-kawaii .bm-modo button.on { background: var(--accent, #FF66B2) !important; }
+        .bm-zoom button { width: 30px; height: 30px; }
+        /* Con zoom el tablero pasa de la pantalla: la barra (minas, ⛏/🚩,
+           zoom, tiempo) se queda arriba mientras se desliza. */
+        #bmj-main > .bm-bar { position: sticky; top: -6px; z-index: 2; margin: 0; padding: 6px 0;
+            background: var(--win-bg, silver); }
         /* Ajedrez, partida: todo en la pantalla sin deslizar. El tablero
            (ajustaTablero mira el sitio de #azp-main) encoge si no cabe; lo
            que sobra de alto es para la caja de Jugadas / Chat. */
@@ -382,25 +390,21 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
                 <div class="bm-dia-izq"><div class="bm-board bm-prev" id="bm-dia-prev"></div></div>
                 <div class="bm-dia-der">
                     <div class="bm-libre">
-                        <select id="bm-dia-nivel">
-                            <option value="1">Principiante (9×9, 10 minas)</option>
-                            <option value="2">Intermedio (16×16, 40 minas)</option>
-                            <option value="3">Experto (30×16, 99 minas)</option>
-                        </select>
-                        <button type="button" id="bm-dia-jugar">Jugar</button>
+                        <b class="bm-dia-nombre" id="bm-dia-nombre"></b>
+                        <button type="button" id="bm-dia-jugar" disabled>Jugar</button>
                     </div>
                     <div class="bm-campos" id="bm-dia-campos"></div>
                     <div class="bm-dia-info" id="bm-dia-info"></div>
                     <div class="bm-premios">
                         <div class="bm-premios-tit">Premios del día</div>
                         <div class="bm-premios-fila">
-                            <span><i class="bm-med m1">1</i> +50</span>
-                            <span><i class="bm-med m2">2</i> +30</span>
-                            <span><i class="bm-med m3">3</i> +15</span>
+                            <span><i class="bm-med m1">1</i> +100</span>
+                            <span><i class="bm-med m2">2</i> +50</span>
+                            <span><i class="bm-med m3">3</i> +25</span>
                         </div>
-                        <div class="bm-nota">Para los 3 más rápidos de cada tablero, al acabar el día.</div>
+                        <div class="bm-nota">Para los 3 primeros al acabar el día, completo o no: cuenta el % despejado y, a igualdad, el tiempo.</div>
                     </div>
-                    <div class="bm-nota">Solo puedes hacer uno al día y tienes un intento. El tiempo empieza al darle a Jugar.</div>
+                    <div class="bm-nota">Cada día toca una dificultad al azar, la misma para todos, y tienes un intento. El tiempo empieza al darle a Jugar.</div>
                 </div>
             </div>
         </section>
@@ -450,8 +454,14 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
                 <div class="bm-cont" id="bmj-minas" title="Minas sin marcar">0</div>
                 <!-- Móvil: sin clic derecho. ⛏ destapar / 🚩 bandera (además,
                      mantener pulsada una casilla pone bandera). -->
-                <div class="bm-modo" role="group" aria-label="Modo">
-                    <button type="button" data-m="0" class="on" aria-pressed="true" title="Destapar">⛏</button><button type="button" data-m="1" aria-pressed="false" title="Bandera">🚩</button>
+                <!-- Y el zoom del tablero (también pellizcando con dos dedos). -->
+                <div class="bm-centro">
+                    <div class="bm-modo" role="group" aria-label="Modo">
+                        <button type="button" data-m="0" class="on" aria-pressed="true" title="Destapar">⛏</button><button type="button" data-m="1" aria-pressed="false" title="Bandera">🚩</button>
+                    </div>
+                    <div class="bm-zoom" role="group" aria-label="Zoom del tablero">
+                        <button type="button" data-z="-1" title="Alejar" aria-label="Alejar"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 4h8v2H1z"/></svg></button><span class="bm-zoom-v">100%</span><button type="button" data-z="1" title="Acercar" aria-label="Acercar"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M4 1h2v3h3v2H6v3H4V6H1V4h3z"/></svg></button>
+                    </div>
                 </div>
                 <div class="bm-cont" id="bmj-tiempo" title="Tiempo">0:00</div>
             </div>
@@ -692,8 +702,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
         <div class="window-body">
             Destapa todas las casillas sin mina. Cada número dice cuántas minas hay en las 8 casillas de alrededor.
             Toca para destapar. Para poner o quitar una bandera, mantén pulsada la casilla o cambia a 🚩 con el botón de arriba. Toca un número con todas sus banderas puestas para destapar las de alrededor.
-            <div style="margin-top:6px"><b>Tablero del día</b>: hay tres (iguales para todos) y eliges uno al día, con un intento. Empiezan con una zona abierta y se pueden resolver sin adivinar. Despejarlos da 50, 100 y 200 puntos de Autismo; si pisas una mina, la parte de las minas que tuvieras bien marcadas con bandera. Al acabar el día, los 3 más rápidos de cada tablero se llevan +50, +30 y +15.</div>
-            <div style="margin-top:6px"><b>Infinito</b>: rondas cada vez más difíciles y, al llegar a Experto, con menos tiempo. Cada ronda superada duplica lo que llevas. Al pasar una ronda eliges: seguir o retirarte con lo ganado. Si pierdes (mina o tiempo), lo pierdes todo.</div>
+            <div style="margin-top:6px"><b>Tablero del día</b>: uno al día, el mismo para todos y de una dificultad al azar, con un intento. Empieza con una zona abierta y se puede resolver sin adivinar. Despejarlo da 50 (Principiante), 100 (Intermedio) o 250 (Experto) puntos de Autismo; si pisas una mina, la parte del % que hayas despejado. La clasificación va por % despejado y, a igualdad, por tiempo. Al acabar el día, los 3 primeros se llevan +100, +50 y +25, lo hayan completado o no.</div>
+            <div style="margin-top:6px"><b>Infinito</b>: rondas cada vez más difíciles y, al llegar a Experto, con menos tiempo. Cada ronda superada duplica lo ganado, se suma a tus puntos al momento y puedes salir o continuar: si no eliges, la siguiente empieza sola a los 10 segundos. Si pierdes (mina o tiempo) se acaba la partida, pero te quedas con todo lo ganado.</div>
             <div style="margin-top:6px"><b>Libre</b>: eliges la dificultad; no da puntos.</div>
             <div class="wd-modal-btns"><button type="button" id="bm-modal-ok">Aceptar</button></div>
         </div>

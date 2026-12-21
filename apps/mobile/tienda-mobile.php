@@ -995,11 +995,7 @@ function perfilTarjeta(it, iconHtml) {
         '<button type="button" class="button" data-buy-id="' + it.id + '" data-price="' + it.precio + '">' + (owned ? lblOwned() : lblBuy()) + '</button>' +
     '</div>';
 }
-/* Solo dev de momento (tiendaSoloDev en catalogo.php): las mejoras de
-   Obras de la Galería. */
-var TIENDA_DEV = <?= melon_funcionesDev() ? 'true' : 'false' ?>;
 function renderPerfil(view, items) {
-    if (!TIENDA_DEV) items = items.filter(function(it){ return !/^gal-obras-\d$/.test(it.slug || ''); });
     var marcos = items.filter(function(it){ return !!it.marco; });
     var enCadena = {};
     CADENAS_PERFIL.forEach(function(c){ c.slugs.forEach(function(sl){ enCadena[sl] = true; }); });
@@ -1009,11 +1005,17 @@ function renderPerfil(view, items) {
     /* En modo regalo, los marcos se ven con la foto de esa persona. */
     var foto = (_gift ? _gift.image : MY_AVATAR) || '../../assets/img/appIcons/profileIcon.png';
     var html = '';
+    /* Los de evento (it.evento, con su fecha de fin) van en su sección,
+       la primera. */
+    var evento = marcos.filter(function(it){ return !!it.evento; });
+    marcos = marcos.filter(function(it){ return !it.evento; });
+    function marcoCard(it) {
+        return perfilTarjeta(it, '<span class="tienda-marco-prev is-foto" data-marco="' + esc(it.slug) + '"><img src="' + esc(foto) + '" alt=""></span>');
+    }
+    if (evento.length) html += perfilSeccion('MARCOS DE EVENTO', 'Solo hasta el ' + evento[0].evento.hasta + ': después desaparecen de la tienda, pero los que compres son tuyos para siempre. Se eligen en Personalizar del perfil.', evento.map(marcoCard).join(''), 'tienda-sec-grid');
     if (marcos.length) {
         html += perfilSeccion('MARCOS DE AVATAR', 'Un marco alrededor de tu foto en el perfil, el chat, Social y los comentarios. Se elige en Personalizar del perfil.',
-            marcos.map(function(it){
-                return perfilTarjeta(it, '<span class="tienda-marco-prev is-foto" data-marco="' + esc(it.slug) + '"><img src="' + esc(foto) + '" alt=""></span>');
-            }).join(''), 'tienda-sec-grid');
+            marcos.map(marcoCard).join(''), 'tienda-sec-grid');
     }
     var anchas = CADENAS_PERFIL.map(function(c){
         var cad = c.slugs.map(function(sl){ return items.filter(function(it){ return it.slug === sl; })[0]; }).filter(Boolean);
@@ -1037,7 +1039,7 @@ function renderPerfil(view, items) {
             '</div></div>';
     }).join('');
     if (anchas) {
-        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo)' + (TIENDA_DEV ? ', más obras en Obras de la Galería (de 3 a 5)' : '') + ' y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
+        html += perfilSeccion('SUBIR DE NIVEL EXPOSITORES', 'Más huecos de expositor, más elementos en Media favorita (de 3 a 5, por tipo), más obras en Obras de la Galería (de 3 a 5) y más filas en los expositores de logros de Steam (de 1 a 3).', anchas, 'tienda-sec-wide');
     }
     if (adicionales.length) {
         var iconos = { 'expositor-resena': 'bestOfTheYearIcon', 'expositor-juego-destacado': 'juegosIcon', 'expositor-playlist': 'songIcon' };
