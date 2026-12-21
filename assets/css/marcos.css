@@ -128,6 +128,18 @@
 [data-marco="marco-gatito"] { --mk-t: .23; --mk-r: .17; --mk-b: .07; --mk-l: .17; }
 [data-marco="marco-gatito"]::before { image-rendering: auto; }
 
+/* Navidad (marcos de evento, "temporada" en catalogo.json): pixel art con
+   hueco de 150 px. Luces, reno y nevada son GIF. Encogen suave: a píxeles
+   se perderían las agujas, el pelo y los copos. */
+[data-marco="marco-luces"] { --mk-t: .2267; --mk-r: .1733; --mk-b: .1733; --mk-l: .1733; }
+[data-marco="marco-noel"] { --mk-t: .4133; --mk-r: .1867; --mk-b: .1600; --mk-l: .1467; }
+[data-marco="marco-reno"] { --mk-t: .4400; --mk-r: .2400; --mk-b: .2000; --mk-l: .2400; }
+[data-marco="marco-nevada"] { --mk-t: .2667; --mk-r: .1867; --mk-b: .3200; --mk-l: .1867; }
+[data-marco="marco-caramelo"] { --mk-t: .2400; --mk-r: .1867; --mk-b: .1867; --mk-l: .1867; }
+[data-marco="marco-luces"]::before, [data-marco="marco-noel"]::before,
+[data-marco="marco-reno"]::before, [data-marco="marco-nevada"]::before,
+[data-marco="marco-caramelo"]::before { image-rendering: auto; }
+
 /* Fantasma (animado, solo CSS): un fantasma de sábana que da la vuelta
    entera a la foto, siempre de pie (sin girar en las esquinas). El SVG lleva dentro su propia animación (flota arriba y
    abajo, ondea el bajo de la sábana y parpadea). Su recorrido (centro

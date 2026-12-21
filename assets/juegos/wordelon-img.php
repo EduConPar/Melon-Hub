@@ -208,6 +208,11 @@ const WIMG_MK = [
     'marco-98'        => [.2133, .04, .04, .04],
     'marco-overdose'  => [.28, .0533, .0533, .0533],
     'marco-gatito'    => [.23, .17, .07, .17],
+    'marco-luces'     => [.2267, .1733, .1733, .1733],
+    'marco-noel'      => [.4133, .1867, .16, .1467],
+    'marco-reno'      => [.44, .24, .2, .24],
+    'marco-nevada'    => [.2667, .1867, .32, .1867],
+    'marco-caramelo'  => [.24, .1867, .1867, .1867],
     'marco-fantasma'  => [.27, .24, .27, .24],
     'marco-bi'        => [.08, .08, .08, .08],
     'marco-gay'       => [.08, .08, .08, .08],
@@ -371,8 +376,10 @@ function wimg_pintaMarco(GdImage $img, array $marco, int $x, int $y, int $D, int
     [$t, $r, $b, $l] = wimg_mk($marco);
     imagealphablending($img, true);
     if ($marco['png']) {
-        $src = @imagecreatefrompng($marco['png']);
+        /* PNG o GIF (los animados salen quietos, en su primer fotograma). */
+        $src = @imagecreatefromstring((string)file_get_contents($marco['png']));
         if (!$src) return;
+        imagepalettetotruecolor($src);
         imagealphablending($src, true);
         imagecopyresampled($img, $src, (int)round($x - $l * $D), (int)round($y - $t * $D),
             0, 0, (int)round($D * (1 + $l + $r)), (int)round($D * (1 + $t + $b)), imagesx($src), imagesy($src));

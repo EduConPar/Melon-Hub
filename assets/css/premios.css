@@ -2,7 +2,9 @@
    PREMIOS (assets/js/melon-premios.js): fila de premios recibidos y
    ventana "Dar premio". Todo con los colores del tema.
    ────────────────────────────────────────────── */
-.mp-svg { width: 16px; height: 16px; flex-shrink: 0; display: block; }
+.mp-svg { width: 16px; height: 16px; flex-shrink: 0; display: block; object-fit: contain; }
+/* Los dibujos no son cuadrados (assets/img/premios/): caben enteros en su
+   hueco cuadrado; las reglas de tamaño de cada sitio siguen valiendo. */
 .mp-fila { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mp-p { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; color: var(--text); }
 .mp-pts { width: 13px; height: 12px; image-rendering: pixelated; vertical-align: -2px; }

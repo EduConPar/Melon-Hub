@@ -995,20 +995,26 @@ function renderPerfil(view, items) {
     var foto = (_gift ? _gift.image : MY_AVATAR) || '../assets/img/appIcons/profileIcon.png';
     var html = '';
 
+    /* Los de evento (it.evento, con su fecha de fin) van en su sección,
+       la primera. */
+    var evento = marcos.filter(function(it){ return !!it.evento; });
+    marcos = marcos.filter(function(it){ return !it.evento; });
+    function marcoCard(it) {
+        var owned = isOwned(it.id);
+        return '<div class="tienda-card' + (owned ? ' is-owned' : '') + '">' +
+            '<div class="tienda-card-icon">' +
+                '<span class="tienda-marco-prev is-foto" data-marco="' + esc(it.slug) + '"><img src="' + esc(foto) + '" alt=""></span>' +
+                '<span class="tienda-card-price">' + perfilPrecio(it.precio) + '</span>' +
+            '</div>' +
+            '<div class="tienda-card-name">' + esc(it.nombre) + '</div>' +
+            '<div class="tienda-card-desc">' + esc(it.descripcion || '') + '</div>' +
+            '<button type="button" class="button" data-buy-id="' + it.id + '" data-price="' + it.precio + '">' + (owned ? lblOwned() : lblBuy()) + '</button>' +
+        '</div>';
+    }
+    if (evento.length) html += perfilSeccion('MARCOS DE EVENTO', 'Solo hasta el ' + evento[0].evento.hasta + ': después desaparecen de la tienda, pero los que compres son tuyos para siempre. Se eligen en Personalizar del perfil.', evento.map(marcoCard).join(''), 'tienda-sec-grid');
     if (marcos.length) {
         html += perfilSeccion('MARCOS DE AVATAR', 'Un marco alrededor de tu foto en el perfil, el chat, Social y los comentarios. Se elige en Personalizar del perfil.',
-            marcos.map(function(it){
-                var owned = isOwned(it.id);
-                return '<div class="tienda-card' + (owned ? ' is-owned' : '') + '">' +
-                    '<div class="tienda-card-icon">' +
-                        '<span class="tienda-marco-prev is-foto" data-marco="' + esc(it.slug) + '"><img src="' + esc(foto) + '" alt=""></span>' +
-                        '<span class="tienda-card-price">' + perfilPrecio(it.precio) + '</span>' +
-                    '</div>' +
-                    '<div class="tienda-card-name">' + esc(it.nombre) + '</div>' +
-                    '<div class="tienda-card-desc">' + esc(it.descripcion || '') + '</div>' +
-                    '<button type="button" class="button" data-buy-id="' + it.id + '" data-price="' + it.precio + '">' + (owned ? lblOwned() : lblBuy()) + '</button>' +
-                '</div>';
-            }).join(''), 'tienda-sec-grid');
+            marcos.map(marcoCard).join(''), 'tienda-sec-grid');
     }
 
     /* Una tarjeta ancha por cadena: el primero que no tienes es el que se

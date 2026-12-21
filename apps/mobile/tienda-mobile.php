@@ -1005,11 +1005,17 @@ function renderPerfil(view, items) {
     /* En modo regalo, los marcos se ven con la foto de esa persona. */
     var foto = (_gift ? _gift.image : MY_AVATAR) || '../../assets/img/appIcons/profileIcon.png';
     var html = '';
+    /* Los de evento (it.evento, con su fecha de fin) van en su sección,
+       la primera. */
+    var evento = marcos.filter(function(it){ return !!it.evento; });
+    marcos = marcos.filter(function(it){ return !it.evento; });
+    function marcoCard(it) {
+        return perfilTarjeta(it, '<span class="tienda-marco-prev is-foto" data-marco="' + esc(it.slug) + '"><img src="' + esc(foto) + '" alt=""></span>');
+    }
+    if (evento.length) html += perfilSeccion('MARCOS DE EVENTO', 'Solo hasta el ' + evento[0].evento.hasta + ': después desaparecen de la tienda, pero los que compres son tuyos para siempre. Se eligen en Personalizar del perfil.', evento.map(marcoCard).join(''), 'tienda-sec-grid');
     if (marcos.length) {
         html += perfilSeccion('MARCOS DE AVATAR', 'Un marco alrededor de tu foto en el perfil, el chat, Social y los comentarios. Se elige en Personalizar del perfil.',
-            marcos.map(function(it){
-                return perfilTarjeta(it, '<span class="tienda-marco-prev is-foto" data-marco="' + esc(it.slug) + '"><img src="' + esc(foto) + '" alt=""></span>');
-            }).join(''), 'tienda-sec-grid');
+            marcos.map(marcoCard).join(''), 'tienda-sec-grid');
     }
     var anchas = CADENAS_PERFIL.map(function(c){
         var cad = c.slugs.map(function(sl){ return items.filter(function(it){ return it.slug === sl; })[0]; }).filter(Boolean);

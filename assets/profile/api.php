@@ -34,6 +34,7 @@
    GET   ?action=my-frames
    POST  ?action=set-frame             { slug }            ('' = sin marco)
    POST  ?action=streak-claim          {}                  (racha: racha.php)
+   GET   ?action=aniversario                               (22 de diciembre: puntos y aviso, una vez)
    GET   ?action=racha-aviso                               (racha encendida sola: el aviso, una vez)
    GET   ?action=invites                                   (invitaciones: racha.php)
    GET   ?action=steam-search-games&q=…   (juegos de la tienda que no tiene pero con logros suyos)
@@ -2453,6 +2454,15 @@ case 'racha-aviso': {
         'mensaje' => racha_avisoTexto($a['ganado'] ?? []),
         'racha'   => $a['racha'],
     ]]);
+}
+
+/* Aniversario de Melon (assets/php/aniversario.php): da los puntos del
+   día si faltaban y devuelve el aviso, una vez. */
+case 'aniversario': {
+    require_once dirname(__DIR__) . '/php/aniversario.php';
+    $uid = pf_uid($pdo, $userKey);
+    if (!$uid) jsonError('Usuario no encontrado', 500);
+    jsonResponse(['ok' => true, 'aviso' => aniv_aviso($pdo, (int)$uid)]);
 }
 
 /* Invitaciones (racha.php): las mías, para la ventana "Invitar". */

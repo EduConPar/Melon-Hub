@@ -7,8 +7,12 @@
     "Quitar un objeto de aquí lo desactiva (deja de venderse; quien lo compró lo conserva). Volver a ponerlo lo reactiva.",
     "Marcos de perfil (categoria perfil, slug marco-…): \"marco\": \"css\" usa el estilo [data-marco=\"<slug>\"]::before de assets/css/marcos.css; si no, la ruta de una imagen transparente en assets/img/marcos/ (png/gif/webp) que se estira sobre la foto: el hueco de la foto ocupa el centro y el marco sobresale un 14 % por cada lado (un marco con otras medidas, como marco-paint, las pone en marcos.css).",
     "Fuentes (categoria interfaces, slug fuente-…): \"fuente\" = familia de Google Fonts (o \"local\": true si ya la carga la web), \"pesos\" = \"400;700\" si la familia tiene negrita, \"incluida\" = slug de la interfaz que la trae (quien la tiene no la paga). Cada interfaz dice su fuente de serie en assets/interfaces/<nombre>/meta.json (\"fuente\").",
+    "temporadas: objetos de evento. \"desde\" y \"hasta\" son mes-día, los dos incluidos y todos los años (hora de Madrid; puede pasar de diciembre a enero). Un objeto con \"temporada\": \"<id>\" solo se ve y se vende en esas fechas; quien lo compró lo conserva siempre.",
     "Haros: los archivos van en assets/vids/<slug>Haro.gif, <slug>Haro-last.png, assets/img/haro/<slug>Haro-preview.png y assets/sound/<slug>Haro.mp3 (opcional)."
   ],
+  "temporadas": {
+    "navidad": { "desde": "12-24", "hasta": "01-06" }
+  },
   "pestanas": [
     { "id": "perfil",     "nombre": "Perfil",     "icono": "assets/img/appIcons/profileIcon.png" },
     { "id": "haros",      "nombre": "Haros",      "icono": "assets/img/appIcons/haroIcon.png" },
@@ -53,6 +57,7 @@
     {"categoria": "interfaces", "slug": "fuente-gloria", "nombre": "Gloria Hallelujah", "descripcion": "Garabateada con rotulador, muy de diario.", "precio": 300, "icono": "🔤", "fuente": "Gloria Hallelujah"},
     {"categoria": "interfaces", "slug": "fuente-chewy", "nombre": "Chewy", "descripcion": "Gordita y blandita, de chicle.", "precio": 300, "icono": "🔤", "fuente": "Chewy"},
     {"categoria": "interfaces", "slug": "fuente-bubblegum", "nombre": "Bubblegum Sans", "descripcion": "Alegre y redondeada, de cartel de feria.", "precio": 300, "icono": "🔤", "fuente": "Bubblegum Sans"},
+    {"categoria": "interfaces", "slug": "fuente-navidad", "nombre": "Mountains of Christmas", "descripcion": "Saltarina y con rizos, de felicitación de Navidad. Solo se vende hasta el 6 de enero.", "precio": 300, "icono": "🔤", "fuente": "Mountains of Christmas", "pesos": "400;700", "temporada": "navidad"},
 
     { "categoria": "haros", "slug": "green",  "nombre": "Verde",    "descripcion": "Haro verde clásico. Lo tienes por defecto.", "precio": 0 },
     { "categoria": "haros", "slug": "yellow", "nombre": "Amarillo", "descripcion": "Haro amarillo", "precio": 200 },
@@ -103,6 +108,12 @@
     { "categoria": "perfil", "slug": "marco-overdose", "nombre": "Marco Overdose", "descripcion": "Tu foto en una ventana de MelonOS Overdose, lila y morada.", "precio": 400, "marco": "assets/img/marcos/marco-overdose.png" },
     { "categoria": "perfil", "slug": "marco-gatito", "nombre": "Marco gatito", "descripcion": "Marco blanco con orejas de gato y bigotes alrededor de tu foto de perfil.", "precio": 400, "marco": "assets/img/marcos/marco-gatito.png" },
     { "categoria": "perfil", "slug": "marco-fantasma", "nombre": "Marco fantasma", "descripcion": "Un fantasma de sábana que da vueltas alrededor de tu foto (animado).", "precio": 500, "marco": "css" },
+
+    { "categoria": "perfil", "slug": "marco-luces", "nombre": "Marco luces de Navidad", "descripcion": "Guirnalda de abeto con bolas doradas y bombillas que se van turnando (animado).", "precio": 500, "marco": "assets/img/marcos/marco-luces.gif", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-noel", "nombre": "Marco Papá Noel", "descripcion": "Terciopelo rojo con ribete de pelo, cinturón y el gorro puesto.", "precio": 400, "marco": "assets/img/marcos/marco-noel.png", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-reno", "nombre": "Marco reno", "descripcion": "Cornamenta, orejas, bufanda y una nariz roja que se enciende (animado).", "precio": 500, "marco": "assets/img/marcos/marco-reno.gif", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-nevada", "nombre": "Marco nevada", "descripcion": "Hielo, carámbanos y copos cayendo por todo el marco (animado).", "precio": 500, "marco": "assets/img/marcos/marco-nevada.gif", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-caramelo", "nombre": "Marco bastón de caramelo", "descripcion": "Bastón de caramelo a rayas con lazo verde y acebo.", "precio": 400, "marco": "assets/img/marcos/marco-caramelo.png", "temporada": "navidad" },
 
     { "categoria": "perfil", "slug": "protector-racha", "nombre": "Protector de racha", "descripcion": "Si un día no enciendes el fueguito de tu perfil, tu racha no se pierde. Sirve una vez; cuando se gasta puedes comprar otro.", "precio": 500 }
   ]

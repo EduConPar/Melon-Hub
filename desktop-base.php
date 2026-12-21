@@ -117,6 +117,11 @@ $wrappedAnio = melon_wrappedAnio();
 /* Visto = en la cuenta (wrapped_vistos), no en este navegador: visto en el
    móvil, aquí ya no se anuncia. Solo se consulta en sus fechas. */
 $wrappedAvisar = $wrappedDisponible && !melon_wrappedVisto($pdo, (int)userIdByKey((string)$desktopUserKey), $wrappedAnio);
+/* Aniversario de Melon (22 de diciembre): puntos por entrar ese día.
+   $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
+require_once __DIR__ . '/assets/php/aniversario.php';
+$anivEspera = aniv_espera();
+aniv_dar($pdo, (int)userIdByKey((string)$desktopUserKey));
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -3120,6 +3125,22 @@ window.notifSystem = (function() {
     }
     setTimeout(pollRacha, 7000);
     window.melonTimbre.on('racha', pollRacha, 120000);
+
+<?php if ($anivEspera !== null): ?>
+    /* Aniversario de Melon (assets/php/aniversario.php): hoy, al entrar;
+       la víspera, pasada la medianoche si esto sigue abierto (repartido
+       en un minuto para no ir todos a la vez). */
+    setTimeout(function() {
+        if (!window.notifSystem) return;
+        fetch('assets/profile/api.php?action=aniversario', { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                var a = d && d.aviso;
+                if (a) window.notifSystem.show({ id: a.id, type: 'info', sentAt: Math.floor(Date.now() / 1000), title: a.titulo, message: a.mensaje });
+            })
+            .catch(function() {});
+    }, <?= $anivEspera ? ($anivEspera + random_int(2, 60)) * 1000 : 4000 ?>);
+<?php endif; ?>
 
     /* Encuesta de satisfacción (assets/encuestas/encuestas.php): se
        pregunta una vez al abrir el escritorio si toca; si sí, avisa el

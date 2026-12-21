@@ -183,6 +183,12 @@ require_once __DIR__ . '/assets/music/wrapped-fechas.php';
 $wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
 $wrappedAnio = melon_wrappedAnio();
 
+/* Aniversario de Melon (22 de diciembre): puntos por entrar ese día.
+   $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
+require_once __DIR__ . '/assets/php/aniversario.php';
+$anivEspera = aniv_espera();
+aniv_dar($pdo, (int)userIdByKey((string)$userKey));
+
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
    cada pocos segundos. Se crea ya si no existe y se lee lo que tiene ahora:
@@ -6285,6 +6291,24 @@ window.MuShell = (function(){
     setTimeout(pedir, 6500);
     if (window.melonTimbre) window.melonTimbre.on('premio', pedir, 120000);
 })();
+
+<?php if ($anivEspera !== null): ?>
+/* ── Aniversario de Melon (assets/php/aniversario.php; en el escritorio
+   avisa el haro): hoy, al abrir; la víspera, pasada la medianoche si la
+   app sigue abierta. ── */
+(function mAniversario(){
+    if (!window.mToast) return;
+    setTimeout(function(){
+        fetch('assets/profile/api.php?action=aniversario', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+                var a = d && d.aviso;
+                if (a) window.mToast({ id: a.id, title: '🎂 ' + a.titulo, message: a.mensaje, duration: 10000 });
+            })
+            .catch(function(){});
+    }, <?= $anivEspera ? ($anivEspera + random_int(2, 60)) * 1000 : 4000 ?>);
+})();
+<?php endif; ?>
 
 /* ── Encuesta de satisfacción (como en el escritorio, donde avisa el
    haro): se pregunta una vez al abrir si toca; si sí, sale un aviso.

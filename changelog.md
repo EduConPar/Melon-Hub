@@ -264,12 +264,16 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 - Cada premio cuesta 100 puntos de autismo, que se lleva la persona que lo recibe, y puedes acompañarlo de un mensaje
 - Los premios que has recibido se muestran en tu perfil
 
+### Aniversario
+- Cada 22 de diciembre, por el aniversario de Melon, todo el que entre en la Melon Hub recibe 1000 puntos de autismo. ¡Este año es el 6º aniversario!
+
 ### Juegos
 - Ahora el Buscaminas tiene un unico tablero del dia para todos con dificultad aleatoria y un solo intento. La clasificacion va por porcentaje despejado y, en caso de empate, por tiempo
 - Ahora en el modo infinito del Buscaminas los puntos se duplican con cada ronda y se cobran al superarla, por lo que ya no los pierdes si fallas
 
 ### Tienda
 - Ahora puedes ver una vista previa de las interfaces y fuentes de la tienda antes de comprarlas
+- Cada 24 de diciembre llegaran a la tienda objetos de Navidad por tiempo limitado, todos los años
 
 ## Bugs y mejoras
 
