@@ -5,8 +5,9 @@
      - dia: tablero del día. Cada clic va al servidor (bm-jugar), que es
        el que sabe dónde están las minas y mide el tiempo.
      - inf: modo infinito, igual que el del día pero por rondas con
-       cuenta atrás; al pasar una ronda se cobra y la siguiente
-       empieza sola (PAUSA_RONDA).
+       cuenta atrás; al pasar una ronda se cobra y sale el recuadro con
+       Salir / Continuar y una cuenta atrás: si no se elige, la siguiente
+       empieza sola a los ESPERA_RONDA s (el tiempo de la ronda no corre).
      - libre: todo aquí, sin servidor ni puntos. El tablero se genera al
        primer clic, que nunca es mina (ni sus vecinas).
    El tablero se pinta siempre a partir de una "vista": una letra por
@@ -38,7 +39,12 @@
         2: { nombre: 'Intermedio',   w: 16, h: 16, m: 40 },
         3: { nombre: 'Experto',      w: 30, h: 16, m: 99 }
     };
-    var PAUSA_RONDA = 2000;   /* infinito: lo que se ve "¡Ronda superada!" */
+    /* Infinito: segundos entre rondas antes de seguir solo. Antes eran 2
+       sin poder elegir (no daba tiempo a leer ni a irse); ahora el
+       recuadro de "¡Ronda superada!" deja Salir o Continuar ya. */
+    var ESPERA_RONDA = 10;
+    var cuentaRonda = null;   /* setInterval de esa cuenta atrás */
+    function pararCuenta() { if (cuentaRonda) clearInterval(cuentaRonda); cuentaRonda = null; }
 
     var juego = null;      /* { modo, w, h, minas, vista, estado, … } */
     var cola = Promise.resolve();   /* clics al servidor, de uno en uno */
@@ -86,6 +92,7 @@
     function abrirMenu() {
         JG.show('jg-bm');
         pararReloj();
+        pararCuenta();
         pararRankDia();
         $('bm-dia-info').textContent = 'Cargando…';
         $('bm-inf-box').innerHTML = '';
@@ -378,6 +385,7 @@
 
     function abrirJuego(titulo, sub, nueva, conRanking) {
         pararRankDia();
+        pararCuenta();
         $('bmj-side').style.display = conRanking ? '' : 'none';
         $('bmj-rank').innerHTML = '';
         JG.show('jg-bm-juego');
@@ -404,10 +412,24 @@
                 var s = inf.siguiente;
                 $('bmj-info').textContent = 'Ganado: ' + inf.pendientes;
                 e.innerHTML = '<b>¡Ronda ' + p.ronda + ' superada!</b> +' + p.puntosRonda + ' ' + JG.PT +
-                    '<br>Siguiente: ronda ' + s.ronda + ' (' + s.w + '×' + s.h + ', ' + s.seg + ' s)…';
+                    '<br>Siguiente: ronda ' + s.ronda + ' (' + s.w + '×' + s.h + ', ' + s.seg + ' s)' +
+                    '<br>Continuarás automáticamente en <b class="bm-cuenta">' + ESPERA_RONDA + '</b> s';
+                /* Salir = al menú: la partida queda "superada" y desde allí
+                   se sigue con "Seguir: ronda N". Lo ganado ya está cobrado. */
+                var bs = document.createElement('div');
+                bs.className = 'bm-btns';
+                bs.appendChild(boton('Salir', function () { pararCuenta(); juego = null; abrirMenu(); }));
+                bs.appendChild(boton('Continuar', function () { pararCuenta(); infContinuar(); }));
+                e.appendChild(bs);
                 /* Sigue sola, si no se ha ido de la partida mientras. */
-                var id = juego.id;
-                setTimeout(function () { if (juego && juego.id === id) infContinuar(); }, PAUSA_RONDA);
+                var id = juego.id, quedan = ESPERA_RONDA, num = e.querySelector('.bm-cuenta');
+                pararCuenta();
+                cuentaRonda = setInterval(function () {
+                    if (!juego || juego.id !== id || !num.isConnected) { pararCuenta(); return; }
+                    quedan--;
+                    num.textContent = quedan;
+                    if (quedan <= 0) { pararCuenta(); infContinuar(); }
+                }, 1000);
             } else if (juego.estado === 'perdida') {
                 var como = contar(juego.vista, 'X') ? '¡Mina!' : '¡Se acabó el tiempo!';
                 e.innerHTML = '<b>' + como + '</b><br>' + (inf && inf.pendientes ? 'Has ganado ' + inf.pendientes + ' ' + JG.PT + ' puntos en esta partida.' : 'No has pasado ninguna ronda.') +

@@ -653,7 +653,14 @@ case 'get-profile': {
     $uid = pf_uid($pdo, $userKey);
     if (!$uid) jsonResponse(pf_emptyProfile());
     require_once __DIR__ . '/perfil2.php';
-    jsonResponse(pf_buildFullProfile($pdo, $uid) + ['v2' => pf2_profile($pdo, $uid, $uid)]);
+    /* followers (los que me siguen) va aquí también: el escritorio lo
+       pedía después con get-followers, una petición más en fila al abrir
+       el perfil. get-followers sigue para refrescarlo suelto. */
+    $st = $pdo->prepare("SELECT u.user_key FROM follows f JOIN usuarios u ON f.follower_id = u.id
+                          WHERE f.followee_id = ? ORDER BY f.created_at ASC");
+    $st->execute([$uid]);
+    jsonResponse(pf_buildFullProfile($pdo, $uid) + ['followers' => $st->fetchAll(PDO::FETCH_COLUMN),
+                                                    'v2' => pf2_profile($pdo, $uid, $uid)]);
 }
 
 case 'add-post': {

@@ -270,6 +270,7 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 ### Juegos
 - Ahora el Buscaminas tiene un unico tablero del dia para todos con dificultad aleatoria y un solo intento. La clasificacion va por porcentaje despejado y, en caso de empate, por tiempo
 - Ahora en el modo infinito del Buscaminas los puntos se duplican con cada ronda y se cobran al superarla, por lo que ya no los pierdes si fallas
+- Al superar una ronda del modo infinito del Buscaminas ahora puedes elegir entre salir o continuar, y si no eliges nada la siguiente ronda empieza sola a los 10 segundos
 
 ### Tienda
 - Ahora puedes ver una vista previa de las interfaces y fuentes de la tienda antes de comprarlas
@@ -283,3 +284,4 @@ Presentamos las aplicaciones de movil y escritorio de la melon hub las cuales se
 - Arreglado el bug que hacia que en movil no se marcara la cancion que estaba sonando dentro de un album
 - Arreglado el bug que hacia que al añadir un album al perfil desde el movil se pudiera duplicar
 - Mejorada la velocidad de carga de los albumes, los mixes y la seccion de musica en movil
+- Mejorada la velocidad de carga del perfil, sobre todo si tienes muchos amigos o expositores de Steam

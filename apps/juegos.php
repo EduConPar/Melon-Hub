@@ -568,7 +568,7 @@ if ($activeTheme !== '' && isset(((array)$_ut['themes'])[$activeTheme])) {
             Destapa todas las casillas sin mina. Cada número dice cuántas minas hay en las 8 casillas de alrededor.
             Clic: destapar. Clic derecho: poner o quitar bandera. Clic en un número con todas sus banderas puestas: destapa las de alrededor.
             <div style="margin-top:6px"><b>Tablero del día</b>: uno al día, el mismo para todos y de una dificultad al azar, con un intento. Empieza con una zona abierta y se puede resolver sin adivinar. Despejarlo da 50 (Principiante), 100 (Intermedio) o 250 (Experto) puntos de Autismo; si pisas una mina, la parte del % que hayas despejado. La clasificación va por % despejado y, a igualdad, por tiempo. Al acabar el día, los 3 primeros se llevan +100, +50 y +25, lo hayan completado o no.</div>
-            <div style="margin-top:6px"><b>Infinito</b>: rondas cada vez más difíciles y, al llegar a Experto, con menos tiempo. Cada ronda superada duplica lo ganado, se suma a tus puntos al momento y la siguiente empieza sola. Si pierdes (mina o tiempo) se acaba la partida, pero te quedas con todo lo ganado.</div>
+            <div style="margin-top:6px"><b>Infinito</b>: rondas cada vez más difíciles y, al llegar a Experto, con menos tiempo. Cada ronda superada duplica lo ganado, se suma a tus puntos al momento y puedes salir o continuar: si no eliges, la siguiente empieza sola a los 10 segundos. Si pierdes (mina o tiempo) se acaba la partida, pero te quedas con todo lo ganado.</div>
             <div style="margin-top:6px"><b>Libre</b>: eliges la dificultad; no da puntos.</div>
             <div class="wd-modal-btns"><button type="button" id="bm-modal-ok">Aceptar</button></div>
         </div>

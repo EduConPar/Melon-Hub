@@ -2706,7 +2706,9 @@ var PROFILE_USERS = <?php
                     renderProfileInfo(data);
                     if (window.PerfilV2) PerfilV2.render(data.v2, { own: true, userKey: currentSessionUser, label: <?php echo json_encode($desktopLabel); ?> });
                     ownFollowing = Array.isArray(data.following) ? data.following : [];
-                    loadMyFollowers(function() { renderFollowedNav(); });
+                    /* get-profile ya trae los seguidores: sin otra petición en fila. */
+                    if (Array.isArray(data.followers)) { myFollowers = data.followers; renderFollowedNav(); }
+                    else loadMyFollowers(function() { renderFollowedNav(); });
                 }
                 if (cb) cb();
             })
