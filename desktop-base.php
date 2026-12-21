@@ -5361,6 +5361,8 @@ window.notifSystem = (function() {
     if (!window.MelonUso) return;
     MelonUso.iniciar({
         plataforma: /Electron/i.test(navigator.userAgent) ? 'electron' : 'web',
+        /* Para guardar lo que falta por mandar sin mezclarlo con otra cuenta. */
+        usuario: <?= json_encode((string)$desktopUserKey) ?>,
         appActual: function () {
             var mejor = null, mejorZ = -1;
             document.querySelectorAll('.window[id]').forEach(function (w) {
