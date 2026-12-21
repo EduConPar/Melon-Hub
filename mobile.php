@@ -2139,6 +2139,8 @@ if ('serviceWorker' in navigator) {
     if (window.MelonUso) {
         MelonUso.iniciar({
             plataforma: /MelonHubApp/.test(navigator.userAgent) ? 'app-movil' : 'movil',
+            /* Para guardar lo que falta por mandar sin mezclarlo con otra cuenta. */
+            usuario: <?= json_encode((string)($_SESSION['user'] ?? '')) ?>,
             appActual: function () {
                 if (appShell.hidden) return null;
                 try { return usoClave(appFrame.contentWindow.location.pathname); }

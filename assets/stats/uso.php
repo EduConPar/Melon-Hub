@@ -1,12 +1,22 @@
 <?php
 /* ──────────────────────────────────────────────────────────────────────
-   POST: tiempo en cada app desde el último envío (assets/js/uso-apps.js).
+   POST: tiempo en cada app (assets/js/uso-apps.js).
    Cuerpo: {"p":"web|electron|movil|app-movil",
-            "a":{"<app>":{"s":segundos,"n":aperturas}},
-            "h":{"<hora 0-23>":segundos}, "d":"AAAA-MM-DD"}
-   Llega como mucho cada 5 min por escritorio abierto (y una vez al
-   cerrar, por sendBeacon). Se recorta a lo que cabe en ese rato para que
-   un cliente roto o tramposo no infle las cifras.
+            "b":[{"d":"AAAA-MM-DD", "a":{"<app>":[segundos, aperturas]},
+                  "h":{"<hora 0-23>":segundos}}, …]}
+   Un bloque por día (lo guardado en el navegador de días anteriores va
+   en el mismo envío). También vale el formato de antes, de un solo día
+   ({"a":{"<app>":{"s":…,"n":…}}, "h":{…}, "d":…}), por los navegadores
+   que aún tengan el JS viejo en caché.
+   Llega como mucho cada 15 min por escritorio abierto (y al cerrar, por
+   sendBeacon, si pasa de 1 min).
+
+   Topes (para que un cliente roto o tramposo no infle las cifras): por
+   hora, 3600 s; por día, 86400 s; también en la BD, sumando con LEAST:
+   así PC y móvil abiertos a la vez no pasan de 60 min en una hora.
+   Días aceptados: de 7 días atrás a mañana (el navegador manda su día
+   local; lo guardado de otra visita puede llegar días después).
+   Dos consultas como mucho (una por tabla), no una por fila.
    ────────────────────────────────────────────────────────────────────── */
 define('MELON_DB_RAPIDO', true);
 require_once dirname(__DIR__) . '/auth.php';
@@ -23,59 +33,71 @@ session_write_close();
 $d = jsonBody();
 $plat = (string)($d['p'] ?? 'web');
 if (!in_array($plat, ['web', 'electron', 'movil', 'app-movil'], true)) $plat = 'web';
-$apps  = is_array($d['a'] ?? null) ? $d['a'] : [];
-$horas = is_array($d['h'] ?? null) ? $d['h'] : [];
 
-/* Tope por envío: 15 min de tiempo y 60 aperturas (el cliente manda cada
-   5; el margen cubre una pestaña dormida que despierta). */
-const USO_MAX_S = 900;
-$total = 0;
-$filasApps = [];
-foreach ($apps as $k => $v) {
-    $k = strtolower(preg_replace('/[^a-z0-9_-]/i', '', (string)$k));
-    if ($k === '' || strlen($k) > 32 || !is_array($v)) continue;
-    $s = max(0, min(USO_MAX_S, (int)($v['s'] ?? 0)));
-    $n = max(0, min(60, (int)($v['n'] ?? 0)));
-    if ($s === 0 && $n === 0) continue;
-    if ($total + $s > USO_MAX_S) $s = max(0, USO_MAX_S - $total);
-    $total += $s;
-    if ($s === 0 && $n === 0) continue;   /* se ha quedado sin tiempo por el tope */
-    $filasApps[] = [$k, $s, $n];
-    if (count($filasApps) >= 30) break;
+/* Bloques por día (formato nuevo) o uno solo (el de antes). */
+$bloques = [];
+if (is_array($d['b'] ?? null)) {
+    foreach (array_slice($d['b'], 0, 8) as $b) if (is_array($b)) $bloques[] = $b;
+} else {
+    $a = [];
+    foreach ((is_array($d['a'] ?? null) ? $d['a'] : []) as $k => $v) if (is_array($v)) $a[$k] = [$v['s'] ?? 0, $v['n'] ?? 0];
+    $bloques[] = ['d' => $d['d'] ?? '', 'a' => $a, 'h' => $d['h'] ?? []];
 }
-$filasHoras = [];
-$totalH = 0;
-foreach ($horas as $h => $s) {
-    $h = (int)$h; $s = max(0, min(USO_MAX_S, (int)$s));
-    if ($h < 0 || $h > 23 || $s === 0) continue;
-    if ($totalH + $s > USO_MAX_S) $s = max(0, USO_MAX_S - $totalH);
-    $totalH += $s;
-    if ($s) $filasHoras[] = [$h, $s];
+
+const USO_MAX_HORA = 3600;
+const USO_MAX_DIA  = 86400;
+$hoy = date('Y-m-d');
+$filasApps = [];   /* [dia, app, s, n] */
+$filasHoras = [];  /* [dia, hora, s] */
+foreach ($bloques as $b) {
+    /* El día del navegador (su hora local, como las horas): de 7 días
+       atrás a mañana; si no, hoy. */
+    $dia = (string)($b['d'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dia)) $dia = $hoy;
+    $dif = (strtotime($dia) - strtotime($hoy)) / 86400;
+    if ($dif < -7 || $dif > 1) continue;
+
+    $totalHoras = 0;
+    foreach ((is_array($b['h'] ?? null) ? $b['h'] : []) as $h => $s) {
+        $h = (int)$h; $s = max(0, min(USO_MAX_HORA, (int)$s));
+        if ($h < 0 || $h > 23 || $s === 0) continue;
+        $filasHoras[] = [$dia, $h, $s];
+        $totalHoras += $s;
+    }
+    /* Lo de las apps no puede pasar de lo de las horas de ese bloque (es
+       el mismo tiempo, contado de dos formas); sin horas (JS viejo con un
+       envío roto), el tope del día. */
+    $queda = $totalHoras ?: USO_MAX_DIA;
+    $n = 0;
+    foreach ((is_array($b['a'] ?? null) ? $b['a'] : []) as $k => $v) {
+        $k = strtolower(preg_replace('/[^a-z0-9_-]/i', '', (string)$k));
+        if ($k === '' || strlen($k) > 32 || !is_array($v)) continue;
+        $s = max(0, min($queda, (int)($v[0] ?? 0)));
+        $ap = max(0, min(200, (int)($v[1] ?? 0)));
+        if ($s === 0 && $ap === 0) continue;
+        $queda -= $s;
+        $filasApps[] = [$dia, $k, $s, $ap];
+        if (++$n >= 40) break;
+    }
 }
 if (!$filasApps && !$filasHoras) jsonResponse(['ok' => true]);
 
 try {
     melon_usoEsquema($pdo);
-    $id = (int)userIdByKeyUso($pdo, $u['key']);
+    $id = userIdByKeyUso($pdo, $u['key']);
     if (!$id) jsonError('Usuario no encontrado', 404);
-    /* El día va en la hora local del navegador (como las horas de
-       uso_horas): PHP aquí no fija zona horaria y a medianoche se
-       partiría el día por otro sitio. Solo se acepta a ±1 día del
-       servidor. */
-    $dia = date('Y-m-d');
-    $diaCli = (string)($d['d'] ?? '');
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $diaCli) && abs(strtotime($diaCli) - strtotime($dia)) <= 86400) $dia = $diaCli;
     if ($filasApps) {
-        $st = $pdo->prepare("INSERT INTO uso_apps (user_id, dia, app, plataforma, segundos, aperturas)
-                             VALUES (?, ?, ?, ?, ?, ?)
-                             ON DUPLICATE KEY UPDATE segundos = segundos + VALUES(segundos),
-                                                     aperturas = aperturas + VALUES(aperturas)");
-        foreach ($filasApps as [$k, $s, $n]) $st->execute([$id, $dia, $k, $plat, $s, $n]);
+        $vals = []; $args = [];
+        foreach ($filasApps as [$dia, $k, $s, $ap]) { $vals[] = '(?, ?, ?, ?, ?, ?)'; array_push($args, $id, $dia, $k, $plat, $s, $ap); }
+        $pdo->prepare("INSERT INTO uso_apps (user_id, dia, app, plataforma, segundos, aperturas) VALUES " . implode(',', $vals) . "
+                       ON DUPLICATE KEY UPDATE segundos = LEAST(" . USO_MAX_DIA . ", segundos + VALUES(segundos)),
+                                               aperturas = aperturas + VALUES(aperturas)")->execute($args);
     }
     if ($filasHoras) {
-        $st = $pdo->prepare("INSERT INTO uso_horas (user_id, dia, hora, segundos) VALUES (?, ?, ?, ?)
-                             ON DUPLICATE KEY UPDATE segundos = segundos + VALUES(segundos)");
-        foreach ($filasHoras as [$h, $s]) $st->execute([$id, $dia, $h, $s]);
+        $vals = []; $args = [];
+        foreach ($filasHoras as [$dia, $h, $s]) { $vals[] = '(?, ?, ?, ?)'; array_push($args, $id, $dia, $h, $s); }
+        $pdo->prepare("INSERT INTO uso_horas (user_id, dia, hora, segundos) VALUES " . implode(',', $vals) . "
+                       ON DUPLICATE KEY UPDATE segundos = LEAST(" . USO_MAX_HORA . ", segundos + VALUES(segundos))")->execute($args);
     }
     jsonResponse(['ok' => true]);
 } catch (Throwable $e) {
