@@ -9,8 +9,11 @@
 
    En la rama `main` (producción) debe valer FALSE para que NADA de eso
    aparezca. El merge dev→main conserva el valor de main gracias a la
-   regla `merge=ours` de .gitattributes (driver `ours`), así que estos
-   cambios NUNCA se "pasan" a main aunque el código viaje en el merge.
+   regla `merge=ours` de .gitattributes (driver `ours`), PERO solo si las
+   dos ramas han cambiado este archivo desde la base común: si solo lo
+   cambió dev, git coge el de dev (TRUE) sin preguntar. Por eso main
+   también lo toca de vez en cuando (como este comentario). Tras cada
+   merge, comprobar que aquí sigue poniendo FALSE.
 
    Para añadir más cosas exclusivas de dev: ponlas en assets/dev/ y
    protégelas con  if (defined('MELON_DEV_BUILD') && MELON_DEV_BUILD).
