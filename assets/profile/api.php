@@ -35,7 +35,8 @@
    GET   ?action=my-frames
    POST  ?action=set-frame             { slug }            ('' = sin marco)
    POST  ?action=streak-claim          {}                  (racha: racha.php)
-   GET   ?action=aniversario                               (22 de diciembre: puntos y aviso, una vez)
+   GET   ?action=aniversario                               (22 de diciembre: aviso con "Recibir" mientras no los tenga)
+   POST  ?action=aniversario-recibir                       (22 de diciembre: los 1000 puntos)
    GET   ?action=racha-aviso                               (racha encendida sola: el aviso, una vez)
    GET   ?action=invites                                   (invitaciones: racha.php)
    GET   ?action=steam-search-games&q=…   (juegos de la tienda que no tiene pero con logros suyos)
@@ -2479,6 +2480,17 @@ case 'aniversario': {
     $uid = pf_uid($pdo, $userKey);
     if (!$uid) jsonError('Usuario no encontrado', 500);
     jsonResponse(['ok' => true, 'aviso' => aniv_aviso($pdo, (int)$uid)]);
+}
+
+/* "Recibir" del aviso del aniversario (assets/php/aniversario.php). */
+case 'aniversario-recibir': {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') jsonError('Método no permitido', 405);
+    require_once dirname(__DIR__) . '/php/aniversario.php';
+    $uid = pf_uid($pdo, $userKey);
+    if (!$uid) jsonError('Usuario no encontrado', 500);
+    $r = aniv_recibir($pdo, (int)$uid);
+    if ($r === null) jsonError(aniv_hoy() ? 'No se han podido dar los puntos' : 'El aniversario ya ha pasado', 400);
+    jsonResponse(['ok' => true, 'nuevo' => $r, 'puntos' => ANIV_PUNTOS]);
 }
 
 /* Invitaciones (racha.php): las mías, para la ventana "Invitar". */
