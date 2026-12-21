@@ -9,10 +9,15 @@
    la dan por vista (assets/profile/api.php?action=novedad-vista); sin
    pulsar ninguno, vuelve a salir en la siguiente carga.
 
-   - Lo visto va en usuarios.version_vista (en la BD, no en el navegador:
-     quien entra en el PC y en el móvil no lo ve dos veces).
-   - Al crear la columna, a todos se les pone la versión de ese momento:
-     subir esto no avisa de una versión que ya salió.
+   - Lo visto va en usuarios.version_avisada (en la BD, no en el
+     navegador: quien entra en el PC y en el móvil no lo ve dos veces).
+     NULL = nunca avisado: le sale la versión actual.
+   - Antes era version_vista, que al crearse se rellenaba a todos con la
+     versión de ese momento, y por eso la Alfa 0.2.4 no se anunció. El
+     22/12/2026 se cambió (decidido así): version_avisada empieza vacía,
+     así que a todas las cuentas les sale la versión actual, y
+     version_vista se borra. Solo pasa una vez (si version_avisada ya
+     está, no se toca).
    - Cuenta creada después de subir la versión (fecha de changelog.md, que
      el deploy reescribe al cambiarlo): no hay update que contarle, se le
      da por vista sin aviso.
@@ -36,10 +41,12 @@ if (!function_exists('nov_version')) {
         require_once __DIR__ . '/esquema.php';
         melon_esquema($pdo, 'novedades', __FILE__, function (PDO $pdo) {
             /* Solo la primera vez (si la columna ya está, no se toca: volver
-               a ponerla a todos se comería los avisos pendientes). */
-            if ($pdo->query("SHOW COLUMNS FROM usuarios LIKE 'version_vista'")->fetch()) return;
-            $pdo->exec("ALTER TABLE usuarios ADD COLUMN version_vista VARCHAR(40) NULL DEFAULT NULL");
-            $pdo->prepare("UPDATE usuarios SET version_vista = ?")->execute([nov_version()]);
+               a vaciarla repetiría avisos ya vistos). */
+            if ($pdo->query("SHOW COLUMNS FROM usuarios LIKE 'version_avisada'")->fetch()) return;
+            $pdo->exec("ALTER TABLE usuarios ADD COLUMN version_avisada VARCHAR(40) NULL DEFAULT NULL");
+            if ($pdo->query("SHOW COLUMNS FROM usuarios LIKE 'version_vista'")->fetch()) {
+                $pdo->exec("ALTER TABLE usuarios DROP COLUMN version_vista");
+            }
         });
     }
 
@@ -53,7 +60,7 @@ if (!function_exists('nov_version')) {
             $st = $pdo->prepare("SELECT * FROM usuarios WHERE user_key = ?");
             $st->execute([$userKey]);
             $r = $st->fetch(PDO::FETCH_ASSOC);
-            if (!$r || (string)$r['version_vista'] === $v) return null;
+            if (!$r || (string)($r['version_avisada'] ?? '') === $v) return null;
             $subida = @filemtime(nov_archivo());
             if (!empty($r['created_at']) && $subida && strtotime((string)$r['created_at']) > $subida) {
                 nov_marcar($pdo, $userKey);
@@ -68,6 +75,6 @@ if (!function_exists('nov_version')) {
 
     function nov_marcar(PDO $pdo, string $userKey): void {
         nov_esquema($pdo);
-        $pdo->prepare("UPDATE usuarios SET version_vista = ? WHERE user_key = ?")->execute([nov_version(), $userKey]);
+        $pdo->prepare("UPDATE usuarios SET version_avisada = ? WHERE user_key = ?")->execute([nov_version(), $userKey]);
     }
 }

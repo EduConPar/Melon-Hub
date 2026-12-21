@@ -5976,6 +5976,13 @@ window.MuShell = (function(){
     /* Toast reusable (idéntico estilo a ltToast). */
     /* También para las apps de dentro (perfil: la racha encendida). */
     window.mToast = function(opts){ mToast(opts); };
+    /* Los avisos con botones (aniversario, versión nueva, encuesta) salen
+       en el mismo sitio: uno detrás de otro. Si ya hay uno a la espera de
+       que lo pulsen, este espera a que se cierre. */
+    window.mToastTurno = function(opts){
+        if (document.querySelector('.mu-lt-toast .toast-actions')) { setTimeout(function(){ window.mToastTurno(opts); }, 1000); return; }
+        mToast(opts);
+    };
     function mToast(opts) {
         var existing = document.getElementById('m-toast-' + (opts.id || ''));
         if (existing) existing.remove();
@@ -6313,7 +6320,7 @@ window.MuShell = (function(){
             .then(function(d){
                 var a = d && d.aviso;
                 if (!a) return;
-                window.mToast({ id: a.id, title: '🎂 ' + a.titulo, message: a.mensaje, actions: [
+                window.mToastTurno({ id: a.id, title: '🎂 ' + a.titulo, message: a.mensaje, actions: [
                     { label: 'Recibir', fn: function(){
                         fetch('assets/profile/api.php?action=aniversario-recibir', { method: 'POST', credentials: 'same-origin' })
                             .then(function(r){ return r.json(); })
@@ -6341,7 +6348,7 @@ window.MuShell = (function(){
         fetch('assets/profile/api.php?action=novedad-vista', { method: 'POST', credentials: 'same-origin' }).catch(function(){});
     }
     setTimeout(function(){
-        window.mToast({
+        window.mToastTurno({
             id: 'novedad',
             title: 'Nueva actualización',
             message: 'Melon Hub se ha actualizado a la ' + version.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '. ¿Quieres ver qué hay de nuevo?',
@@ -6372,7 +6379,7 @@ window.MuShell = (function(){
     setTimeout(function(){
         MelonEncuesta.pedir().then(function(enc){
             if (!enc) return;
-            window.mToast({
+            window.mToastTurno({
                 id: 'encuesta-' + enc.id,
                 title: '<img src="' + enc.icono + '" alt="" class="enc-tit-ic">Encuesta',
                 message: '¿Nos ayudas a mejorar ' + enc.nombre.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '? Gana hasta ' + (enc.puntos + enc.extra) + ' puntos.',
