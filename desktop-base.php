@@ -121,11 +121,11 @@ $wrappedAnio = melon_wrappedAnio();
 /* Visto = en la cuenta (wrapped_vistos), no en este navegador: visto en el
    móvil, aquí ya no se anuncia. Solo se consulta en sus fechas. */
 $wrappedAvisar = $wrappedDisponible && !melon_wrappedVisto($pdo, (int)userIdByKey((string)$desktopUserKey), $wrappedAnio);
-/* Aniversario de Melon (22 de diciembre): puntos por entrar ese día.
+/* Aniversario de Melon (22 de diciembre): 1000 puntos al pulsar
+   "Recibir" en el aviso (assets/php/aniversario.php).
    $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
 require_once __DIR__ . '/assets/php/aniversario.php';
 $anivEspera = aniv_espera();
-aniv_dar($pdo, (int)userIdByKey((string)$desktopUserKey));
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -2363,7 +2363,10 @@ window.notifSystem = (function() {
             /* opts.acceptPrimary: el de aceptar resaltado con el acento. */
             if (opts.acceptPrimary) acceptBtn.classList.add('notif-btn-principal');
             acceptBtn.addEventListener('click', function() { if (typeof opts.onAccept === 'function') opts.onAccept(); removeSlot(slot); });
-            row.appendChild(rejectBtn); row.appendChild(acceptBtn); body.appendChild(row);
+            /* opts.soloAceptar: un único botón (p. ej. "Recibir" del
+               aniversario); la tarjeta se queda hasta pulsarlo. */
+            if (!opts.soloAceptar) row.appendChild(rejectBtn);
+            row.appendChild(acceptBtn); body.appendChild(row);
         }
 
         card.appendChild(body);
@@ -3163,14 +3166,30 @@ window.notifSystem = (function() {
 <?php if ($anivEspera !== null): ?>
     /* Aniversario de Melon (assets/php/aniversario.php): hoy, al entrar;
        la víspera, pasada la medianoche si esto sigue abierto (repartido
-       en un minuto para no ir todos a la vez). */
+       en un minuto para no ir todos a la vez). Un solo botón, "Recibir",
+       que da los puntos; sin pulsarlo, vuelve a salir en la próxima carga. */
     setTimeout(function() {
         if (!window.notifSystem) return;
         fetch('assets/profile/api.php?action=aniversario', { credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(d) {
                 var a = d && d.aviso;
-                if (a) window.notifSystem.show({ id: a.id, type: 'info', sentAt: Math.floor(Date.now() / 1000), title: a.titulo, message: a.mensaje });
+                if (!a) return;
+                window.notifSystem.show({
+                    id: a.id, type: 'action', sentAt: Math.floor(Date.now() / 1000),
+                    title: a.titulo, message: a.mensaje,
+                    soloAceptar: true, acceptLabel: 'Recibir', acceptPrimary: true,
+                    onAccept: function() {
+                        fetch('assets/profile/api.php?action=aniversario-recibir', { method: 'POST', credentials: 'same-origin' })
+                            .then(function(r) { return r.json(); })
+                            .then(function(x) {
+                                if (x && x.ok) return;
+                                window.notifSystem.show({ id: a.id + '-error-' + Date.now(), type: 'info', sentAt: Math.floor(Date.now() / 1000),
+                                    title: a.titulo, message: (x && x.error) || 'No se han podido dar los puntos' });
+                            })
+                            .catch(function() {});
+                    }
+                });
             })
             .catch(function() {});
     }, <?= $anivEspera ? ($anivEspera + random_int(2, 60)) * 1000 : 4000 ?>);

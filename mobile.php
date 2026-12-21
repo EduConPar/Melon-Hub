@@ -186,11 +186,11 @@ require_once __DIR__ . '/assets/music/wrapped-fechas.php';
 $wrappedDisponible = melon_wrappedDisponible() && (melon_wrappedParaTodos() || $funcionesDev);
 $wrappedAnio = melon_wrappedAnio();
 
-/* Aniversario de Melon (22 de diciembre): puntos por entrar ese día.
+/* Aniversario de Melon (22 de diciembre): 1000 puntos al pulsar
+   "Recibir" en el aviso (assets/php/aniversario.php).
    $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
 require_once __DIR__ . '/assets/php/aniversario.php';
 $anivEspera = aniv_espera();
-aniv_dar($pdo, (int)userIdByKey((string)$userKey));
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
@@ -6303,7 +6303,8 @@ window.MuShell = (function(){
 <?php if ($anivEspera !== null): ?>
 /* ── Aniversario de Melon (assets/php/aniversario.php; en el escritorio
    avisa el haro): hoy, al abrir; la víspera, pasada la medianoche si la
-   app sigue abierta. ── */
+   app sigue abierta. Un solo botón, "Recibir", que da los puntos; sin
+   pulsarlo, vuelve a salir la próxima vez. ── */
 (function mAniversario(){
     if (!window.mToast) return;
     setTimeout(function(){
@@ -6311,7 +6312,18 @@ window.MuShell = (function(){
             .then(function(r){ return r.json(); })
             .then(function(d){
                 var a = d && d.aviso;
-                if (a) window.mToast({ id: a.id, title: '🎂 ' + a.titulo, message: a.mensaje, duration: 10000 });
+                if (!a) return;
+                window.mToast({ id: a.id, title: '🎂 ' + a.titulo, message: a.mensaje, actions: [
+                    { label: 'Recibir', fn: function(){
+                        fetch('assets/profile/api.php?action=aniversario-recibir', { method: 'POST', credentials: 'same-origin' })
+                            .then(function(r){ return r.json(); })
+                            .then(function(x){
+                                if (x && x.ok) return;
+                                window.mToast({ id: a.id + '-error', title: '🎂 ' + a.titulo, message: (x && x.error) || 'No se han podido dar los puntos' });
+                            })
+                            .catch(function(){});
+                    } }
+                ] });
             })
             .catch(function(){});
     }, <?= $anivEspera ? ($anivEspera + random_int(2, 60)) * 1000 : 4000 ?>);
