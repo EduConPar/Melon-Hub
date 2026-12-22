@@ -121,7 +121,9 @@ function tiendaMarcoValido($m): ?string {
    enseña ni deja comprarlo o regalarlo; quien lo tiene lo conserva. No va
    en tienda_items: así no hay que sincronizar nada al cambiar de día.
    Con una temporada que no existe, cerrado (un error al escribirla no
-   deja a la venta algo que no toca). */
+   deja a la venta algo que no toca).
+   En dev (melon_funcionesDev: build de dev, o main con el modo dev) las
+   temporadas están siempre abiertas, para poder probar sus objetos. */
 function tiendaTemporada(string $categoria, string $slug): ?array {
     static $mapa = null;
     $c = tiendaCatalogo();
@@ -137,6 +139,10 @@ function tiendaTemporada(string $categoria, string $slug): ?array {
     /* Si cruza el año (12-24 → 01-06), vale cualquiera de los dos lados. */
     $abierta = $t['desde'] <= $t['hasta'] ? ($hoy >= $t['desde'] && $hoy <= $t['hasta'])
                                           : ($hoy >= $t['desde'] || $hoy <= $t['hasta']);
+    if (!$abierta) {
+        require_once dirname(__DIR__) . '/php/modo-dev.php';
+        $abierta = melon_funcionesDev();
+    }
     $meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
     [$m, $d] = array_map('intval', explode('-', $t['hasta']));
     return ['abierta' => $abierta, 'hasta' => $d . ' de ' . $meses[$m - 1]];
