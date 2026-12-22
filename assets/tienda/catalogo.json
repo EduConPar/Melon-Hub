@@ -7,11 +7,11 @@
     "Quitar un objeto de aquí lo desactiva (deja de venderse; quien lo compró lo conserva). Volver a ponerlo lo reactiva.",
     "Marcos de perfil (categoria perfil, slug marco-…): \"marco\": \"css\" usa el estilo [data-marco=\"<slug>\"]::before de assets/css/marcos.css; si no, la ruta de una imagen transparente en assets/img/marcos/ (png/gif/webp) que se estira sobre la foto: el hueco de la foto ocupa el centro y el marco sobresale un 14 % por cada lado (un marco con otras medidas, como marco-paint, las pone en marcos.css).",
     "Fuentes (categoria interfaces, slug fuente-…): \"fuente\" = familia de Google Fonts (o \"local\": true si ya la carga la web), \"pesos\" = \"400;700\" si la familia tiene negrita, \"incluida\" = slug de la interfaz que la trae (quien la tiene no la paga). Cada interfaz dice su fuente de serie en assets/interfaces/<nombre>/meta.json (\"fuente\").",
-    "temporadas: objetos de evento. \"desde\" y \"hasta\" son mes-día, los dos incluidos y todos los años (hora de Madrid; puede pasar de diciembre a enero). Un objeto con \"temporada\": \"<id>\" solo se ve y se vende en esas fechas; quien lo compró lo conserva siempre.",
+    "temporadas: objetos de evento. \"desde\" y \"hasta\" son mes-día, los dos incluidos y todos los años (hora de Madrid; puede pasar de diciembre a enero). Un objeto con \"temporada\": \"<id>\" solo se ve y se vende en esas fechas; quien lo compró lo conserva siempre. \"nombre\" es como sale en el aviso que reciben los usuarios al empezar (assets/php/evento-tienda.php).",
     "Haros: los archivos van en assets/vids/<slug>Haro.gif, <slug>Haro-last.png, assets/img/haro/<slug>Haro-preview.png y assets/sound/<slug>Haro.mp3 (opcional)."
   ],
   "temporadas": {
-    "navidad": { "desde": "12-24", "hasta": "01-06" }
+    "navidad": { "nombre": "Navidad", "desde": "12-24", "hasta": "01-06" }
   },
   "pestanas": [
     { "id": "perfil",     "nombre": "Perfil",     "icono": "assets/img/appIcons/profileIcon.png" },

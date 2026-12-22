@@ -126,6 +126,11 @@ $wrappedAvisar = $wrappedDisponible && !melon_wrappedVisto($pdo, (int)userIdByKe
    $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
 require_once __DIR__ . '/assets/php/aniversario.php';
 $anivEspera = aniv_espera();
+/* Objetos de evento en la tienda (assets/php/evento-tienda.php): el aviso
+   que le toca, o los segundos que faltan si empieza en las próximas 24 h. */
+require_once __DIR__ . '/assets/php/evento-tienda.php';
+$eventoTienda = evt_pendiente($pdo, (string)$desktopUserKey);
+$eventoEspera = evt_espera();
 /* Sistemas con app de escritorio descargable (aviso del haro). */
 require_once __DIR__ . '/assets/desktop/downloads.php';
 
@@ -1776,6 +1781,40 @@ var _betaSuscrito = <?php echo $betaSuscrito ? 'true' : 'false'; ?>;
             onAccept:      function(){ vista(); if (window.melonAbrirChangelog) window.melonAbrirChangelog(); }
         });
     }, 3000);
+})();
+
+/* Objetos de evento en la tienda (assets/php/evento-tienda.php): el haro
+   avisa con "Ir a la tienda" (abre su pestaña) y "Cerrar". Los dos lo dan
+   por visto; sin pulsar ninguno, vuelve a salir en la siguiente carga. Con
+   esto abierto de la víspera, se pregunta pasada la medianoche. */
+(function avisoEventoTienda(){
+    var aviso = <?= json_encode($eventoTienda) ?>;
+    var espera = <?= json_encode($eventoEspera === null ? null : ($eventoEspera + random_int(2, 60)) * 1000) ?>;
+    function mostrar(a){
+        if (!window.notifSystem) return;
+        function visto(){
+            fetch('assets/profile/api.php?action=evento-visto&edicion=' + encodeURIComponent(a.edicion), { method: 'POST', credentials: 'same-origin' }).catch(function(){});
+        }
+        window.notifSystem.show({
+            id:            'evento-' + a.edicion,
+            type:          'action',
+            title:         a.titulo,
+            message:       a.mensaje,
+            sentAt:        Math.floor(Date.now() / 1000),
+            rejectLabel:   'Cerrar',
+            acceptLabel:   'Ir a la tienda',
+            acceptPrimary: true,
+            onReject:      visto,
+            onAccept:      function(){ visto(); if (window.melonOpenTienda) window.melonOpenTienda(null, a.cat); }
+        });
+    }
+    if (aviso) setTimeout(function(){ mostrar(aviso); }, 3500);
+    if (espera !== null) setTimeout(function(){
+        fetch('assets/profile/api.php?action=evento-tienda', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){ if (d && d.aviso) mostrar(d.aviso); })
+            .catch(function(){});
+    }, espera);
 })();
 
 /* Estilos básicos para el body del changelog en desktop. */

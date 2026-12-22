@@ -6,6 +6,8 @@
 
    GET   ?action=get-profile
    POST  ?action=novedad-vista     (aviso de versión nueva visto, assets/php/novedades.php)
+   GET   ?action=evento-tienda     (aviso de objetos de evento en la tienda, assets/php/evento-tienda.php)
+   POST  ?action=evento-visto&edicion=X
    GET   ?action=get-lists
    GET   ?action=get-profile-notifs
    GET   ?action=get-followers
@@ -656,6 +658,20 @@ switch ($action) {
 case 'novedad-vista': {
     require_once dirname(__DIR__) . '/php/novedades.php';
     nov_marcar($pdo, $userKey);
+    jsonResponse(['ok' => true]);
+}
+
+/* Objetos de evento en la tienda (haro / aviso del móvil). La página ya
+   lo trae puesto al cargar; esto es para la que sigue abierta cuando
+   empieza la temporada a medianoche. */
+case 'evento-tienda': {
+    require_once dirname(__DIR__) . '/php/evento-tienda.php';
+    jsonResponse(['ok' => true, 'aviso' => evt_pendiente($pdo, (string)$userKey)]);
+}
+case 'evento-visto': {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') jsonError('Método no permitido', 405);
+    require_once dirname(__DIR__) . '/php/evento-tienda.php';
+    evt_marcar($pdo, (string)$userKey, (string)($_GET['edicion'] ?? ''));
     jsonResponse(['ok' => true]);
 }
 
