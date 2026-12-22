@@ -129,9 +129,14 @@
 [data-marco="marco-gatito"]::before { image-rendering: auto; }
 
 /* Navidad (marcos de evento, "temporada" en catalogo.json): pixel art de
-   80 px ampliado x4, con la medida de serie (sobresalen un 14 % por lado).
-   Luces, reno y nevada son GIF. Encogen suave: a píxeles se perderían
-   detalles en las fotos pequeñas. */
+   80 px ampliado x4. Cada uno con su medida, para que el dibujo quede en
+   el borde de la foto y no encima. Luces, reno y nevada son GIF. Encogen
+   suave: a píxeles se perderían detalles en las fotos pequeñas. */
+[data-marco="marco-luces"] { --mk-t: 0.2885; --mk-r: 0.2885; --mk-b: 0.2500; --mk-l: 0.2500; }
+[data-marco="marco-noel"] { --mk-t: 0.3750; --mk-r: 0.3958; --mk-b: 0.2917; --mk-l: 0.2708; }
+[data-marco="marco-reno"] { --mk-t: 0.3750; --mk-r: 0.3333; --mk-b: 0.2917; --mk-l: 0.3333; }
+[data-marco="marco-nevada"] { --mk-t: 0.2407; --mk-r: 0.2593; --mk-b: 0.2407; --mk-l: 0.2222; }
+[data-marco="marco-caramelo"] { --mk-t: 0.3333; --mk-r: 0.3542; --mk-b: 0.3333; --mk-l: 0.3125; }
 [data-marco="marco-luces"]::before, [data-marco="marco-noel"]::before,
 [data-marco="marco-reno"]::before, [data-marco="marco-nevada"]::before,
 [data-marco="marco-caramelo"]::before { image-rendering: auto; }
