@@ -111,7 +111,7 @@
 
     { "categoria": "perfil", "slug": "marco-luces", "nombre": "Marco luces de Navidad", "descripcion": "Guirnalda de abeto con un gran lazo rojo, bolas, acebo y luces que parpadean (animado).", "precio": 500, "marco": "assets/img/marcos/marco-luces-2.gif", "temporada": "navidad" },
     { "categoria": "perfil", "slug": "marco-noel", "nombre": "Marco Papá Noel", "descripcion": "El gorro y la barba de Papá Noel, puestos sobre tu foto.", "precio": 400, "marco": "assets/img/marcos/marco-noel-2.png", "temporada": "navidad" },
-    { "categoria": "perfil", "slug": "marco-reno", "nombre": "Marco reno", "descripcion": "Cuernos, orejas, cascabeles y una nariz roja que se enciende (animado).", "precio": 500, "marco": "assets/img/marcos/marco-reno-2.gif", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-reno", "nombre": "Marco reno", "descripcion": "Cuernos, orejas, cascabeles y una nariz roja que se enciende (animado).", "precio": 500, "marco": "assets/img/marcos/marco-reno-3.gif", "temporada": "navidad" },
     { "categoria": "perfil", "slug": "marco-nevada", "nombre": "Marco nevada", "descripcion": "Hielo con carámbanos y nieve cayendo por todo el marco (animado).", "precio": 500, "marco": "assets/img/marcos/marco-nevada-2.gif", "temporada": "navidad" },
     { "categoria": "perfil", "slug": "marco-caramelo", "nombre": "Marco bastón de caramelo", "descripcion": "Bastones de caramelo y copos de nieve alrededor de tu foto.", "precio": 400, "marco": "assets/img/marcos/marco-caramelo-2.png", "temporada": "navidad" },
 
