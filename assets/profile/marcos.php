@@ -102,5 +102,7 @@ function marcos_todos(PDO $pdo): array {
             if (is_string($slug) && isset($defs[$slug])) $users[$r['user_key']] = $slug;
         }
     }
-    return ['defs' => (object)$defs, 'users' => (object)$users];
+    /* css: versión de marcos.css, para las páginas que llevan tiempo abiertas. */
+    return ['defs' => (object)$defs, 'users' => (object)$users,
+            'css' => (int)@filemtime(dirname(__DIR__) . '/css/marcos.css')];
 }
