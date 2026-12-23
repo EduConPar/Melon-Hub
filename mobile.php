@@ -191,6 +191,11 @@ $wrappedAnio = melon_wrappedAnio();
    $anivEspera: cuándo pedir el aviso (null = hoy no toca). */
 require_once __DIR__ . '/assets/php/aniversario.php';
 $anivEspera = aniv_espera();
+/* Objetos de evento en la tienda (assets/php/evento-tienda.php): el aviso
+   que le toca, o los segundos que faltan si empieza en las próximas 24 h. */
+require_once __DIR__ . '/assets/php/evento-tienda.php';
+$eventoTienda = evt_pendiente($pdo, (string)$userKey);
+$eventoEspera = evt_espera();
 
 /* Timbre (assets/php/timbre.php): archivo estático del usuario que mira
    window.melonTimbre (assets/js/timbre.js) en vez de preguntar a cada API
@@ -2493,6 +2498,9 @@ if ('serviceWorker' in navigator) {
             var r = /^reto-aceptar:(\d+)$/.exec(que);
             if (r) { if (window.mAjzAceptarReto) window.mAjzAceptarReto(+r[1]); return; }
             if (que === 'perfil') { openApp('apps/mobile/perfil-mobile.php', 'Perfil'); return; }
+            /* Aviso de objetos de evento (assets/push/cron.php): ya está en
+               la tienda, así que el aviso de dentro sobra (mEventoTienda). */
+            if (que === 'tienda') { window.mEventoDesdePush = true; openApp('apps/mobile/tienda-mobile.php', 'Tienda'); return; }
             /* Aviso del Wrapped (assets/push/cron.php, diciembre). */
             if (que === 'wrapped') { openApp('apps/wrapped.php?movil=1', 'Wrapped'); return; }
             if (/^(partida|torneo):\d+$|^ajedrez$|^wordelon$/.test(que) && window.mOpenJuegos) window.mOpenJuegos(que);
@@ -6384,6 +6392,38 @@ window.MuShell = (function(){
             ]
         });
     }, 4000);
+})();
+
+/* ── Objetos de evento en la tienda (assets/php/evento-tienda.php), como
+   el haro del escritorio: "Ir a la tienda" y "Cerrar"; los dos lo dan por
+   visto. Sin pulsar ninguno, vuelve a salir la próxima vez. ── */
+(function mEventoTienda(){
+    var aviso = <?= json_encode($eventoTienda) ?>;
+    var espera = <?= json_encode($eventoEspera === null ? null : ($eventoEspera + random_int(2, 60)) * 1000) ?>;
+    function mostrar(a){
+        if (!window.mToast) return;
+        function esc(s){ return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+        function visto(){
+            fetch('assets/profile/api.php?action=evento-visto&edicion=' + encodeURIComponent(a.edicion), { method: 'POST', credentials: 'same-origin' }).catch(function(){});
+        }
+        if (window.mEventoDesdePush) { visto(); return; }
+        window.mToastTurno({
+            id: 'evento-tienda',
+            title: esc(a.titulo),
+            message: esc(a.mensaje),
+            actions: [
+                { label: 'Cerrar',         fn: visto },
+                { label: 'Ir a la tienda', fn: function(){ visto(); if (window.mOpenApp) window.mOpenApp('apps/mobile/tienda-mobile.php?cat=' + encodeURIComponent(a.cat), 'Tienda'); } }
+            ]
+        });
+    }
+    if (aviso) setTimeout(function(){ mostrar(aviso); }, 4500);
+    if (espera !== null) setTimeout(function(){
+        fetch('assets/profile/api.php?action=evento-tienda', { credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(d){ if (d && d.aviso) mostrar(d.aviso); })
+            .catch(function(){});
+    }, espera);
 })();
 
 /* ── Encuesta de satisfacción (como en el escritorio, donde avisa el

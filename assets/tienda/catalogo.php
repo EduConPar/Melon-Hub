@@ -49,7 +49,7 @@ function tiendaCatalogo(): ?array {
             error_log('tienda: temporada no válida en catalogo.json: ' . json_encode([$id => $t]));
             continue;
         }
-        $temporadas[$id] = ['desde' => $t['desde'], 'hasta' => $t['hasta']];
+        $temporadas[$id] = ['nombre' => (string)($t['nombre'] ?? ucfirst((string)$id)), 'desde' => $t['desde'], 'hasta' => $t['hasta']];
     }
 
     $pestanas = [];
@@ -115,13 +115,29 @@ function tiendaMarcoValido($m): ?string {
     return null;
 }
 
+/* ¿Está hoy esa temporada en sus fechas? (hora de Madrid) */
+function tiendaEnFechas(array $t): bool {
+    $hoy = (new DateTime('now', new DateTimeZone('Europe/Madrid')))->format('m-d');
+    /* Si cruza el año (12-24 → 01-06), vale cualquiera de los dos lados. */
+    return $t['desde'] <= $t['hasta'] ? ($hoy >= $t['desde'] && $hoy <= $t['hasta'])
+                                      : ($hoy >= $t['desde'] || $hoy <= $t['hasta']);
+}
+/* '01-06' → '6 de enero'. */
+function tiendaFechaTexto(string $md): string {
+    $meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    [$m, $d] = array_map('intval', explode('-', $md));
+    return $d . ' de ' . $meses[$m - 1];
+}
+
 /* Objetos de evento ("temporada" en catalogo.json): null = se vende
    siempre; si no, ['abierta' => bool, 'hasta' => '6 de enero'] con la
    fecha de Madrid. Fuera de sus fechas la tienda (tienda/api.php) no lo
    enseña ni deja comprarlo o regalarlo; quien lo tiene lo conserva. No va
    en tienda_items: así no hay que sincronizar nada al cambiar de día.
    Con una temporada que no existe, cerrado (un error al escribirla no
-   deja a la venta algo que no toca). */
+   deja a la venta algo que no toca).
+   En dev (melon_funcionesDev: build de dev, o main con el modo dev) las
+   temporadas están siempre abiertas, para poder probar sus objetos. */
 function tiendaTemporada(string $categoria, string $slug): ?array {
     static $mapa = null;
     $c = tiendaCatalogo();
@@ -133,13 +149,12 @@ function tiendaTemporada(string $categoria, string $slug): ?array {
     if ($id === null) return null;
     $t = $c['temporadas'][$id] ?? null;
     if (!$t) return ['abierta' => false, 'hasta' => ''];
-    $hoy = (new DateTime('now', new DateTimeZone('Europe/Madrid')))->format('m-d');
-    /* Si cruza el año (12-24 → 01-06), vale cualquiera de los dos lados. */
-    $abierta = $t['desde'] <= $t['hasta'] ? ($hoy >= $t['desde'] && $hoy <= $t['hasta'])
-                                          : ($hoy >= $t['desde'] || $hoy <= $t['hasta']);
-    $meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    [$m, $d] = array_map('intval', explode('-', $t['hasta']));
-    return ['abierta' => $abierta, 'hasta' => $d . ' de ' . $meses[$m - 1]];
+    $abierta = tiendaEnFechas($t);
+    if (!$abierta) {
+        require_once dirname(__DIR__) . '/php/modo-dev.php';
+        $abierta = melon_funcionesDev();
+    }
+    return ['abierta' => $abierta, 'hasta' => tiendaFechaTexto($t['hasta'])];
 }
 function tiendaEnVenta(string $categoria, string $slug): bool {
     $t = tiendaTemporada($categoria, $slug);

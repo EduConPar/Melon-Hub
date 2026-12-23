@@ -128,14 +128,15 @@
 [data-marco="marco-gatito"] { --mk-t: .23; --mk-r: .17; --mk-b: .07; --mk-l: .17; }
 [data-marco="marco-gatito"]::before { image-rendering: auto; }
 
-/* Navidad (marcos de evento, "temporada" en catalogo.json): pixel art con
-   hueco de 150 px. Luces, reno y nevada son GIF. Encogen suave: a píxeles
-   se perderían las agujas, el pelo y los copos. */
-[data-marco="marco-luces"] { --mk-t: .2267; --mk-r: .1733; --mk-b: .1733; --mk-l: .1733; }
-[data-marco="marco-noel"] { --mk-t: .4133; --mk-r: .1867; --mk-b: .1600; --mk-l: .1467; }
-[data-marco="marco-reno"] { --mk-t: .4400; --mk-r: .2400; --mk-b: .2000; --mk-l: .2400; }
-[data-marco="marco-nevada"] { --mk-t: .2667; --mk-r: .1867; --mk-b: .3200; --mk-l: .1867; }
-[data-marco="marco-caramelo"] { --mk-t: .2400; --mk-r: .1867; --mk-b: .1867; --mk-l: .1867; }
+/* Navidad (marcos de evento, "temporada" en catalogo.json): pixel art de
+   80 px ampliado x4. Cada uno con su medida, para que el dibujo quede en
+   el borde de la foto y no encima. Luces, reno y nevada son GIF. Encogen
+   suave: a píxeles se perderían detalles en las fotos pequeñas. */
+[data-marco="marco-luces"] { --mk-t: 0.2885; --mk-r: 0.2885; --mk-b: 0.2500; --mk-l: 0.2500; }
+[data-marco="marco-noel"] { --mk-t: 0.3750; --mk-r: 0.3958; --mk-b: 0.2917; --mk-l: 0.2708; }
+[data-marco="marco-reno"] { --mk-t: 0.3750; --mk-r: 0.3333; --mk-b: 0.2917; --mk-l: 0.3333; }
+[data-marco="marco-nevada"] { --mk-t: 0.2407; --mk-r: 0.2593; --mk-b: 0.2407; --mk-l: 0.2222; }
+[data-marco="marco-caramelo"] { --mk-t: 0.3333; --mk-r: 0.3542; --mk-b: 0.3333; --mk-l: 0.3125; }
 [data-marco="marco-luces"]::before, [data-marco="marco-noel"]::before,
 [data-marco="marco-reno"]::before, [data-marco="marco-nevada"]::before,
 [data-marco="marco-caramelo"]::before { image-rendering: auto; }

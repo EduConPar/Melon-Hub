@@ -7,11 +7,11 @@
     "Quitar un objeto de aquí lo desactiva (deja de venderse; quien lo compró lo conserva). Volver a ponerlo lo reactiva.",
     "Marcos de perfil (categoria perfil, slug marco-…): \"marco\": \"css\" usa el estilo [data-marco=\"<slug>\"]::before de assets/css/marcos.css; si no, la ruta de una imagen transparente en assets/img/marcos/ (png/gif/webp) que se estira sobre la foto: el hueco de la foto ocupa el centro y el marco sobresale un 14 % por cada lado (un marco con otras medidas, como marco-paint, las pone en marcos.css).",
     "Fuentes (categoria interfaces, slug fuente-…): \"fuente\" = familia de Google Fonts (o \"local\": true si ya la carga la web), \"pesos\" = \"400;700\" si la familia tiene negrita, \"incluida\" = slug de la interfaz que la trae (quien la tiene no la paga). Cada interfaz dice su fuente de serie en assets/interfaces/<nombre>/meta.json (\"fuente\").",
-    "temporadas: objetos de evento. \"desde\" y \"hasta\" son mes-día, los dos incluidos y todos los años (hora de Madrid; puede pasar de diciembre a enero). Un objeto con \"temporada\": \"<id>\" solo se ve y se vende en esas fechas; quien lo compró lo conserva siempre.",
+    "temporadas: objetos de evento. \"desde\" y \"hasta\" son mes-día, los dos incluidos y todos los años (hora de Madrid; puede pasar de diciembre a enero). Un objeto con \"temporada\": \"<id>\" solo se ve y se vende en esas fechas; quien lo compró lo conserva siempre. \"nombre\" es como sale en el aviso que reciben los usuarios al empezar (assets/php/evento-tienda.php).",
     "Haros: los archivos van en assets/vids/<slug>Haro.gif, <slug>Haro-last.png, assets/img/haro/<slug>Haro-preview.png y assets/sound/<slug>Haro.mp3 (opcional)."
   ],
   "temporadas": {
-    "navidad": { "desde": "12-24", "hasta": "01-06" }
+    "navidad": { "nombre": "Navidad", "desde": "12-24", "hasta": "01-06" }
   },
   "pestanas": [
     { "id": "perfil",     "nombre": "Perfil",     "icono": "assets/img/appIcons/profileIcon.png" },
@@ -67,6 +67,7 @@
     { "categoria": "haros", "slug": "red", "nombre": "Rojo",   "descripcion": "Haro Rojo",   "precio": 200 },
     { "categoria": "haros", "slug": "pink", "nombre": "Rosa",   "descripcion": "Haro Rosa",   "precio": 200 },
     { "categoria": "haros", "slug": "white", "nombre": "Blanco",   "descripcion": "Haro Blanco",   "precio": 200 },
+    { "categoria": "haros", "slug": "gorro", "nombre": "Gorro de Navidad", "descripcion": "Haro verde con gorro de Navidad. Solo se vende hasta el 6 de enero.", "precio": 200, "temporada": "navidad" },
     { "categoria": "haros", "slug": "reno", "nombre": "Reno", "descripcion": "Haro verde con cuernos de reno, cascabeles y la nariz roja. Solo se vende hasta el 6 de enero.", "precio": 200, "temporada": "navidad" },
     
 
@@ -110,11 +111,11 @@
     { "categoria": "perfil", "slug": "marco-gatito", "nombre": "Marco gatito", "descripcion": "Marco blanco con orejas de gato y bigotes alrededor de tu foto de perfil.", "precio": 400, "marco": "assets/img/marcos/marco-gatito.png" },
     { "categoria": "perfil", "slug": "marco-fantasma", "nombre": "Marco fantasma", "descripcion": "Un fantasma de sábana que da vueltas alrededor de tu foto (animado).", "precio": 500, "marco": "css" },
 
-    { "categoria": "perfil", "slug": "marco-luces", "nombre": "Marco luces de Navidad", "descripcion": "Guirnalda de abeto con bolas doradas y bombillas que se van turnando (animado).", "precio": 500, "marco": "assets/img/marcos/marco-luces.gif", "temporada": "navidad" },
-    { "categoria": "perfil", "slug": "marco-noel", "nombre": "Marco Papá Noel", "descripcion": "Terciopelo rojo con ribete de pelo, cinturón y el gorro puesto.", "precio": 400, "marco": "assets/img/marcos/marco-noel.png", "temporada": "navidad" },
-    { "categoria": "perfil", "slug": "marco-reno", "nombre": "Marco reno", "descripcion": "Cornamenta, orejas, bufanda y una nariz roja que se enciende (animado).", "precio": 500, "marco": "assets/img/marcos/marco-reno.gif", "temporada": "navidad" },
-    { "categoria": "perfil", "slug": "marco-nevada", "nombre": "Marco nevada", "descripcion": "Hielo, carámbanos y copos cayendo por todo el marco (animado).", "precio": 500, "marco": "assets/img/marcos/marco-nevada.gif", "temporada": "navidad" },
-    { "categoria": "perfil", "slug": "marco-caramelo", "nombre": "Marco bastón de caramelo", "descripcion": "Bastón de caramelo a rayas con lazo verde y acebo.", "precio": 400, "marco": "assets/img/marcos/marco-caramelo.png", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-luces", "nombre": "Marco luces de Navidad", "descripcion": "Guirnalda de abeto con un gran lazo rojo, bolas, acebo y luces que parpadean (animado).", "precio": 500, "marco": "assets/img/marcos/marco-luces-2.gif", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-noel", "nombre": "Marco Papá Noel", "descripcion": "El gorro y la barba de Papá Noel, puestos sobre tu foto.", "precio": 400, "marco": "assets/img/marcos/marco-noel-2.png", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-reno", "nombre": "Marco reno", "descripcion": "Cuernos, orejas, cascabeles y una nariz roja que se enciende (animado).", "precio": 500, "marco": "assets/img/marcos/marco-reno-3.gif", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-nevada", "nombre": "Marco nevada", "descripcion": "Hielo con carámbanos y nieve cayendo por todo el marco (animado).", "precio": 500, "marco": "assets/img/marcos/marco-nevada-2.gif", "temporada": "navidad" },
+    { "categoria": "perfil", "slug": "marco-caramelo", "nombre": "Marco bastón de caramelo", "descripcion": "Bastones de caramelo y copos de nieve alrededor de tu foto.", "precio": 400, "marco": "assets/img/marcos/marco-caramelo-2.png", "temporada": "navidad" },
 
     { "categoria": "perfil", "slug": "protector-racha", "nombre": "Protector de racha", "descripcion": "Si un día no enciendes el fueguito de tu perfil, tu racha no se pierde. Sirve una vez; cuando se gasta puedes comprar otro.", "precio": 500 }
   ]

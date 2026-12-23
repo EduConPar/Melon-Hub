@@ -22,6 +22,10 @@
        al subirlo a main; dev y main comparten BD y push_diarios, así que
        si lo mandara dev, main ya no lo mandaría). Para probarlo en dev:
        "Reenviar aviso del Wrapped" en Ajustes del móvil.
+     · objetos de evento en la tienda (temporadas de catalogo.json; de
+       10:00 a 22:00, UNA vez por temporada): a todos los que tienen
+       avisos y no han visto ya el de dentro (evento-tienda.php). Tocarlo
+       abre la tienda (#abrir=tienda). Tampoco sale en la build de dev.
    Cada uno sale una vez al día: la tabla push_diarios guarda qué día se
    ha mandado cada cosa (INSERT IGNORE: si dos ejecuciones se pisan, solo
    una lo manda). Si el cron se para unas horas, al volver manda lo que
@@ -146,6 +150,31 @@ if (melon_wrappedDisponible() && melon_wrappedParaTodos() && $hora >= 10 && $hor
             $enviados++;
         }
     } catch (Throwable $e) { error_log('[cron push] wrapped: ' . $e->getMessage()); }
+}
+
+/* ── Objetos de evento en la tienda (10:00–22:00, una vez por temporada) ── */
+if ($hora >= 10 && $hora < 22 && !(defined('MELON_DEV_BUILD') && MELON_DEV_BUILD)) {
+    try {
+        require_once dirname(__DIR__) . '/php/evento-tienda.php';
+        foreach (evt_abiertas(true) as $e) {
+            if (!cron_toca($pdo, $e['inicio'], substr('ev-' . $e['id'], 0, 20))) continue;
+            evt_esquema($pdo);
+            $st = $pdo->prepare("SELECT DISTINCT s.user_id FROM push_subscriptions s
+                                  WHERE NOT EXISTS (SELECT 1 FROM tienda_evento_vistos v
+                                                    WHERE v.user_id = s.user_id AND v.edicion = ?)");
+            $st->execute([$e['edicion']]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+                sendPushToUser($pdo, (int)$uid, [
+                    'type'  => 'evento-tienda',
+                    'title' => '🎁 ' . $e['nombre'] . ' en la tienda',
+                    'body'  => evt_texto($e),
+                    'tag'   => 'evento-' . $e['edicion'],
+                    'url'   => $base . 'tienda',
+                ]);
+                $enviados++;
+            }
+        }
+    } catch (Throwable $e) { error_log('[cron push] evento: ' . $e->getMessage()); }
 }
 
 /* ── Géneros de las canciones para el Wrapped (cada hora, todo el año) ──
