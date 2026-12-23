@@ -82,9 +82,9 @@
         return '<span class="mh-marco-av bm-av"' + (u && u.key ? ' data-marco-user="' + esc(u.key) + '"' : '') + '>' + dentro + '</span>';
     }
     /* Los 3 primeros llevan medalla (oro, plata, bronce). 'sub': segunda
-       línea, pequeña, bajo el valor. */
+       línea, pequeña, bajo el valor. Puesto 0: sin puesto. */
     function filaRank(puesto, u, valor, yo, sub) {
-        var n = puesto <= 3 ? '<i class="bm-rk-n bm-med m' + puesto + '">' + puesto + '</i>' : '<span class="bm-rk-n">' + puesto + '.</span>';
+        var n = !puesto ? '<span class="bm-rk-n">-</span>' : puesto <= 3 ? '<i class="bm-rk-n bm-med m' + puesto + '">' + puesto + '</i>' : '<span class="bm-rk-n">' + puesto + '.</span>';
         return '<div class="bm-rk' + (yo ? ' yo' : '') + '">' + n + avatar(u) +
             '<span class="bm-rk-nom">' + esc(u.nombre) + '</span><span class="bm-rk-v">' + esc(valor) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></div>';
     }
@@ -221,29 +221,40 @@
         return cargar;
     }
 
-    /* Infinito: los demás con su récord y tú con las rondas que llevas en
-       ESTA partida; los 3 primeros y luego 5 a tu alrededor (2 por encima,
-       tú, 2 por debajo). A igualdad, tú debajo: no has superado a nadie
-       hasta pasar su ronda. */
+    /* Infinito: todos con su récord y, además, tú con las rondas que llevas
+       en ESTA partida; los 3 primeros y luego 5 a tu alrededor (2 por
+       encima, tú, 2 por debajo). A igualdad, tú debajo: no has superado a
+       nadie hasta pasar su ronda.
+       Tu récord sale siempre, aunque quede lejos, hasta que lo superas
+       (inf.batido): entonces se quita y queda solo la partida, que ya es el
+       récord. Mientras salen los dos, la partida va sin puesto (el tuyo es
+       el del récord) para no correr el de los demás. */
     function pintaRankInf() {
         if (!rankInf || !juego || juego.modo !== 'inf') return;
         var p = juego.datos;
         var llevo = p.estado === 'ganada' ? p.ronda : p.ronda - 1;
         var yo = rankInf.yo || { nombre: 'Tú' };
-        var lista = rankInf.lista.filter(function (u) { return !u.yo; });
+        var inf = juego.inf || {};
+        var conRecord = inf.mejor > 0 && !inf.batido;
+        var lista = rankInf.lista.filter(function (u) { return !u.yo || conRecord; });
         var k = 0;
         while (k < lista.length && lista[k].valor >= llevo) k++;
         lista.splice(k, 0, Object.assign({}, yo, { valor: llevo, yo: true }));
-        var fila = function (i) { var u = lista[i]; return filaRank(i + 1, u, 'ronda ' + u.valor, u.yo); };
-        var html = '';
-        for (var i = 0; i < Math.min(3, lista.length); i++) html += fila(i);
-        if (lista.length > 3) {
-            var ini = k < 3 ? 3 : Math.max(3, k - 2);
-            var fin = Math.min(lista.length, ini + 5);
-            ini = Math.max(3, fin - 5);
-            if (ini > 3) html += '<div class="bm-rk-sep">⋯</div>';
-            for (var j = ini; j < fin; j++) html += fila(j);
-        }
+        var fila = function (i) {
+            var u = lista[i];
+            if (i === k) return filaRank(conRecord ? 0 : i + 1, u, 'ronda ' + u.valor, true, p.estado === 'jugando' ? 'Jugando la ' + p.ronda : 'Esta partida');
+            return filaRank(conRecord && i > k ? i : i + 1, u, 'ronda ' + u.valor, u.yo, u.yo ? 'Tu récord' : '');
+        };
+        var ini = k < 3 ? 3 : Math.max(3, k - 2);
+        var fin = Math.min(lista.length, ini + 5);
+        ini = Math.max(3, fin - 5);
+        var html = '', antes = -1;
+        lista.forEach(function (u, i) {
+            if (i >= 3 && (i < ini || i >= fin) && !(u.yo && i !== k)) return;
+            if (i > antes + 1) html += '<div class="bm-rk-sep">⋯</div>';
+            html += fila(i);
+            antes = i;
+        });
         $('bmj-rank-tit').textContent = 'Ranking del infinito';
         $('bmj-rank').innerHTML = html;
     }

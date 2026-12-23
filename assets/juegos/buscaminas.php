@@ -499,6 +499,20 @@ function bm_infFila(PDO $pdo, int $uid, bool $bloquear = false): array {
     return $st->fetch(PDO::FETCH_ASSOC);
 }
 
+/* ¿El récord es de la partida en marcha (ha superado el que tenía)? Con
+   él igualado pero sin pasar, no: ya había ganado esa ronda en una partida
+   anterior (la actual empieza en su última ronda 1). Así el ranking de la
+   derecha sabe si seguir enseñando el récord de antes. */
+function bm_infBatido(PDO $pdo, int $uid, array $f): bool {
+    $mejor = (int)$f['mejor'];
+    $llevo = $f['estado'] === 'superada' ? (int)$f['ronda'] : (int)$f['ronda'] - 1;
+    if ($mejor <= 0 || $llevo < $mejor) return false;
+    $st = $pdo->prepare("SELECT 1 FROM bm_partidas WHERE user_id = ? AND modo = 'inf' AND estado = 'ganada' AND ronda >= ?
+                            AND id < (SELECT MAX(id) FROM bm_partidas WHERE user_id = ? AND modo = 'inf' AND ronda = 1) LIMIT 1");
+    $st->execute([$uid, $mejor, $uid]);
+    return !$st->fetchColumn();
+}
+
 /* Estado del infinito: ninguna (sin partida), jugando, superada (entre
    una ronda y la siguiente), perdida (se puede empezar otra; 'retirada',
    de cuando se podía, es lo mismo). 'pendientes' = lo ganado en la
@@ -518,6 +532,7 @@ function bm_infEstado(PDO $pdo, int $uid): array {
         'ronda'      => (int)$f['ronda'],
         'pendientes' => (int)$f['pendientes'],
         'mejor'      => (int)$f['mejor'],
+        'batido'     => bm_infBatido($pdo, $uid, $f),
         'partida'    => $f['partida_id'] ? bm_vista($pdo, bm_partida($pdo, (int)$f['partida_id'])) : null,
     ];
     $sig = bm_ronda((int)$f['ronda'] + 1);
