@@ -1,6 +1,6 @@
 <?php
 /* ─────────────────────────────────────────────────────────
-   CONECTAR GOOGLE DRIVE DESDE LA APP DE ESCRITORIO
+   CONECTAR GOOGLE DRIVE DESDE LAS APPS
    ─────────────────────────────────────────────────────────
    Google no deja iniciar sesión dentro de Electron, así que la app abre
    esta página en el navegador del sistema (electron/google-drive.js).
@@ -11,13 +11,27 @@
    Sin sesión: el navegador no tiene por qué tener Melon Hub abierto, y
    la puerta de melonhubdev solo actúa con sesión. El botón hace falta
    porque el popup de Google solo se abre desde un clic.
+   ?movil=1 (app de Android, assets/js/gdrive-desktop.js): la vuelta es un
+   intent:// solo para el paquete de la app. Va en avisoUrl, el mismo dato
+   que los avisos push (MainActivity.openAviso): así funciona con las APK
+   ya instaladas (1.10 o más). mobile.php comprueba el state.
    ───────────────────────────────────────────────────────── */
+/* La app de Android llega con www. para salir al navegador; Google solo
+   tiene autorizada la dirección sin él. */
+if (preg_match('/^www\.((?:melonhubdev\.)?melonhub\.es)$/', $_SERVER['HTTP_HOST'] ?? '', $h)) {
+    header('Cache-Control: no-store');
+    header('Location: https://' . $h[1] . $_SERVER['REQUEST_URI'], true, 302);
+    exit;
+}
+
 require_once __DIR__ . '/config.php';
 
+$movil = ($_GET['movil'] ?? '') === '1';
+$paquete = (defined('MELON_DEV_BUILD') && MELON_DEV_BUILD) ? 'es.melonhub.MelonHub.dev' : 'es.melonhub.MelonHub';
 $port  = (int)($_GET['port'] ?? 0);
 $state = (string)($_GET['state'] ?? '');
 $scope = (string)($_GET['scope'] ?? '');
-$ok = $port >= 1024 && $port <= 65535
+$ok = ($movil || ($port >= 1024 && $port <= 65535))
    && preg_match('/^[a-f0-9]{16,128}$/', $state)
    && preg_match('#^https://www\.googleapis\.com/auth/[a-z0-9._/-]+( https://www\.googleapis\.com/auth/[a-z0-9._/-]+)*$#i', $scope)
    && GOOGLE_CLIENT_ID !== '';
@@ -55,15 +69,31 @@ header('Referrer-Policy: no-referrer');
     <p id="msg" class="nota">Se abrirá la ventana de Google para elegir la cuenta.</p>
 <script>
 (function () {
+    var MOVIL = <?php echo json_encode($movil); ?>;
+    var PAQUETE = <?php echo json_encode($paquete); ?>;
     var PORT  = <?php echo json_encode($port); ?>;
     var STATE = <?php echo json_encode($state); ?>;
     var SCOPE = <?php echo json_encode($scope); ?>;
     var btn = document.getElementById('ir');
     var msg = document.getElementById('msg');
     var client = null;
+    var vuelta = '';   /* móvil: el intent:// de vuelta, ya con la respuesta */
 
     function volver(datos) {
         datos.state = STATE;
+        if (MOVIL) {
+            var app = 'intent://drive#Intent;scheme=melonhub;package=' + PAQUETE + ';S.avisoUrl=' +
+                encodeURIComponent('#melondrive=' + new URLSearchParams(datos).toString()) + ';end';
+            /* El navegador puede no dejar abrir la app sin otro toque: el
+               botón se queda para volver a mano. */
+            vuelta = app;
+            btn.textContent = 'Volver a Melon Hub';
+            msg.textContent = datos.error
+                ? 'No se pudo conectar. Vuelve a Melon Hub e inténtalo otra vez.'
+                : 'Google Drive conectado. Si no se abre Melon Hub, pulsa el botón.';
+            location.href = app;
+            return;
+        }
         location.replace('http://127.0.0.1:' + PORT + '/#' + new URLSearchParams(datos).toString());
     }
 
@@ -93,6 +123,7 @@ header('Referrer-Policy: no-referrer');
     }, 250);
 
     btn.addEventListener('click', function () {
+        if (vuelta) { location.href = vuelta; return; }
         if (client) client.requestAccessToken({ prompt: '' });
     });
 })();

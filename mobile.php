@@ -2283,12 +2283,37 @@ if ('serviceWorker' in navigator) {
                primer oyente, que es este. */
             cap.addListener('MelonMusic', 'widgetCommand', function(cmd){
                 if (cmd && cmd.action === 'open-link') { mOpenLink(cmd.link); return; }
+                if (cmd && cmd.action === 'open-push') { mhDriveVuelta(cmd.url); return; }
                 if (!cmd || cmd.action !== 'open-calendar') return;
                 var dia = /^\d{4}-\d{2}-\d{2}$/.test(cmd.day || '') ? cmd.day : '';
                 openApp('apps/mobile/calendario-mobile.php' + (dia ? '?dia=' + dia : ''), 'Calendario', false);
             });
         } catch (_) {}
     })();
+
+    /* Vuelta de "Conectar Google Drive" (assets/google-desktop.php?movil=1):
+       llega como un aviso con "#melondrive=state=…&access_token=…". Solo vale
+       si es la que se pidió (state); se deja en localStorage y la app que la
+       espera (iframe, assets/js/gdrive-desktop.js) la recoge con el evento
+       storage. */
+    function mhDriveVuelta(url) {
+        var m = /^#melondrive=(.+)$/.exec(String(url || ''));
+        if (!m) return;
+        try {
+            var q = new URLSearchParams(m[1]);
+            var p = JSON.parse(localStorage.getItem('melonDrive:pide') || 'null');
+            if (!p || !p.state || p.state !== q.get('state') || Date.now() - p.t > 10 * 60 * 1000) return;
+            localStorage.removeItem('melonDrive:pide');
+            var dura = parseInt(q.get('expires_in'), 10);
+            localStorage.setItem('melonDrive:vuelta', JSON.stringify({
+                pedido: p.scope,
+                error: q.get('error') || (q.get('access_token') ? '' : 'no_token'),
+                access_token: q.get('access_token') || '',
+                expires_at: Date.now() + (dura > 0 ? dura : 3600) * 1000,
+                scope: q.get('scope') || p.scope
+            }));
+        } catch (_) {}
+    }
 
     /* ── Enlaces compartidos (assets/links.php) ──
        "<tipo>:<valor>" de index.php?abrir=… (pendiente al entrar) o de la
@@ -2796,6 +2821,7 @@ window.MuShell = (function(){
                 else if (cmd.action === 'set-shuffle') setShuffle(!!cmd.on);
                 else if (cmd.action === 'play-playlist') loadQueue(cmd.tracks, cmd.index, cmd.name);
                 else if (cmd.action === 'open-push') {
+                    if (/^#melondrive=/.test(cmd.url || '')) return;   /* mhDriveVuelta */
                     /* Aviso push tocado (MelonNotifs → MainActivity). */
                     if (typeof window.mhAbrirAviso === 'function') window.mhAbrirAviso(cmd.url);
                     else window.mhAvisoPendiente = cmd.url;   /* lo abre setupNativePush */
