@@ -68,6 +68,7 @@
     { "categoria": "haros", "slug": "pink", "nombre": "Rosa",   "descripcion": "Haro Rosa",   "precio": 200 },
     { "categoria": "haros", "slug": "white", "nombre": "Blanco",   "descripcion": "Haro Blanco",   "precio": 200 },
     { "categoria": "haros", "slug": "gorro", "nombre": "Gorro de Navidad", "descripcion": "Haro verde con gorro de Navidad. Solo se vende hasta el 6 de enero.", "precio": 200, "temporada": "navidad" },
+    { "categoria": "haros", "slug": "reno", "nombre": "Reno", "descripcion": "Haro verde con cuernos de reno, cascabeles y la nariz roja. Solo se vende hasta el 6 de enero.", "precio": 200, "temporada": "navidad" },
     
 
     { "categoria": "mascotas", "slug": "gabriel", "nombre": "Gabriel", "descripcion": "Mascota Gabriel — angel shimeji con 46 frames.", "precio": 0 },
