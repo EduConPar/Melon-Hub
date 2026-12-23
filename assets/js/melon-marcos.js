@@ -9,7 +9,10 @@
 
    Un MutationObserver mira lo que se va pintando, así que las páginas solo
    tienen que poner el atributo (y no saber nada de marcos). La lista se
-   pide una vez por página (acción "frames" de la API del perfil).
+   pide al abrir la página (acción "frames" de la API del perfil) y otra
+   vez al cambiar un marco o al volver a la página si ya tiene un rato: el
+   escritorio y las apps pasan días abiertos y, si no, seguían con los
+   dibujos de antes de la última subida (pasó con los marcos de Navidad).
 
    window.MelonMarcos:
      ready          → promesa de la lista cargada
@@ -59,8 +62,19 @@
         for (var i = 0; i < list.length; i++) paint(list[i]);
     }
 
-    var loaded = false;
+    /* Las medidas de cada marco (--mk-*) van en marcos.css: si el de esta
+       página es de antes de la última subida, se cambia por el nuevo. */
+    function ponerCss(v) {
+        var l = document.querySelector('link[href*="assets/css/marcos.css"]');
+        if (!v || !l) return;
+        var href = l.getAttribute('href'), nuevo = href.replace(/\?.*$/, '') + '?v=' + v;
+        if (href !== nuevo) l.setAttribute('href', nuevo);
+    }
+
+    var CADUCA = 10 * 60 * 1000;
+    var loaded = false, pedida = 0;
     function refresh() {
+        pedida = Date.now();
         return fetch(BASE + 'assets/profile/api.php?action=frames', { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (d) {
@@ -68,6 +82,7 @@
                 M.defs = d.defs || {};
                 M.users = d.users || {};
                 loaded = true;
+                ponerCss(d.css);
                 writeStyles();
                 scan(document.body);
             })
@@ -86,6 +101,10 @@
         attributeFilter: ['data-marco-user', 'data-marco-preview'],
     });
 
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && Date.now() - pedida > CADUCA) refresh();
+    });
+
     window.MelonMarcos = {
         ready: refresh(),
         refresh: refresh,
@@ -93,6 +112,7 @@
         set: function (key, slug) {
             if (slug) M.users[key] = slug; else delete M.users[key];
             scan(document.body);
+            refresh();   /* ya guardado: con los dibujos de ahora */
         },
     };
 })();

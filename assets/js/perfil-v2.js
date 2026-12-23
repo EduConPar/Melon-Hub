@@ -943,6 +943,7 @@
        Botón "Marco" en Personalizar, junto al de Steam: ventana con los
        marcos comprados (pestaña Perfil de la tienda) sobre tu foto. */
     function loadFrames() {
+        if (window.MelonMarcos) MelonMarcos.refresh();   /* los dibujos de ahora */
         S.framesP = api('my-frames').then(function (d) {
             if (d && d.ok) S.frames = { owned: d.owned || [], active: d.active || '' };
         }).catch(function () {});

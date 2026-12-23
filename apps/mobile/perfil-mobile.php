@@ -5683,6 +5683,7 @@ function pf2AbrirInvitar() {
    tienda) y "Sin marco". Aceptar lo enseña ya en la cabecera
    (data-marco-preview); se guarda con "Guardar" y "Cancelar" lo quita. */
 function pf2CargarMarcos() {
+    if (window.MelonMarcos) MelonMarcos.refresh();   /* los dibujos de ahora */
     PF2E.marcosP = pf2Api('my-frames').then(function(d) {
         if (d && d.ok) PF2E.marcos = { owned: d.owned || [], active: d.active || '' };
     }).catch(function() {});
