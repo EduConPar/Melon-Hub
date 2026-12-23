@@ -79,6 +79,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <link rel="stylesheet" id="active-theme-link" href="../../<?= htmlspecialchars($activeThemeCss); ?>">
     <?php endif; ?>
     <link rel="stylesheet" href="../../assets/css/mobile-theme.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/mobile-theme.css') ?>">
+    <!-- En la app de Android, Drive inicia sesión en el navegador del teléfono (antes del script de Google). -->
+    <script src="../../assets/js/gdrive-desktop.js?v=<?php echo @filemtime(dirname(__DIR__, 2) . '/assets/js/gdrive-desktop.js'); ?>"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         /* Fuente Allison para la ficha melon — misma que escritorio. */

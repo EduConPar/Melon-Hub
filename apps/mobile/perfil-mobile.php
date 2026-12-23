@@ -180,6 +180,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <script>
         window.__ICON_PACK_OVERRIDE = <?= json_encode($_mobileViewingKey !== '' ? $_lookIconPack : null) ?>;
     </script>
+    <!-- Drive en la app de Android (Capturas): antes del script de Google, que se carga al conectar. -->
+    <script src="../../assets/js/gdrive-desktop.js?v=<?= @filemtime(dirname(__DIR__, 2) . '/assets/js/gdrive-desktop.js') ?>"></script>
     <script src="../../assets/js/icon-pack.js"></script>
     <script src="../../assets/js/notif-sound.js"></script>
     <script src="../../assets/js/cover-fallback.js"></script>

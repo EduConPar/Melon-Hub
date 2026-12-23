@@ -104,6 +104,8 @@ if ($activeTheme !== '' && isset($_userThemes['themes'][$activeTheme]['colors'][
     <link rel="stylesheet" href="../../assets/css/marcos.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/marcos.css') ?>">
     <link rel="stylesheet" href="../../assets/css/premios.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/premios.css') ?>">
     <link rel="stylesheet" href="../../assets/css/galeria-explorar.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/galeria-explorar.css') ?>">
+    <!-- En la app de Android, Drive inicia sesión en el navegador del teléfono (antes del script de Google). -->
+    <script src="../../assets/js/gdrive-desktop.js?v=<?php echo @filemtime(dirname(__DIR__, 2) . '/assets/js/gdrive-desktop.js'); ?>"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         /* ──────────────────────────────────────────────────────────────
